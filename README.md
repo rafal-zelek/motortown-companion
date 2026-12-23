@@ -59,6 +59,29 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 - Run `./motortown-companion -open=false` on a trusted LAN. Send telemetry to that host on UDP 33330 and open its HTTP port 33331.
 - The map shows **Waiting for telemetry** before the first packet. With a destination selected it shows **Waiting for GPS** until telemetry arrives.
 
+## Homebrew
+
+Available after the first successful release. This repository doubles as the tap.
+
+```sh
+brew tap rafal-zelek/companion https://github.com/rafal-zelek/motortown-companion.git
+brew install rafal-zelek/companion/motortown-companion
+motortown-companion -open=false
+```
+
+## Docker
+
+After the first public GHCR release, run on Linux x64 or ARM64:
+
+```sh
+docker run --rm --name motortown-companion \
+  -p 33330:33330/udp -p 33331:33331/tcp \
+  --tmpfs /data:uid=65532,gid=65532 \
+  ghcr.io/rafal-zelek/motortown-companion:latest
+```
+
+Use the **host LAN IP** for game telemetry and open `http://<host-ip>:33331` on your phone. The QR code may show an internal Docker address. Keep UDP bound to `0.0.0.0:33330` inside the container. Settings reset on restart. For persistence, replace the tmpfs with a writable directory mounted at `/data` for UID 65532.
+
 ## Maintainer release
 
 - Set the repository variable `CI_RUNNER` and secret `VT_API_KEY`. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
@@ -66,7 +89,9 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 - Manually run **Build and release** on `main` as the owner. Every run submits the EXE to standard VirusTotal for analysis. Treat the upload as shared.
 - Leave **Publish** off for a seven-day build artifact. Enable it for a tagged GitHub Release of the same verified EXE. The release includes the scanned Windows EXE, macOS and Linux archives for ARM64 and x64, checksums and notices. Only the Windows EXE is sent to VirusTotal.
 - **Release with known issue** requires **Publish**. It accepts only the recorded Bkav `W32.Malware.91728103` finding for the pinned 1.0.0 Windows hash. A matching exception adds a warning to the release. All other detections, incomplete analyses and mismatched hashes block publication.
-- For 1.0.0, when only workflow, README or LICENSE files changed, the release uses reviewed source `412e55e` to preserve the embedded Go revision.
+- For 1.0.0, when only workflow, formula, README or LICENSE files changed, the release uses reviewed source `412e55e` to preserve the embedded Go revision.
+- After publication, the distribution job verifies release archives against the original checksums, publishes the version and `latest` tags to GHCR and commits the Homebrew formula to `main`. If it fails, rerun the failed job for the latest release.
+- On first publication, check GHCR package visibility and set it to public for anonymous pulls.
 
 ## License
 
