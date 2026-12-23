@@ -2,7 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted, shallowRef } from "vue";
 import { Camera, gestures } from "./map/camera";
 import { renderer } from "./map/render";
-import { kinds, type Place } from "./map/poi";
+import { droppedPin, kinds, type Place } from "./map/poi";
 import { pois } from "./map-content";
 import { useConnection, post } from "./connection/live";
 import { motion, nextTurn, angleDelta } from "./navigation";
@@ -11,13 +11,14 @@ import "./map.css";
 import {
   Search,
   Settings2,
-  Layers,
+  MapPin,
   LocateFixed,
   Navigation,
   Route,
   Plus,
   Minus,
 } from "@lucide/vue";
+import PoiSelector from "./map/PoiSelector.vue";
 import PlaceCard from "./map/PlaceCard.vue";
 import ConnectionForm, { type Settings } from "./connection/ConnectionForm.vue";
 const connection = ref<{
@@ -31,7 +32,12 @@ async function settings() {
     panel.value = "";
     return;
   }
-  connection.value = await (await fetch("/api/settings")).json();
+  const r = await fetch("/api/settings");
+  if (!r.ok) {
+    error.value = "Connection settings unavailable.";
+    return;
+  }
+  connection.value = await r.json();
   problem.value = "";
   panel.value = "settings";
 }
@@ -52,7 +58,14 @@ const cam = new Camera(),
   track = motion();
 const selected = shallowRef<Place>(),
   hovered = shallowRef<Place>();
-const enabled = ref(Object.keys(kinds));
+const keys = Object.keys(kinds);
+const enabled = ref(
+  keys.filter((k) => localStorage.getItem("poi:" + k) !== "off"),
+);
+watch(enabled, (values) => {
+  for (const k of keys)
+    localStorage.setItem("poi:" + k, values.includes(k) ? "on" : "off");
+});
 let view: ReturnType<typeof renderer>, input: ReturnType<typeof gestures>;
 let raf = 0,
   dirty = true,
@@ -74,8 +87,29 @@ function free() {
   hovered.value = undefined;
   first = false;
 }
-function pick(p: Place) {
-  panel.value = "";
+const marker = ref<HTMLElement>();
+watch(selected, draw);
+function pick(p: Place, search = false) {
+  input.stop();
+  const base = cam.matrix().transformPoint(p);
+  const screen = cam.tilt.project(base.x, base.y);
+  free();
+  if (search) cam.zoom = 6;
+  const x =
+    innerHeight <= 500
+      ? innerWidth * 0.62
+      : search
+        ? innerWidth / 2
+        : Math.min(innerWidth - 82, Math.max(28, screen.x));
+  const y =
+    innerHeight <= 500
+      ? innerHeight * 0.54
+      : search
+        ? innerHeight * 0.34
+        : Math.max(130, Math.min(innerHeight - 342, screen.y));
+  cam.focus = [x, y];
+  cam.lock([p.x, p.y], x, y);
+  draw();
   selected.value = p;
   hovered.value = undefined;
 }
@@ -118,13 +152,26 @@ function animate(now: number) {
       if (keep && focus) cam.lock(keep, ...focus);
     }
     view.paint(frame.value, pose, enabledSet.value);
+    if (marker.value && selected.value) {
+      const base = cam.matrix().transformPoint(selected.value);
+      const { x, y } = cam.tilt.project(base.x, base.y);
+      marker.value.style.transform =
+        "translate3d(" + x + "px," + y + "px,0) translate(-50%,-100%)";
+    }
     dirty = false;
   }
   raf = requestAnimationFrame(animate);
 }
 const enabledSet = computed(() => new Set(enabled.value));
 watch(enabledSet, draw);
+const limit = ref(0);
 watch(frame, (a, old) => {
+  limit.value = a?.position_cm
+    ? Math.round(
+        a.road_speed_limit_kmh ??
+          view.estimate(a.position_cm[0], a.position_cm[1]),
+      )
+    : 0;
   if (a?.points_cm !== old?.points_cm) turn.value = a && nextTurn(a);
   if (a?.position_cm) {
     last = performance.now();
@@ -207,15 +254,14 @@ onMounted(async () => {
     (x, y) => {
       const p = view.hit(x, y),
         [u, v] = cam.at(x, y);
-      return () =>
-        pick(p || { k: "pin", name: "Dropped pin", x: u, y: v, src: "" });
+      return () => pick(p || droppedPin(u, v, pois));
     },
     (x, y) => (hovered.value = view.hit(x, y)),
   );
   window.addEventListener("resize", draw);
   raf = requestAnimationFrame(animate);
   try {
-    await connect();
+    void connect();
     await view.load();
     turn.value = frame.value && nextTurn(frame.value);
   } catch (e) {
@@ -244,10 +290,12 @@ onUnmounted(() => {
   </header>
   <nav>
     <button
-      aria-label="Layers"
-      @click="panel = panel === 'layers' ? '' : 'layers'"
+      aria-label="Points of interest"
+      title="Points of interest"
+      :class="{ active: panel === 'poi' }"
+      @click="panel = panel === 'poi' ? '' : 'poi'"
     >
-      <Layers :size="21" />
+      <MapPin :size="19" /><span>POI</span>
     </button>
     <button aria-label="Zoom in" @click="zoom(1)">
       <Plus :size="21" />
@@ -265,7 +313,7 @@ onUnmounted(() => {
         draw();
       "
     >
-      <LocateFixed :size="21" />
+      <LocateFixed :size="19" /><span>Follow</span>
     </button>
     <button
       aria-label="Driving view"
@@ -275,36 +323,19 @@ onUnmounted(() => {
       :class="{ active: mode === 'drive' }"
       @click="cycle"
     >
-      <Navigation :size="21" />
+      <Navigation :size="19" /><span>Drive</span>
     </button>
     <button
       v-if="frame?.points_cm?.length"
       aria-label="Full route"
       @click="overview"
     >
-      <Route :size="21" />
+      <Route :size="19" /><span>Route</span>
     </button>
   </nav>
-  <aside v-if="panel === 'layers'">
-    <b>Map layers</b
-    ><label v-for="([name], key) in kinds" :key="key"
-      ><input type="checkbox" v-model="enabled" :value="key" />
-      {{ name }}</label
-    >
-  </aside>
+  <PoiSelector v-if="panel === 'poi'" v-model="enabled" @close="panel = ''" />
   <aside v-if="panel === 'search'">
-    <button
-      class="result"
-      v-for="p in matches"
-      @click="
-        free();
-        pick(p);
-        cam.x = p.x;
-        cam.y = p.y;
-        cam.zoom = 6;
-        draw();
-      "
-    >
+    <button class="result" v-for="p in matches" @click="pick(p, true)">
       {{ p.name }} <small>{{ kinds[p.k][0] }}</small></button
     ><span v-if="!matches.length">No places found</span>
   </aside>
@@ -319,6 +350,22 @@ onUnmounted(() => {
       @save="save"
     />
   </aside>
+  <div
+    v-show="selected && !panel"
+    ref="marker"
+    class="selected-pin"
+    aria-label="Selected location"
+  >
+    <svg viewBox="0 0 40 52">
+      <path
+        d="M20 50C17 44 2 32 2 20a18 18 0 1 1 36 0C38 32 23 44 20 50Z"
+        fill="#ed365b"
+        stroke="white"
+        stroke-width="3"
+      />
+      <circle cx="20" cy="20" r="7" fill="white" />
+    </svg>
+  </div>
   <PlaceCard
     v-if="(selected || hovered) && !panel"
     :p="(selected || hovered)!"
@@ -330,6 +377,8 @@ onUnmounted(() => {
     <DriveCard
       :unreachable="frame?.unreachable"
       :speed="frame?.speed_kmh"
+      :limit="limit"
+      :estimated="frame?.road_speed_limit_kmh === undefined"
       :destination="!!frame?.target"
       :distance="frame?.meters"
       :minutes="frame?.minutes"

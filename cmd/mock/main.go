@@ -78,6 +78,7 @@ func main() {
 			put(76, 0)
 			put(80, 0)
 			put(124, speed*.036)
+			put(230, math.Round(g.Nodes[route.IDs[segment]].Speed*.036))
 			if _, err := out.WriteToUDP(b, addr); err != nil {
 				panic(err)
 			}

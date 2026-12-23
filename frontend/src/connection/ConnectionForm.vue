@@ -65,7 +65,7 @@ const share = ref(props.links.find((l) => !l.startsWith("http://127.")) || "");
       <h3>Connect a phone</h3>
       <select aria-label="Network address" v-model="share">
         <option v-for="l in links" :key="l" :value="l">
-          {{ l.split("#")[0] }}
+          {{ l }}
         </option>
       </select>
       <img
@@ -74,7 +74,7 @@ const share = ref(props.links.find((l) => !l.startsWith("http://127.")) || "");
         :src="'/api/qr?url=' + encodeURIComponent(share)"
         alt="Scan to open the map"
       />
-      <small>Private session link. Only share on a trusted network.</small>
+      <small>Open this address on another device on your LAN.</small>
     </template>
   </form>
 </template>

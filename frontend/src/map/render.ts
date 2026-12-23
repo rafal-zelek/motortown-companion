@@ -1,3 +1,4 @@
+import { h, render } from "vue";
 import { Camera } from "./camera";
 import { drawTerrain } from "./terrain";
 import { pois } from "../map-content";
@@ -22,11 +23,49 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
   ground.className = "ground";
   el.before(ground);
   const cells = new Map<string, { x: number; y: number; paths: Path2D[] }>();
+  const icons = new Map<string, HTMLImageElement>();
+  const host = document.createElement("div");
+  for (const [key, [, , icon]] of Object.entries(kinds)) {
+    const image = new Image();
+    render(h(icon, { size: 48, color: "#102435", strokeWidth: 2.4 }), host);
+    image.onload = () => {
+      icons.set(key, image);
+      draw();
+    };
+    image.src =
+      "data:image/svg+xml;charset=utf-8," + encodeURIComponent(host.innerHTML);
+  }
+  render(null, host);
   let pins: Pin[] = [];
+  let nodes: RoadNode[] = [];
+  function estimate(x: number, y: number) {
+    let best = 2500 ** 2,
+      limit = 0;
+    for (const n of nodes) {
+      const dx = x - n.xyz[0],
+        dy = y - n.xyz[1];
+      if (Math.abs(dx) > 55000 || Math.abs(dy) > 55000) continue;
+      for (const [id] of n.edges) {
+        const b = nodes[id].xyz,
+          u = b[0] - n.xyz[0],
+          v = b[1] - n.xyz[1];
+        const t = Math.max(
+          0,
+          Math.min(1, (dx * u + dy * v) / (u * u + v * v || 1)),
+        );
+        const d = (dx - t * u) ** 2 + (dy - t * v) ** 2;
+        if (d < best) {
+          best = d;
+          limit = Math.round(n.speed * 0.036);
+        }
+      }
+    }
+    return limit;
+  }
   async function load() {
-    const response = await fetch("/api/graph");
-    if (!response.ok) throw Error("Open the session link from Companion");
-    const nodes: RoadNode[] = (await response.json()).nodes;
+    const response = await fetch("/jeju.json");
+    if (!response.ok) throw Error("Could not load Jeju roads");
+    nodes = (await response.json()).nodes;
     for (const n of nodes) {
       const [x, y] = n.xyz;
       const i = Math.floor(x / 50000),
@@ -113,7 +152,7 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     pins = [];
     const occupied = new Set<number>();
     for (const p of groups) {
-      const [, color, symbol, min] = kinds[p.k];
+      const [, color, , min] = kinds[p.k];
       if (!enabled.has(p.k) || min > c.zoom + 0.01) continue;
       const { x, y } = c.tilt.project(
         p.x * m.a + p.y * m.c + m.e,
@@ -125,7 +164,7 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
       const key = Math.floor(x / 25) * 100000 + Math.floor(y / 25);
       if (
         occupied.has(key) ||
-        pins.some((pin) => Math.abs(pin.x - x) < 23 && Math.abs(pin.y - y) < 23)
+        pins.some((pin) => Math.abs(pin.x - x) < 29 && Math.abs(pin.y - y) < 29)
       )
         continue;
       occupied.add(key);
@@ -141,14 +180,18 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
           20,
           5,
         );
-      else overlay.arc(x, y, 11, 0, Math.PI * 2);
+      else overlay.arc(x, y, 14, 0, Math.PI * 2);
       overlay.fillStyle = area ? "#0c2237" : color;
       overlay.fill();
       overlay.strokeStyle = "#ffffff";
       overlay.lineWidth = 2;
       overlay.stroke();
       overlay.fillStyle = area ? color : "#071f2c";
-      overlay.fillText(area ? p.name : symbol, x, y);
+      if (area) overlay.fillText(p.name, x, y);
+      else {
+        const icon = icons.get(p.k);
+        if (icon) overlay.drawImage(icon, x - 8, y - 8, 16, 16);
+      }
     }
     if (a?.target) {
       const base = m.transformPoint({ x: a.target[0], y: a.target[1] });
@@ -221,6 +264,7 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     destroy() {
       ground.remove();
     },
+    estimate,
     load,
     paint,
     hit(x: number, y: number) {

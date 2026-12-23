@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/rand"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -48,7 +47,6 @@ func main() {
 	host := listener.Addr().(*net.TCPAddr)
 	var links []string
 	addrs, _ := net.InterfaceAddrs()
-	token := rand.Text()
 	for _, a := range addrs {
 		v, ok := a.(*net.IPNet)
 		if !ok || v.IP.To4() == nil || !v.IP.IsPrivate() && !v.IP.IsLoopback() {
@@ -57,7 +55,7 @@ func main() {
 		if !host.IP.IsUnspecified() && !host.IP.Equal(v.IP) {
 			continue
 		}
-		link := fmt.Sprintf("http://%s:%d/#%s", v.IP, host.Port, token)
+		link := fmt.Sprintf("http://%s:%d/", v.IP, host.Port)
 		if v.IP.IsLoopback() {
 			links = append([]string{link}, links...)
 		} else {
@@ -76,7 +74,7 @@ func main() {
 	mux := http.NewServeMux()
 	files, _ := fs.Sub(companion.Web, "web")
 	mux.Handle("/", http.FileServer(http.FS(files)))
-	mux.HandleFunc("GET /api/graph", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /jeju.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(routing.Map)
 	})
@@ -157,20 +155,15 @@ func main() {
 	})
 	http.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if r.URL.Path == "/api/session" && r.Method == "POST" && r.Header.Get("Authorization") == "Bearer "+token {
-			http.SetCookie(w, &http.Cookie{Name: "mtc", Value: token, Path: "/api/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
-			return
-		}
-		cookie, err := r.Cookie("mtc")
-		if err != nil || cookie.Value != token || r.Method == "POST" && r.Header.Get("Content-Type") != "application/json" {
-			http.Error(w, "Open the link from the console", 401)
+		if r.Method == "POST" && r.Header.Get("Content-Type") != "application/json" {
+			http.Error(w, "Expected JSON", http.StatusUnsupportedMediaType)
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 1024)
 		mux.ServeHTTP(w, r)
 	})
 	http.Handle("/", mux)
-	fmt.Println("MotorTown Companion — private session links")
+	fmt.Println("MotorTown Companion — LAN navigation")
 	for _, link := range links {
 		fmt.Println(link)
 	}
@@ -186,6 +179,6 @@ func main() {
 			log.Print(err)
 		}
 	}
-	srv := http.Server{ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
+	srv := http.Server{Handler: http.NewCrossOriginProtection().Handler(http.DefaultServeMux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 	log.Fatal(srv.Serve(listener))
 }

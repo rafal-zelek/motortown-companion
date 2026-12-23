@@ -8,6 +8,7 @@ import (
 type Fix struct {
 	Position [3]float64 `json:"position_cm"`
 	Rotation [4]float64 `json:"rotation_xyzw"`
+	Limit    *float64   `json:"road_speed_limit_kmh,omitempty"`
 	Speed    float64    `json:"speed_kmh"`
 }
 
@@ -33,6 +34,12 @@ func Decode(b []byte) (f Fix, ok bool) {
 	for i := range f.Rotation {
 		f.Rotation[i] = read(44 + i*4)
 		norm += f.Rotation[i] * f.Rotation[i]
+	}
+	if b[5] >= 1 {
+		limit := read(230)
+		if limit >= 0 && limit <= 500 {
+			f.Limit = &limit
+		}
 	}
 	f.Speed = math.Abs(read(124))
 	return f, norm > .8 && norm < 1.2 && f.Speed < 2000

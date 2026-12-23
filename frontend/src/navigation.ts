@@ -6,6 +6,7 @@ export interface Packet {
   points_cm: number[][] | null;
   node_ids?: number[];
   speed_kmh: number;
+  road_speed_limit_kmh?:number;
 }
 export function nextTurn(packet: Packet) {
   const { node_ids: ids, points_cm: points } = packet;

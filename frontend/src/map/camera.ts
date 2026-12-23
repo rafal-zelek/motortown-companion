@@ -59,6 +59,13 @@ export function gestures(
   let pending:
     { x: number; y: number; timer: number; type: string } | undefined;
   let double = false;
+  let hold = 0,
+    held = false;
+  let suppressMenuUntil = 0;
+  function cancelHold() {
+    clearTimeout(hold);
+    hold = 0;
+  }
   function cancelTap() {
     clearTimeout(pending?.timer);
     pending = undefined;
@@ -80,7 +87,9 @@ export function gestures(
     span = distance();
   }
   el.onpointerdown = (e) => {
+    cancelHold();
     if (e.button !== 0) return;
+    held = false;
     double =
       !!pending &&
       pending.type === e.pointerType &&
@@ -91,6 +100,17 @@ export function gestures(
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     tap = pts.size === 1;
     reset();
+    if (e.pointerType === "touch") {
+      suppressMenuUntil = performance.now() + 1500;
+      if (tap) {
+        const apply = selection(e.clientX, e.clientY);
+        hold = window.setTimeout(() => {
+          tap = false;
+          held = true;
+          apply();
+        }, 440);
+      }
+    }
   };
   el.onpointermove = (e) => {
     if (!pts.has(e.pointerId)) {
@@ -99,7 +119,14 @@ export function gestures(
     }
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     const [x, y] = center();
-    if (tap && Math.hypot(start[0] - x, start[1] - y) < 5) return;
+    if (held) return;
+    if (
+      tap &&
+      Math.hypot(start[0] - x, start[1] - y) <
+        (e.pointerType === "touch" ? 10 : 5)
+    )
+      return;
+    cancelHold();
     tap = false;
     free();
     c.focus = [x, y];
@@ -110,6 +137,9 @@ export function gestures(
   };
   el.onpointerup = el.onpointercancel = (e) => {
     if (!pts.delete(e.pointerId)) return;
+    cancelHold();
+    if (held) suppressMenuUntil = performance.now() + 650;
+    held = false;
     if (tap && e.type === "pointerup") {
       const x = e.clientX,
         y = e.clientY;
@@ -136,6 +166,11 @@ export function gestures(
   };
   el.oncontextmenu = (e) => {
     e.preventDefault();
+    if (
+      e.pointerType === "touch" ||
+      (performance.now() < suppressMenuUntil && e.button !== 2)
+    )
+      return;
     tap = false;
     cancelTap();
     selection(e.clientX, e.clientY)();
@@ -178,6 +213,7 @@ export function gestures(
   return {
     scale,
     stop() {
+      cancelHold();
       cancelTap();
       cancelAnimationFrame(raf);
       raf = 0;

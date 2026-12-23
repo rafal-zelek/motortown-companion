@@ -5,8 +5,18 @@ defineEmits<{ choose: []; cancel: [] }>();
 </script>
 <template>
   <div class="popup" :style="{ pointerEvents: selected ? 'auto' : 'none' }">
-    <small>{{ kinds[p.k]?.[0] || "Jeju" }}</small>
+    <small>{{
+      p.k === "pin"
+        ? "Dropped pin · Near " + (p.area || "Jeju")
+        : kinds[p.k]?.[0]
+    }}</small>
     <h3>{{ p.name }}</h3>
+    <p v-if="p.k === 'pin'">
+      <small
+        >X {{ Math.round(p.x / 100) }} m · Y
+        {{ Math.round(p.y / 100) }} m</small
+      >
+    </p>
     <p v-if="p.produces?.length">Produces · {{ p.produces.join(", ") }}</p>
     <p v-if="p.accepts?.length">Accepts · {{ p.accepts.join(", ") }}</p>
     <div v-if="selected" class="row">

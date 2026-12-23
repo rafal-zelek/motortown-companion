@@ -21,40 +21,49 @@ export function useConnection() {
     error = ref("");
   let socket: WebSocket | undefined,
     dead = false;
+  let retry = 0;
   async function connect() {
-    if (location.hash) {
-      const r = await fetch("/api/session", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + location.hash.slice(1) },
-      });
-      history.replaceState(null, "", location.pathname);
-      if (!r.ok) error.value = "Session expired. Open the new link.";
+    clearTimeout(retry);
+    if (socket) {
+      socket.onclose = null;
+      socket.close();
     }
-    if (dead) return;
-    socket = new WebSocket(
-      location.origin.replace(/^http/, "ws") + "/api/live",
-    );
-    socket.onmessage = (e) => {
-      const next: Frame = JSON.parse(e.data);
-      const old = frame.value;
-      if (old && old.revision === next.revision && next.position_cm) {
-        for (const key of [
-          "points_cm",
-          "node_ids",
-          "meters",
-          "minutes",
-        ] as const)
-          Object.assign(next, { [key]: old[key] });
-      }
-      frame.value = next;
-    };
-    socket.onclose = () => {
-      frame.value = undefined;
-      if (!dead) setTimeout(connect, 1500);
-    };
+    function reconnect() {
+      if (!dead) retry = window.setTimeout(connect, 2500);
+    }
+    try {
+      if (dead) return;
+      error.value = "";
+      socket = new WebSocket(
+        location.origin.replace(/^http/, "ws") + "/api/live",
+      );
+      socket.onmessage = (e) => {
+        const next: Frame = JSON.parse(e.data);
+        const old = frame.value;
+        if (old && old.revision === next.revision && next.position_cm) {
+          for (const key of [
+            "points_cm",
+            "node_ids",
+            "meters",
+            "minutes",
+          ] as const)
+            Object.assign(next, { [key]: old[key] });
+        }
+        frame.value = next;
+      };
+      socket.onclose = () => {
+        frame.value = undefined;
+        reconnect();
+      };
+    } catch {
+      error.value = "Reconnecting…";
+      reconnect();
+    }
   }
+
   onUnmounted(() => {
     dead = true;
+    clearTimeout(retry);
     socket?.close();
   });
   return { connect, frame, error };

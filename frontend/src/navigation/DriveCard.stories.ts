@@ -7,11 +7,14 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Waiting: Story = { args: { destination: false } };
-export const Driving: Story = { args: { destination: false, speed: 57 } };
+export const Driving: Story = {
+  args: { destination: false, speed: 57, limit: 60 },
+};
 export const Turn: Story = {
   args: {
     destination: true,
     speed: 65,
+    limit: 50,
     distance: 3400,
     minutes: 6,
     turn: "Turn right",

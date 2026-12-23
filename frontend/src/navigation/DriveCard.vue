@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { X } from "@lucide/vue";
 defineProps<{
+  limit?: number;
+  estimated?: boolean;
   speed?: number;
   distance?: number;
   minutes?: number;
@@ -15,10 +18,27 @@ function length(m: number) {
 </script>
 <template>
   <article class="drive">
-    <div class="speed">
+    <div
+      class="speed"
+      :class="{
+        over: limit && speed !== undefined && Math.round(speed) > limit,
+      }"
+    >
       <strong>{{ speed === undefined ? "—" : Math.round(speed) }}</strong><small
         >km/h</small
       >
+    </div>
+    <div
+      v-if="limit"
+      class="limit"
+      :class="{ estimated }"
+      :aria-label="
+        (estimated ? 'Estimated speed limit ' : 'Speed limit ') +
+        limit +
+        ' km/h'
+      "
+    >
+      {{ limit }}<small v-if="estimated">EST</small>
     </div>
     <div v-if="destination" class="instruction">
       <b>{{
@@ -49,7 +69,7 @@ function length(m: number) {
       aria-label="End navigation"
       @click="$emit('stop')"
     >
-      ×
+      <X :size="21" :stroke-width="2.6" aria-hidden="true" />
     </button>
   </article>
 </template>
@@ -57,7 +77,7 @@ function length(m: number) {
 .drive {
   display: flex;
   align-items: center;
-  gap: 15px;
+  gap: 10px;
   border-radius: 20px;
   padding: 12px 16px 12px 10px;
   background: #ffffffff;
@@ -68,10 +88,10 @@ function length(m: number) {
   max-width: 400px;
 }
 .speed {
-  min-width: 66px;
+  min-width: 50px;
   text-align: center;
   border-right: 1px solid #ffffff26;
-  padding-right: 10px;
+  padding-right: 0;
   font-variant-numeric: tabular-nums;
 }
 strong {
@@ -92,7 +112,54 @@ b {
 .instruction {
   flex: 1;
 }
+.limit {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 4px solid #e72c42;
+  background: white;
+  color: #101722;
+  font: 800 18px/1 system-ui;
+  letter-spacing: -0.7px;
+}
+.limit small {
+  position: absolute;
+  top: calc(100% - 1px);
+  background: #fff;
+  color: #445066;
+  padding: 1px 3px;
+  font-size: 9px;
+  letter-spacing: 0.5px;
+}
+.over strong {
+  color: #d51a33;
+}
+@media (max-width: 370px) {
+  .drive {
+    gap: 6px;
+    padding: 10px 8px;
+  }
+  .speed {
+    min-width: 42px;
+  }
+  .limit {
+    width: 37px;
+    height: 37px;
+    font-size: 15px;
+  }
+  strong {
+    font-size: 25px;
+  }
+  b {
+    font-size: 14px;
+  }
+}
 button {
+  flex: none;
   display: grid;
   place-items: center;
   padding: 0;

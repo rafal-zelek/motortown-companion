@@ -20,12 +20,37 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
         browser=pw.chromium.launch(channel="chrome")
         phone=browser.new_page(viewport={"width":390,"height":844},has_touch=True,is_mobile=True)
         desktop=browser.new_page()
-        assert desktop.request.get(url.split("#")[0]+"api/graph").status==401
+        assert desktop.request.get(url+"api/settings").status==200
+        assert desktop.request.get(url+"jeju.json").status==200
         for page in [desktop,phone]:
             page.goto(url)
             expect(page.get_by_text("Waiting for telemetry")).to_be_visible()
+        poi=phone.get_by_role("button", name="Points of interest")
+        poi.tap()
+        phone.get_by_text("Clear all").tap()
+        expect(phone.locator(".pois input:checked")).to_have_count(0)
+        phone.get_by_label("Fuel",exact=True).check()
+        phone.reload()
+        poi.tap()
+        expect(phone.locator(".pois input:checked")).to_have_count(1)
+        phone.get_by_text("Select all").tap()
+        expect(phone.locator(".pois input:checked")).to_have_count(12)
+        phone.get_by_text("Clear all").tap()
+        phone.get_by_label("Close places").tap()
+        touch=phone.context.new_cdp_session(phone)
+        touch.send("Input.dispatchTouchEvent",dict(type="touchStart",touchPoints=[dict(x=140,y=326,id=0)]))
+        expect(phone.locator(".selected-pin")).to_be_visible(timeout=1600)
+        expect(phone.locator(".popup")).to_contain_text("Dropped pin · Near")
+        pin=phone.locator(".selected-pin").bounding_box()
+        assert abs(pin["x"]+pin["width"]/2-140)<2 and abs(pin["y"]+pin["height"]-326)<2
+        touch.send("Input.dispatchTouchEvent",dict(type="touchEnd",touchPoints=[]))
+        phone.get_by_text("Cancel",exact=True).tap()
+        poi.tap()
+        phone.get_by_text("Select all").tap()
+        phone.get_by_label("Close places").tap()
         driver=subprocess.Popen(["dist/mock","-target",f"127.0.0.1:{port}"])
         expect(phone.get_by_text("54",exact=True)).to_be_visible()
+        expect(phone.locator(".limit")).to_be_visible()
         phone.get_by_placeholder("Where to?").fill("BurgerJoint Jeju")
         phone.locator(".result").first.tap()
         expect(phone.locator(".popup")).to_contain_text("Produces")
@@ -38,7 +63,8 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
         expect(drive).to_have_attribute("aria-pressed", "true")
         phone.wait_for_function("Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('.ground')).transform).m23 - Math.sin(50*Math.PI/180)) < .001",timeout=3000)
         phone.screenshot(path="dist/mobile.png")
-        touch = phone.context.new_cdp_session(phone)
+        close = phone.get_by_label("End navigation")
+        assert close.evaluate("""button=>{const a=button.getBoundingClientRect(),b=button.querySelector('svg').getBoundingClientRect();return Math.abs(a.x+a.width/2-b.x-b.width/2)<1 && Math.abs(a.y+a.height/2-b.y-b.height/2)<1}""")
         def pinch(event, span):
             points = [dict(x=195+i*span,y=422,id=i+1) for i in [-1,1]] if span else []
             touch.send("Input.dispatchTouchEvent",dict(type=event,touchPoints=points))
@@ -70,7 +96,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
         driver.terminate()
         expect(phone.get_by_text("Waiting for telemetry")).to_be_visible(timeout=6000)
         browser.close()
-        print("PASS session, telemetry, POI, shared route, cancellation, rebind, stale fix")
+        print("PASS direct LAN access, telemetry, POI, shared route, cancellation, rebind, stale fix")
     finally:
         if driver: driver.terminate()
         server.terminate()
