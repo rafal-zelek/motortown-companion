@@ -6,6 +6,7 @@ import { droppedPin, kinds, type Place } from "./map/poi";
 import { pois } from "./map-content";
 import { useConnection, post } from "./connection/live";
 import { motion, nextTurn, angleDelta } from "./navigation";
+import TurnGuide from "./navigation/TurnGuide.vue";
 import DriveCard from "./navigation/DriveCard.vue";
 import "./map.css";
 import {
@@ -18,6 +19,9 @@ import {
   Plus,
   Minus,
 } from "@lucide/vue";
+import { isTown } from "./map/clusters";
+import GroupList from "./map/GroupList.vue";
+import { emptyFilter, fits } from "./map/cargo";
 import PoiSelector from "./map/PoiSelector.vue";
 import PlaceCard from "./map/PlaceCard.vue";
 import ConnectionForm, { type Settings } from "./connection/ConnectionForm.vue";
@@ -58,6 +62,17 @@ const cam = new Camera(),
   track = motion();
 const selected = shallowRef<Place>(),
   hovered = shallowRef<Place>();
+const cargo = ref(emptyFilter());
+const ordered = Object.keys(kinds).flatMap((k) =>
+  pois.filter((p) => p.k === k),
+);
+const filtering = computed(
+  () => !!(cargo.value.storage || cargo.value.exports || cargo.value.accepts),
+);
+const filtered = computed(() =>
+  ordered.filter((p) => isTown(p) || fits(p, cargo.value)),
+);
+const nearby = shallowRef<Place[]>([]);
 const keys = Object.keys(kinds);
 const enabled = ref(
   keys.filter((k) => localStorage.getItem("poi:" + k) !== "off"),
@@ -72,9 +87,31 @@ let raf = 0,
   last = 0,
   first = true;
 const turn = shallowRef<ReturnType<typeof nextTurn>>();
+// Roughly ten seconds of warning, with a minimum approach distance in town.
+const approach = computed(() => {
+  const t = turn.value,
+    a = frame.value;
+  if (
+    !t ||
+    !a?.target ||
+    !a.position_cm ||
+    mode.value === "free" ||
+    panel.value ||
+    selected.value ||
+    !a.meters ||
+    a.meters < 25
+  )
+    return;
+  const threshold = Math.max(120, Math.min(350, (a.speed_kmh / 3.6) * 10));
+  if (t.distance <= threshold) return t;
+});
 const matches = computed(() =>
-  pois
-    .filter((p) => p.name.toLowerCase().includes(query.value.toLowerCase()))
+  filtered.value
+    .filter(
+      (p) =>
+        (!filtering.value || !isTown(p)) &&
+        p.name.toLowerCase().includes(query.value.toLowerCase()),
+    )
     .slice(0, 20),
 );
 function draw() {
@@ -94,7 +131,7 @@ function pick(p: Place, search = false) {
   const base = cam.matrix().transformPoint(p);
   const screen = cam.tilt.project(base.x, base.y);
   free();
-  if (search) cam.zoom = 6;
+  if (search) cam.zoom = Math.max(6, cam.zoom);
   const x =
     innerHeight <= 500
       ? innerWidth * 0.62
@@ -135,10 +172,24 @@ function animate(now: number) {
       cam.y = pose.y;
     }
     if (driving) {
-      const desired =
+      let desired =
         7.15 -
         Math.min(1.65, Math.max(0, (frame.value!.speed_kmh - 20) / 80)) +
         cam.zoomOffset;
+      if (approach.value) {
+        // Keep the junction ahead of the car and below the instruction panel.
+        const margin = Math.max(60, innerHeight * cam.anchor - 195);
+        const plane = cam.tilt.inverse(
+          innerWidth / 2,
+          innerHeight * cam.anchor - margin,
+        );
+        const span = innerHeight * cam.anchor - plane.y;
+        const fit = Math.log2(
+          (span * 2200000) /
+            (256 * 100 * Math.max(40, approach.value.distance)),
+        );
+        desired = Math.min(fit, 7.85 + cam.zoomOffset);
+      }
       cam.zoom += (desired - cam.zoom) * (1 - Math.exp(-dt / 310));
       cam.angle +=
         angleDelta(cam.angle, -Math.PI / 2 - pose.yaw) *
@@ -151,7 +202,13 @@ function animate(now: number) {
         : 0;
       if (keep && focus) cam.lock(keep, ...focus);
     }
-    view.paint(frame.value, pose, enabledSet.value);
+    view.paint(
+      frame.value,
+      pose,
+      enabledSet.value,
+      filtered.value,
+      approach.value?.point,
+    );
     if (marker.value && selected.value) {
       const base = cam.matrix().transformPoint(selected.value);
       const { x, y } = cam.tilt.project(base.x, base.y);
@@ -163,7 +220,7 @@ function animate(now: number) {
   raf = requestAnimationFrame(animate);
 }
 const enabledSet = computed(() => new Set(enabled.value));
-watch(enabledSet, draw);
+watch([enabledSet, filtered], draw);
 const limit = ref(0);
 watch(frame, (a, old) => {
   limit.value = a?.position_cm
@@ -252,11 +309,27 @@ onMounted(async () => {
     draw,
     free,
     (x, y) => {
+      if (panel.value === "cluster")
+        return () => {
+          panel.value = "";
+          hovered.value = undefined;
+        };
       const p = view.hit(x, y),
         [u, v] = cam.at(x, y);
-      return () => pick(p || droppedPin(u, v, pois));
+      if (p && p.length > 1)
+        return () => {
+          input.stop();
+          free();
+          nearby.value = p;
+          panel.value = "cluster";
+          draw();
+        };
+      return () => pick(p?.[0] || droppedPin(u, v, pois));
     },
-    (x, y) => (hovered.value = view.hit(x, y)),
+    (x, y) => {
+      const hit = view.hit(x, y);
+      hovered.value = hit?.length === 1 ? hit[0] : undefined;
+    },
   );
   window.addEventListener("resize", draw);
   raf = requestAnimationFrame(animate);
@@ -288,11 +361,19 @@ onUnmounted(() => {
       <Settings2 :size="21" />
     </button>
   </header>
+  <TurnGuide
+    v-if="approach"
+    class="approach"
+    :side="approach.side"
+    :label="approach.label"
+    :distance="approach.distance"
+    :lanes="approach.lanes"
+  />
   <nav>
     <button
       aria-label="Points of interest"
       title="Points of interest"
-      :class="{ active: panel === 'poi' }"
+      :class="{ active: panel === 'poi' || filtering }"
       @click="panel = panel === 'poi' ? '' : 'poi'"
     >
       <MapPin :size="19" /><span>POI</span>
@@ -333,7 +414,19 @@ onUnmounted(() => {
       <Route :size="19" /><span>Route</span>
     </button>
   </nav>
-  <PoiSelector v-if="panel === 'poi'" v-model="enabled" @close="panel = ''" />
+  <PoiSelector
+    v-if="panel === 'poi'"
+    v-model="enabled"
+    v-model:cargo="cargo"
+    :places="pois"
+    @close="panel = ''"
+  />
+  <GroupList
+    v-if="panel === 'cluster'"
+    :places="nearby"
+    @close="panel = ''"
+    @pick="pick($event, true)"
+  />
   <aside v-if="panel === 'search'">
     <button class="result" v-for="p in matches" @click="pick(p, true)">
       {{ p.name }} <small>{{ kinds[p.k][0] }}</small></button
@@ -382,8 +475,8 @@ onUnmounted(() => {
       :destination="!!frame?.target"
       :distance="frame?.meters"
       :minutes="frame?.minutes"
-      :turn="turn?.label"
-      :turn-distance="turn?.distance"
+      :turn="approach ? 'On route' : turn?.label"
+      :turn-distance="approach ? undefined : turn?.distance"
       @stop="destination()"
     />
   </div>

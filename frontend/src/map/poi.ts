@@ -22,19 +22,19 @@ export interface Place {
   produces?: string[];
   accepts?: string[];
 }
-export const kinds: Record<string, [string, string, typeof Fuel, number]> = {
-  fuel: ["Fuel", "#ffb04e", Fuel, 2],
-  ev: ["Charging", "#8ce885", Zap, 3],
-  special: ["Services", "#ff839d", Wrench, 3],
-  bus: ["Bus stops", "#76c5ff", BusFront, 4],
-  cargo: ["Deliveries", "#eab5ff", Truck, 4],
-  house: ["Houses", "#ffd69b", House, 4],
-  farm: ["Farms", "#c1dc73", Wheat, 5],
-  industry: ["Industry", "#ffa689", Factory, 5],
-  business: ["Businesses", "#e5a1ff", Store, 5],
-  housing: ["Housing", "#bac9de", Building2, 6],
-  resident: ["Home deliveries", "#e4c693", PackageOpen, 6],
-  area: ["Area names", "#ecf5ff", MapPinned, 2],
+export const kinds: Record<string, [string, string, typeof Fuel]> = {
+  fuel: ["Fuel", "#ffb04e", Fuel],
+  ev: ["Charging", "#8ce885", Zap],
+  special: ["Services", "#ff839d", Wrench],
+  bus: ["Bus stops", "#76c5ff", BusFront],
+  cargo: ["Deliveries", "#eab5ff", Truck],
+  house: ["Houses", "#ffd69b", House],
+  farm: ["Farms", "#c1dc73", Wheat],
+  industry: ["Industry", "#ffa689", Factory],
+  business: ["Businesses", "#e5a1ff", Store],
+  housing: ["Housing", "#bac9de", Building2],
+  resident: ["Home deliveries", "#e4c693", PackageOpen],
+  area: ["Area names", "#ecf5ff", MapPinned],
 };
 
 export function droppedPin(x: number, y: number, places: Place[]): Place {

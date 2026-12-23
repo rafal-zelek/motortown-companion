@@ -1,12 +1,18 @@
 // The ground plane rotates about the car. Browser CSS and hit testing use
 // the same focal length in CSS pixels. Labels stay on the flat overlay.
+// WebKit can skew a large perspective-transformed canvas independently
+// of its overlay. Use an orthographic tilt in that compositor.
+const orthographic =
+  CSS.supports("-webkit-touch-callout", "none") ||
+  (/AppleWebKit/.test(navigator.userAgent) &&
+    !/Chrome|Chromium|Android/.test(navigator.userAgent));
 export class Perspective {
   amount = 0;
   get pitch() {
     return (this.amount * 50 * Math.PI) / 180;
   }
   get focal() {
-    return innerHeight * 1.85;
+    return orthographic ? Infinity : innerHeight * 1.85;
   }
   get anchor() {
     return (
@@ -68,9 +74,9 @@ export class Perspective {
         -left +
         "px," +
         -top +
-        "px,0) perspective(" +
-        this.focal +
-        "px) rotateX(" +
+        "px,0) " +
+        (orthographic ? "" : "perspective(" + this.focal + "px) ") +
+        "rotateX(" +
         this.pitch +
         "rad)"
       : "none";

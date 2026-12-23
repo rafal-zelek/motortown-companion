@@ -1,22 +1,12 @@
 import { h, render } from "vue";
 import { Camera } from "./camera";
 import { drawTerrain } from "./terrain";
-import { pois } from "../map-content";
+
 import { kinds, type Place } from "./poi";
-import { edges } from "../navigation";
+import { edges, prepareLanes } from "../navigation";
 import type { Frame } from "../connection/live";
-interface RoadNode {
-  id: number;
-  xyz: number[];
-  speed: number;
-  edges: number[][];
-}
-interface Pin {
-  x: number;
-  y: number;
-  place: Place;
-}
-const groups = Object.keys(kinds).flatMap((k) => pois.filter((p) => p.k === k));
+import type { RoadNode } from "../navigation/lanes";
+import { clusterPlaces, type Bubble } from "./clusters";
 export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
   const overlay = el.getContext("2d")!;
   const ground = document.createElement("canvas");
@@ -36,7 +26,7 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
       "data:image/svg+xml;charset=utf-8," + encodeURIComponent(host.innerHTML);
   }
   render(null, host);
-  let pins: Pin[] = [];
+  let pins: Bubble[] = [];
   let nodes: RoadNode[] = [];
   function estimate(x: number, y: number) {
     let best = 2500 ** 2,
@@ -66,6 +56,10 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     const response = await fetch("/jeju.json");
     if (!response.ok) throw Error("Could not load Jeju roads");
     nodes = (await response.json()).nodes;
+    prepareLanes(
+      nodes,
+      (await import("../navigation/jeju-junctions.json")).default,
+    );
     for (const n of nodes) {
       const [x, y] = n.xyz;
       const i = Math.floor(x / 50000),
@@ -92,6 +86,8 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     a: Frame | undefined,
     pose: { x: number; y: number; yaw: number } | undefined,
     enabled: Set<string>,
+    groups: Place[],
+    maneuver?: number[],
   ) {
     const w = innerWidth,
       h = innerHeight,
@@ -149,48 +145,99 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     }
     overlay.textAlign = "center";
     overlay.textBaseline = "middle";
-    pins = [];
-    const occupied = new Set<number>();
-    for (const p of groups) {
-      const [, color, , min] = kinds[p.k];
-      if (!enabled.has(p.k) || min > c.zoom + 0.01) continue;
-      const { x, y } = c.tilt.project(
-        p.x * m.a + p.y * m.c + m.e,
-        p.x * m.b + p.y * m.d + m.f,
-      );
-      if (c.tilt.amount > 0 && y < h * 0.24 * c.tilt.amount && p.k !== "area")
+    overlay.font = "bold 12px system-ui";
+    const radius = Math.min(16, 10 + c.zoom);
+    const car = pose && m.transformPoint(pose);
+    pins = clusterPlaces(
+      groups,
+      enabled,
+      (p) =>
+        c.tilt.project(
+          p.x * m.a + p.y * m.c + m.e,
+          p.x * m.b + p.y * m.d + m.f,
+        ),
+      radius,
+      (name) => overlay.measureText(name).width,
+      c.zoom,
+      car && c.tilt.project(car.x, car.y),
+    );
+    for (const { x, y, places, halfWidth, label, anchor } of pins) {
+      // Stroke the tail and body together, then fill over the internal seam.
+      const pointer = (cx: number, cy: number, r: number) => {
+        if (anchor.x === x && anchor.y === y) return;
+        const dx = anchor.x - cx,
+          dy = anchor.y - cy;
+        const angle = Math.atan2(dy, dx);
+        const edge = label
+          ? Math.min(
+              halfWidth / Math.abs(Math.cos(angle)),
+              10 / Math.abs(Math.sin(angle)),
+            )
+          : r;
+        overlay.save();
+        overlay.translate(cx, cy);
+        overlay.rotate(angle);
+        overlay.moveTo(edge - 5, -6);
+        overlay.lineTo(edge + 8, 0);
+        overlay.lineTo(edge - 5, 6);
+        overlay.closePath();
+        overlay.restore();
+      };
+      const p = places[0],
+        color = kinds[p.k][1],
+        count = places.length;
+      if (label) {
+        overlay.beginPath();
+        overlay.roundRect(x - halfWidth, y - 10, halfWidth * 2, 20, 8);
+        pointer(x, y, 10);
+        overlay.fillStyle = "#0c2237";
+        overlay.fill();
+        overlay.fillStyle = color;
+        overlay.fillText(label, x, y);
         continue;
-      if (x < -16 || y < -16 || x > w + 16 || y > h + 16) continue;
-      const key = Math.floor(x / 25) * 100000 + Math.floor(y / 25);
-      if (
-        occupied.has(key) ||
-        pins.some((pin) => Math.abs(pin.x - x) < 29 && Math.abs(pin.y - y) < 29)
-      )
-        continue;
-      occupied.add(key);
-      pins.push({ x, y, place: p });
-      const area = p.k === "area";
-      overlay.font = "bold 12px system-ui";
-      overlay.beginPath();
-      if (area)
-        overlay.roundRect(
-          x - overlay.measureText(p.name).width / 2 - 5,
-          y - 10,
-          overlay.measureText(p.name).width + 10,
-          20,
-          5,
-        );
-      else overlay.arc(x, y, 14, 0, Math.PI * 2);
-      overlay.fillStyle = area ? "#0c2237" : color;
-      overlay.fill();
-      overlay.strokeStyle = "#ffffff";
-      overlay.lineWidth = 2;
-      overlay.stroke();
-      overlay.fillStyle = area ? color : "#071f2c";
-      if (area) overlay.fillText(p.name, x, y);
-      else {
-        const icon = icons.get(p.k);
-        if (icon) overlay.drawImage(icon, x - 8, y - 8, 16, 16);
+      }
+      const types = [...new Set(places.map((p) => p.k))];
+      const stacked = count > 1;
+      const r = stacked ? radius * 0.83 : radius;
+      function dot(k: string, dx: number, dy: number, front = false) {
+        overlay.beginPath();
+        overlay.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+        if (front) pointer(x + dx, y + dy, r);
+        overlay.fillStyle = kinds[k][1];
+        overlay.strokeStyle = "white";
+        overlay.lineWidth = 3;
+        overlay.lineJoin = "round";
+        overlay.stroke();
+        overlay.fill();
+        const icon = icons.get(k),
+          size = r * 1.35;
+        if (icon)
+          overlay.drawImage(
+            icon,
+            x + dx - size / 2,
+            y + dy - size / 2,
+            size,
+            size,
+          );
+      }
+      if (stacked) dot(types[1] ?? p.k, r * 0.4, -r * 0.4);
+      dot(p.k, stacked ? -r * 0.4 : 0, stacked ? r * 0.4 : 0, true);
+    }
+    if (maneuver) {
+      const base = m.transformPoint({ x: maneuver[0], y: maneuver[1] });
+      const { x, y } = c.tilt.project(base.x, base.y);
+      if (x > 0 && x < w && y > 0 && y < h) {
+        overlay.beginPath();
+        overlay.arc(x, y, 10, 0, Math.PI * 2);
+        overlay.fillStyle = "#633ae5";
+        overlay.fill();
+        overlay.strokeStyle = "white";
+        overlay.lineWidth = 3;
+        overlay.stroke();
+        overlay.beginPath();
+        overlay.arc(x, y, 19, 0, Math.PI * 2);
+        overlay.strokeStyle = "#6a38df88";
+        overlay.stroke();
       }
     }
     if (a?.target) {
@@ -268,7 +315,11 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     load,
     paint,
     hit(x: number, y: number) {
-      return pins.find((p) => Math.hypot(x - p.x, y - p.y) < 17)?.place;
+      return pins.find((p) =>
+        p.halfWidth > p.radius
+          ? Math.abs(x - p.x) <= p.halfWidth && Math.abs(y - p.y) <= 12
+          : Math.hypot(x - p.x, y - p.y) <= p.radius + 2,
+      )?.places;
     },
   };
 }

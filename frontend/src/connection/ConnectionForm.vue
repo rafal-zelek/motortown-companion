@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { QrcodeSvg } from "qrcode.vue";
 import { reactive, ref } from "vue";
 export interface Settings {
   bind: string;
@@ -14,7 +15,19 @@ const props = defineProps<{
 }>();
 defineEmits<{ save: [settings: Settings]; close: [] }>();
 const form = reactive({ ...props.value });
-const share = ref(props.links.find((l) => !l.startsWith("http://127.")) || "");
+const addresses = [
+  ...new Set(
+    [
+      import.meta.env.VITE_MAP_URL,
+      location.origin + "/",
+      ...props.links,
+    ].filter(
+      (link): link is string =>
+        !!link && !/^https?:\/\/(127\.|localhost|\[::1\])/.test(link),
+    ),
+  ),
+];
+const share = ref(addresses[0]);
 </script>
 <template>
   <form @submit.prevent="$emit('save', { ...form })">
@@ -28,6 +41,25 @@ const share = ref(props.links.find((l) => !l.startsWith("http://127.")) || "");
         ×
       </button>
     </div>
+    <section v-if="share">
+      <b>Open map on phone</b>
+      <QrcodeSvg
+        :value="share"
+        :size="165"
+        :margin="4"
+        level="M"
+        role="img"
+        aria-label="Scan to open the map"
+      />
+      <select
+        v-if="addresses.length > 1"
+        aria-label="Network address"
+        v-model="share"
+      >
+        <option v-for="l in addresses" :key="l" :value="l">{{ l }}</option>
+      </select>
+      <small v-else>{{ share }}</small>
+    </section>
     <p>
       {{
         sender
@@ -61,31 +93,18 @@ const share = ref(props.links.find((l) => !l.startsWith("http://127.")) || "");
     /></label>
     <p v-if="error" role="alert">{{ error }}</p>
     <button class="primary">Save settings</button>
-    <template v-if="share">
-      <h3>Connect a phone</h3>
-      <select aria-label="Network address" v-model="share">
-        <option v-for="l in links" :key="l" :value="l">
-          {{ l }}
-        </option>
-      </select>
-      <img
-        width="176"
-        height="176"
-        :src="'/api/qr?url=' + encodeURIComponent(share)"
-        alt="Scan to open the map"
-      />
-      <small>Open this address on another device on your LAN.</small>
-    </template>
   </form>
 </template>
 <style scoped>
-img {
+section {
+  text-align: center;
+  margin-bottom: 16px;
+}
+svg {
   display: block;
   margin: auto;
 }
-h3 {
-  margin-top: 20px;
-}
+
 .row {
   justify-content: space-between;
 }

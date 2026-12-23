@@ -111,7 +111,15 @@ header input {
   outline: none;
 }
 header button {
-  padding: 8px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  height: 40px;
+  padding: 0;
+  line-height: 0;
+}
+header > svg {
+  flex-shrink: 0;
 }
 .hud {
   bottom: max(18px, env(safe-area-inset-bottom));
@@ -249,5 +257,32 @@ nav button span {
 @media (max-height: 500px) {
   .pois ~ .hud {
     display: none;
+  }
+}
+
+.approach {
+  position: fixed;
+  z-index: 2;
+  left: 14px;
+  top: 72px;
+  width: min(365px, calc(100vw - 90px));
+  pointer-events: none;
+}
+@media (max-height: 500px) {
+  .approach {
+    top: 12px;
+    left: 12px;
+    width: min(300px, calc(100vw - 145px));
+  }
+  header:has(+ .approach) {
+    left: 325px;
+    width: min(300px, calc(100vw - 460px));
+  }
+}
+@media (max-height: 500px) and (max-width: 620px) {
+  header:has(+ .approach) {
+    left: 14px;
+    top: 96px;
+    width: 180px;
   }
 }

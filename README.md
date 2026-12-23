@@ -9,6 +9,10 @@ Standalone Jeju navigation for Motor Town: Behind The Wheel. The executable cont
 3. Open Connection to change the receiving interface, port or optional sender IP filter. Scan the QR code on a phone on the same trusted network.
 4. Search or tap a place or road, then choose Set destination. The arrow switches to a tilted, heading-up view with speed-dependent zoom. Drag or pinch to explore in 2D.
 
+Tap a group, expand a category and select a place. Tap outside to dismiss. Under POI → Cargo filters, combine Accepts, Exports and Required storage. Pickup matches small-package outputs. These are potential loads from recipes, not live jobs or verified vehicle capacities.
+
+During navigation the turn card appears about 10 seconds ahead (120–350 m). Paired lanes are inferred from junction IDs, lane numbers and geometry. The highlighted lane belongs to the planned route. The app does not detect the car’s lane.
+
 The default HTTP listener uses all IPv4 interfaces on port 33331. Use -http 127.0.0.1:33331 for local access. HTTP and UDP are unencrypted. No pairing is required. Anyone with network access can view the position and change the route and receiver settings. Use a trusted LAN. UDP settings persist under MotorTownCompanion in the user config directory.
 
 ## Develop

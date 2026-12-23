@@ -1,4 +1,8 @@
-import { turnFlags } from "./game-profile";
+import { direction, indexLanes, type RoadNode } from "./navigation/lanes";
+let lanes: ReturnType<typeof indexLanes>;
+export function prepareLanes(nodes: RoadNode[], junctions: number[][]) {
+  lanes = indexLanes(nodes, junctions);
+}
 export const edges: Record<string, number> = {};
 export interface Packet {
   position_cm: number[];
@@ -6,7 +10,7 @@ export interface Packet {
   points_cm: number[][] | null;
   node_ids?: number[];
   speed_kmh: number;
-  road_speed_limit_kmh?:number;
+  road_speed_limit_kmh?: number;
 }
 export function nextTurn(packet: Packet) {
   const { node_ids: ids, points_cm: points } = packet;
@@ -19,17 +23,11 @@ export function nextTurn(packet: Packet) {
     ) / 100;
   for (let i = 0; i < ids.length - 1; i++) {
     const flags = edges[ids[i] + ":" + ids[i + 1]] ?? 0;
-    const side =
-      flags & turnFlags.uTurn
-        ? "uturn"
-        : flags & turnFlags.left
-          ? "left"
-          : flags & turnFlags.right
-            ? "right"
-            : null;
-    if (side)
+    const side = direction(flags);
+    if (side !== "straight")
       return {
         side,
+        lanes: lanes?.get(ids[i]),
         distance,
         point: points[i],
         label:

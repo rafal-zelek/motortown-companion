@@ -4,3 +4,4 @@ dist/
 *.exe
 .DS_Store
 __pycache__/
+frontend/.env*.local

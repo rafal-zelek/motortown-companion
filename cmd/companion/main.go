@@ -7,7 +7,6 @@ import (
 	"github.com/gorilla/websocket"
 	companion "github.com/rafal-zelek/motortown-companion"
 	"github.com/rafal-zelek/motortown-companion/internal/routing"
-	"github.com/skip2/go-qrcode"
 	"io/fs"
 	"log"
 	"net"
@@ -82,21 +81,6 @@ func main() {
 		s.Lock()
 		defer s.Unlock()
 		json.NewEncoder(w).Encode(map[string]any{"udp": s.config, "links": links, "listening": s.conn != nil})
-	})
-	mux.HandleFunc("GET /api/qr", func(w http.ResponseWriter, r *http.Request) {
-		for _, link := range links {
-			if r.URL.Query().Get("url") == link {
-				png, err := qrcode.Encode(link, qrcode.Medium, 256)
-				if err != nil {
-					http.Error(w, "QR error", 500)
-					return
-				}
-				w.Header().Set("Content-Type", "image/png")
-				w.Write(png)
-				return
-			}
-		}
-		http.NotFound(w, r)
 	})
 	mux.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		var next Settings

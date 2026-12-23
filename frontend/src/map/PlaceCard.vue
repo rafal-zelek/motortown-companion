@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cargoTypes, storageLabel } from "./cargo";
 import { kinds, type Place } from "./poi";
 defineProps<{ p: Place; selected: boolean }>();
 defineEmits<{ choose: []; cancel: [] }>();
@@ -18,6 +19,12 @@ defineEmits<{ choose: []; cancel: [] }>();
       >
     </p>
     <p v-if="p.produces?.length">Produces · {{ p.produces.join(", ") }}</p>
+    <p v-if="cargoTypes(p).length">
+      <small
+        >Required storage (est.) ·
+        {{ cargoTypes(p).map(storageLabel).join(", ") }}</small
+      >
+    </p>
     <p v-if="p.accepts?.length">Accepts · {{ p.accepts.join(", ") }}</p>
     <div v-if="selected" class="row">
       <button class="primary" @click="$emit('choose')">Set destination</button

@@ -1,0 +1,45 @@
+{
+  "Box": [
+    "Box",
+    "Bread Box",
+    "Cheese Box",
+    "Corn Box",
+    "Grocery Bag",
+    "Meat Box",
+    "Pumpkin Box",
+    "Rice",
+    "Small Box"
+  ],
+  "Coal": ["Coal"],
+  "Concrete": ["Concrete"],
+  "Container": ["Container", "Container 20ft", "Container 40ft"],
+  "Final Product": ["Final Product", "Pallet of Toys", "Water Bottle Pallet"],
+  "Food": ["Food", "Premium Pizza 1 Box", "Signature Burger"],
+  "Furniture": ["Furniture"],
+  "Log": ["Log 20ft", "Oak Log 12ft"],
+  "Military Supply": ["Military Supply", "Supply Box"],
+  "Pallet": [
+    "Bean Pallet",
+    "Box Pallet A",
+    "Bread Pallet",
+    "Cabbage Pallet",
+    "Cheese Pallet",
+    "Circuit Board Pallet",
+    "Corn Pallet",
+    "Hemp Pallet",
+    "Orange Pallet",
+    "Pallet",
+    "Potato Pallet",
+    "Pumpkin Pallet",
+    "Rice Pallet"
+  ],
+  "Sand": ["Fine Sand", "Sand"],
+  "Stone": [
+    "Copper Concentrate",
+    "Copper Ore",
+    "Iron Ore",
+    "Limestone",
+    "Limestone Rock"
+  ],
+  "Wood": ["WoodPlank 14ft 5t"]
+}
