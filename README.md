@@ -1,5 +1,7 @@
 # MotorTown Companion
 
+[GitHub Releases](https://github.com/rafal-zelek/motortown-companion/releases)
+
 **Second-screen GPS for [Motor Town: Behind The Wheel](https://store.steampowered.com/app/1369670/Motor_Town_Behind_The_Wheel/).** Drive with the HUD off and follow your route on a phone, tablet or second monitor.
 
 Motor Town is an open-world driving simulator. You can haul freight, drive taxis and buses, tow vehicles or run a transport company.
@@ -53,7 +55,7 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 
 ## macOS and Linux
 
-- Download the archive matching your CPU and OS from Releases. Verify it against `SHA256SUMS`, then extract it.
+- Download the archive matching your CPU and OS from [Releases](https://github.com/rafal-zelek/motortown-companion/releases). Verify it against `SHA256SUMS`, then extract it.
 - Run `./motortown-companion -open=false` on a trusted LAN. Send telemetry to that host on UDP 33330 and open its HTTP port 33331.
 - The map shows **Waiting for telemetry** before the first packet. With a destination selected it shows **Waiting for GPS** until telemetry arrives.
 
