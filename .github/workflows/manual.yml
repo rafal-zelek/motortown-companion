@@ -1,6 +1,11 @@
 name: Windows build and VirusTotal
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a GitHub Release after a clean VirusTotal scan
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -15,7 +20,11 @@ jobs:
       github.triggering_actor == github.repository_owner &&
       github.ref == 'refs/heads/main'
     runs-on: ${{ vars.CI_RUNNER }}
-    timeout-minutes: 30
+    timeout-minutes: 35
+    outputs:
+      digest: ${{ steps.scan.outputs.digest }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      tag: ${{ steps.package.outputs.tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -28,21 +37,74 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: Test and build Windows x64
+        id: package
         run: |
+          tag=v$(jq -er .version frontend/package.json)
+          [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          grep -Fq "## $tag " RELEASE_NOTES.md
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           bash build.sh
           go vet ./...
+          go test -race ./...
+          go build -o dist/companion ./cmd/companion
+          go build -o dist/mock ./cmd/mock
+          cp THIRD_PARTY.txt RELEASE_NOTES.md dist/
           cd dist
           sha256sum MotorTownCompanion.exe > MotorTownCompanion.exe.sha256
+      - name: Test UDP, browser navigation and reconnect
+        env:
+          CHROME_CHANNEL: ""
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          pip install playwright==1.66.1
+          playwright install --with-deps --only-shell chromium
+          python tests/smoke.py
       - name: Submit EXE to VirusTotal and verify report
+        id: scan
         working-directory: dist
         env:
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
         run: bash ../.github/scripts/scan.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        id: upload
         with:
           name: MotorTownCompanion-win-x64
           path: |
             dist/MotorTownCompanion.exe
             dist/MotorTownCompanion.exe.sha256
+            dist/THIRD_PARTY.txt
+            dist/RELEASE_NOTES.md
           if-no-files-found: error
           retention-days: 7
+
+  release:
+    needs: build
+    if: >-
+      inputs.publish && github.actor_id == '39090390' &&
+      github.triggering_actor == github.repository_owner &&
+      github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.CI_RUNNER }}
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Publish the scanned binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && "$ARTIFACT" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip" > package.zip
+          unzip -q package.zip MotorTownCompanion.exe MotorTownCompanion.exe.sha256 THIRD_PARTY.txt RELEASE_NOTES.md
+          test "$(sha256sum MotorTownCompanion.exe | cut -d' ' -f1)" = "$DIGEST"
+          sha256sum --check MotorTownCompanion.exe.sha256
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq 'length')" = 0
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "MotorTown Companion $TAG" \
+            --notes-file RELEASE_NOTES.md MotorTownCompanion.exe MotorTownCompanion.exe.sha256 THIRD_PARTY.txt

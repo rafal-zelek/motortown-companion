@@ -177,7 +177,6 @@ function animate(now: number) {
   const dt = Math.max(0, Math.min(64, now - previous));
   previous = now;
   const pose = frame.value?.position_cm ? track.sample(now) : undefined;
-  if (!pose && mode.value !== "free") mode.value = "free";
   const driving = mode.value === "drive" && !!pose;
   const target = driving ? 1 : 0;
   const changing = cam.tilt.amount !== target;

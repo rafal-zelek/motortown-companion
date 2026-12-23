@@ -29,3 +29,6 @@ jq -e --arg sha "$sha" '
   (.data.attributes.stats | .malicious == 0 and .suspicious == 0 and
     ((.undetected + .harmless) > 0))
 ' <<<"$report" >/dev/null || { echo "VirusTotal check failed"; exit 1; }
+sha256sum --check "$file.sha256"
+echo "digest=$sha" >> "$GITHUB_OUTPUT"
+echo "VirusTotal passed for SHA-256 $sha." >> "$GITHUB_STEP_SUMMARY"

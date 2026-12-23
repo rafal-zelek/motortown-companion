@@ -47,6 +47,13 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 - `./build.sh` builds the frontend, runs Go tests and creates `dist/MotorTownCompanion.exe` for Windows x64.
 - For the smoke test, build the frontend first, then run `go build -o dist/companion ./cmd/companion`, `go build -o dist/mock ./cmd/mock` and `uv run --with playwright python tests/smoke.py` with Chrome installed.
 - **Connection** configures the UDP interface, port and sender filter. Settings persist under `MotorTownCompanion` in the user config directory.
-- Private evaluation snapshot. Jeju roads and game POIs come from Steam build 27589408. Terrain and additional places derive from AMC 721a. Check redistribution rights before publication.
+- Private release. Jeju roads and game POIs come from Steam build 27589408. Terrain and additional places derive from AMC 721a. Check redistribution rights before publication.
 
 </details>
+
+## Maintainer release
+
+- Set the repository variable `CI_RUNNER` and secret `VT_API_KEY`. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
+- Update the frontend package version, lockfile and heading in `RELEASE_NOTES.md`.
+- Manually run **Windows build and VirusTotal** on `main` as the owner. Every run submits the EXE to standard VirusTotal for analysis. Treat the upload as shared.
+- Leave **Publish** off for a seven-day build artifact. Enable it for a tagged GitHub Release of the same verified EXE. Detections, incomplete reports or hash mismatches block publication.

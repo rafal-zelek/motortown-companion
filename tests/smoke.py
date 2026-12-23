@@ -17,11 +17,12 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
     try:
         server.stdout.readline()
         url=server.stdout.readline().strip()
-        browser=pw.chromium.launch(channel="chrome")
+        browser=pw.chromium.launch(channel=os.environ.get("CHROME_CHANNEL","chrome") or None)
         phone=browser.new_page(viewport={"width":390,"height":844},has_touch=True,is_mobile=True)
         desktop=browser.new_page()
         assert desktop.request.get(url+"api/settings").status==200
         assert desktop.request.get(url+"jeju.json").status==200
+        assert desktop.request.get(url+"THIRD_PARTY.txt").body()==open("THIRD_PARTY.txt","rb").read()
         for page in [desktop,phone]:
             page.goto(url)
             expect(page.get_by_text("Waiting for telemetry")).to_be_visible()
@@ -93,8 +94,13 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
         desktop.get_by_text("Save settings").click()
         expect(desktop.locator("form")).to_have_count(0)
         expect(phone.get_by_text("54",exact=True)).to_be_visible()
+        drive.tap()
+        expect(drive).to_have_attribute("aria-pressed","true")
         driver.terminate()
         expect(phone.get_by_text("Waiting for telemetry")).to_be_visible(timeout=6000)
+        driver=subprocess.Popen(["dist/mock","-target",f"127.0.0.1:{port}"])
+        expect(phone.get_by_text("54",exact=True)).to_be_visible()
+        expect(phone.get_by_label("Driving view")).to_have_attribute("aria-pressed","true")
         browser.close()
         print("PASS direct LAN access, telemetry, POI, shared route, cancellation, rebind, stale fix")
     finally:

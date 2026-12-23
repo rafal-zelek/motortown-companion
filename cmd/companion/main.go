@@ -73,6 +73,9 @@ func main() {
 	mux := http.NewServeMux()
 	files, _ := fs.Sub(companion.Web, "web")
 	mux.Handle("/", http.FileServer(http.FS(files)))
+	mux.HandleFunc("GET /THIRD_PARTY.txt", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFileFS(w, r, companion.Web, "THIRD_PARTY.txt")
+	})
 	mux.HandleFunc("GET /jeju.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(routing.Map)

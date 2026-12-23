@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased · Jeju preview
+## v1.0.0 · Jeju navigation
 
 ### Navigation
 
@@ -35,5 +35,3 @@
 - Routes end on a nearby road. Guidance, speed limits and ETA are estimates.
 - Pickup compatibility is inferred from cargo classes. Live inventory and job availability are unavailable.
 - All connected devices share one destination. Use a trusted network.
-
-[Back to the project overview](README.md)
