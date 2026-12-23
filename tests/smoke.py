@@ -49,6 +49,17 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
         expect(drive).to_have_attribute("aria-pressed","false")
         expect(phone.locator(".ground")).to_have_css("transform","none")
         expect(phone.locator(".popup")).to_have_count(0)
+        for page in [phone,desktop]:
+            if page is phone:
+                page.touchscreen.tap(155,350)
+                page.touchscreen.tap(155,350)
+            else:
+                page.mouse.dblclick(155,350)
+            page.wait_for_timeout(450)
+            expect(page.get_by_text("Set destination")).to_have_count(0)
+            page.mouse.click(155,350)
+            expect(page.get_by_text("Set destination")).to_be_visible()
+            page.get_by_text("Cancel",exact=True).click()
         desktop.get_by_label("End navigation").click()
         expect(phone.locator(".drive")).to_contain_text("Choose a destination")
         desktop.get_by_label("Connection",exact=True).click()

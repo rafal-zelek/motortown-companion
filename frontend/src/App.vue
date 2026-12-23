@@ -207,7 +207,8 @@ onMounted(async () => {
     (x, y) => {
       const p = view.hit(x, y),
         [u, v] = cam.at(x, y);
-      pick(p || { k: "pin", name: "Dropped pin", x: u, y: v, src: "" });
+      return () =>
+        pick(p || { k: "pin", name: "Dropped pin", x: u, y: v, src: "" });
     },
     (x, y) => (hovered.value = view.hit(x, y)),
   );

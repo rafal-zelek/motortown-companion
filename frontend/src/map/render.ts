@@ -1,6 +1,6 @@
 import { Camera } from "./camera";
-import { world } from "../game-profile";
-import { pois, terrain } from "../map-content";
+import { drawTerrain } from "./terrain";
+import { pois } from "../map-content";
 import { kinds, type Place } from "./poi";
 import { edges } from "../navigation";
 import type { Frame } from "../connection/live";
@@ -21,15 +21,6 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
   const ground = document.createElement("canvas");
   ground.className = "ground";
   el.before(ground);
-  const land = document.createElement("canvas");
-  land.width = land.height = 4096;
-  const img = new Image();
-  img.onload = () => {
-    land.getContext("2d")!.drawImage(img, 0, 0, 4096, 4096);
-    URL.revokeObjectURL(img.src);
-    draw();
-  };
-  img.src = URL.createObjectURL(new Blob([terrain], { type: "image/svg+xml" }));
   const cells = new Map<string, { x: number; y: number; paths: Path2D[] }>();
   let pins: Pin[] = [];
   async function load() {
@@ -75,7 +66,7 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     const ctx = c.tilt.plane(ground);
     ctx.save();
     ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
-    ctx.drawImage(land, world.minX, world.minY, world.size, world.size);
+    drawTerrain(ctx);
     const far = c.tilt.inverse(0, 0);
     const range = Math.hypot(w / 2 - far.x, h * c.anchor - far.y) / s + 90000;
     const thickness = 1 + c.tilt.amount * 0.9;
@@ -172,26 +163,57 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     }
     if (pose) {
       const base = m.transformPoint(pose);
-      const p = c.tilt.project(base.x, base.y);
+      const angle = pose.yaw + c.angle;
+      const t = c.tilt.amount;
+      const along = 1 + 0.48 * t,
+        across = 1 + 0.32 * t;
+      // Project each corner onto the same plane as the route before adding height.
+      const corner = (u: number, v: number) => {
+        const x = u * along,
+          y = v * across;
+        return c.tilt.project(
+          base.x + x * Math.cos(angle) - y * Math.sin(angle),
+          base.y + x * Math.sin(angle) + y * Math.cos(angle),
+        );
+      };
+      const tip = corner(20, 0),
+        left = corner(-14, -14),
+        notch = corner(-8, 0),
+        right = corner(-14, 14);
+      if (
+        ![tip, left, notch, right].every(
+          (p) => Number.isFinite(p.x) && Number.isFinite(p.y),
+        )
+      )
+        return;
+      const arrow = new Path2D();
+      arrow.moveTo(tip.x, tip.y);
+      for (const pt of [left, notch, right]) arrow.lineTo(pt.x, pt.y);
+      arrow.closePath();
       overlay.save();
-      overlay.translate(p.x, p.y);
-      overlay.rotate(pose.yaw + c.angle);
-      overlay.scale(1 + 0.25 * c.tilt.amount, 1 + 0.25 * c.tilt.amount);
+      overlay.lineJoin = "round";
+      overlay.lineWidth = 3;
       overlay.shadowColor = "#12386766";
       overlay.shadowBlur = 6;
       overlay.shadowOffsetY = 3;
-      overlay.beginPath();
-      overlay.moveTo(20, 0);
-      overlay.lineTo(-14, -14);
-      overlay.lineTo(-8, 0);
-      overlay.lineTo(-14, 14);
-      overlay.closePath();
+      overlay.fillStyle = overlay.strokeStyle = "#086498";
+      overlay.fill(arrow);
+      overlay.stroke(arrow);
+      overlay.shadowColor = "transparent";
+      overlay.translate(0, -5 * t);
       overlay.fillStyle = "#00bcea";
-      overlay.fill();
+      overlay.fill(arrow);
+      if (t) {
+        overlay.beginPath();
+        overlay.moveTo(tip.x, tip.y);
+        overlay.lineTo(notch.x, notch.y);
+        overlay.lineTo(right.x, right.y);
+        overlay.closePath();
+        overlay.fillStyle = "rgba(0,97,208," + t * 0.68 + ")";
+        overlay.fill();
+      }
       overlay.strokeStyle = "white";
-      overlay.lineWidth = 3;
-      overlay.lineJoin = "round";
-      overlay.stroke();
+      overlay.stroke(arrow);
       overlay.restore();
     }
   }

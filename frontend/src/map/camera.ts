@@ -46,7 +46,7 @@ export function gestures(
   c: Camera,
   draw: () => void,
   free: () => void,
-  select: (x: number, y: number) => void,
+  selection: (x: number, y: number) => () => void,
   hover: (x: number, y: number) => void,
 ) {
   const pts = new Map<number, Pair>();
@@ -56,6 +56,13 @@ export function gestures(
     start: Pair = [0, 0],
     zoom = c.zoom,
     raf = 0;
+  let pending:
+    { x: number; y: number; timer: number; type: string } | undefined;
+  let double = false;
+  function cancelTap() {
+    clearTimeout(pending?.timer);
+    pending = undefined;
+  }
   function center(): Pair {
     const [a, b] = [...pts.values()];
     return b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : a;
@@ -74,6 +81,12 @@ export function gestures(
   }
   el.onpointerdown = (e) => {
     if (e.button !== 0) return;
+    double =
+      !!pending &&
+      pending.type === e.pointerType &&
+      Math.hypot(pending.x - e.clientX, pending.y - e.clientY) <
+        (e.pointerType === "touch" ? 32 : 10);
+    cancelTap();
     el.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     tap = pts.size === 1;
@@ -97,17 +110,39 @@ export function gestures(
   };
   el.onpointerup = el.onpointercancel = (e) => {
     if (!pts.delete(e.pointerId)) return;
-    if (tap && e.type === "pointerup") select(e.clientX, e.clientY);
+    if (tap && e.type === "pointerup") {
+      const x = e.clientX,
+        y = e.clientY;
+      if (double) {
+        free();
+        c.focus = [x, y];
+        scale(1, x, y);
+      } else {
+        // Resolve the hit now, before the vehicle advances during the tap window.
+        const apply = selection(x, y);
+        pending = {
+          x,
+          y,
+          type: e.pointerType,
+          timer: window.setTimeout(() => {
+            pending = undefined;
+            apply();
+          }, 300),
+        };
+      }
+    }
     tap = false;
     if (pts.size) reset();
   };
   el.oncontextmenu = (e) => {
     e.preventDefault();
     tap = false;
-    select(e.clientX, e.clientY);
+    cancelTap();
+    selection(e.clientX, e.clientY)();
   };
   el.onpointerleave = () => hover(-100, -100);
   function scale(delta: number, x = innerWidth / 2, y = innerHeight / 2) {
+    cancelTap();
     const point = c.at(x, y);
     if (!raf) zoom = c.zoom;
     zoom = Math.max(1, Math.min(9, zoom + delta));
@@ -143,6 +178,7 @@ export function gestures(
   return {
     scale,
     stop() {
+      cancelTap();
       cancelAnimationFrame(raf);
       raf = 0;
     },
