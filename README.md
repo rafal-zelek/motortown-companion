@@ -1,29 +1,52 @@
 # MotorTown Companion
 
-Standalone Jeju navigation for Motor Town: Behind The Wheel. The executable contains the web app, road graph, terrain and places. Go calculates shared directions from the car's official UDP position. The destination lives in Companion only.
+**Second-screen GPS for [Motor Town: Behind The Wheel](https://store.steampowered.com/app/1369670/Motor_Town_Behind_The_Wheel/).** Drive with the HUD off and follow your route on a phone, tablet or second monitor.
 
-## Run
+Motor Town is an open-world driving simulator. You can haul freight, drive taxis and buses, tow vehicles or run a transport company.
 
-1. Launch MotorTownCompanion.exe. Keep its window open.
-2. In Motor Town enable Telemetry Output, choose Motor Town v1, target the receiver's IPv4 address (127.0.0.1 on the same PC) and port 33330. Drive as the driver.
-3. Open Connection to change the receiving interface, port or optional sender IP filter. Scan the QR code on a phone on the same trusted network.
-4. Search or tap a place or road, then choose Set destination. The arrow switches to a tilted, heading-up view with speed-dependent zoom. Drag or pinch to explore in 2D.
+![Jeju route overview with a 30 km drive to Jeju](docs/screenshots/overview.png)
 
-Tap a group, expand a category and select a place. Tap outside to dismiss. Under POI → Cargo filters, combine Accepts, Exports and Required storage. Pickup matches small-package outputs. These are potential loads from recipes, not live jobs or verified vehicle capacities.
+## Features
 
-During navigation the turn card appears about 10 seconds ahead (120–350 m). Paired lanes are inferred from junction IDs, lane numbers and geometry. The highlighted lane belongs to the planned route. The app does not detect the car’s lane.
+- **Live GPS** · Position, heading, speed and road speed limits from official UDP telemetry and the road graph.
+- **Navigation** · Local routing, automatic rerouting, ETA, turns, U-turns and suggested lanes.
+- **Map** · Tilted driving view, speed-based zoom, 2D exploration and full-route overview.
+- **Places** · Search, grouped icons, category filters and dropped pins.
+- **Cargo** · Find pickup and delivery points by exports, accepted goods and estimated storage type.
+- **One Windows executable** · Embedded vector map and web app. No game mods or pairing.
 
-The default HTTP listener uses all IPv4 interfaces on port 33331. Use -http 127.0.0.1:33331 for local access. HTTP and UDP are unencrypted. No pairing is required. Anyone with network access can view the position and change the route and receiver settings. Use a trusted LAN. UDP settings persist under MotorTownCompanion in the user config directory.
+| Lane guidance | Delivery details | Pickup filter |
+| :---: | :---: | :---: |
+| ![Left lane suggested for a turn in 85 metres](docs/screenshots/drive.png) | ![Goods produced and accepted at BurgerJoint Jeju](docs/screenshots/place.png) | ![Small-package pickup profile in cargo filters](docs/screenshots/cargo.png) |
 
-## Develop
+*Screenshots use simulated telemetry and a route calculated by Companion.*
 
-Use Go 1.27.5+, Node 24 and npm. On macOS or Linux:
+## Quick start
 
-- ./dev.sh starts the loopback preview on port 5180 with a synthetic 60 Hz driver on UDP 33340. The mock follows a fixed drive irrespective of the selected destination. It updates navigation fields in the official v1.2 example packet. Other fields are fixture values.
-- In frontend, run npm run storybook for component examples on port 6006.
-- ./build.sh tests the Go packages and writes a single Windows x64 binary under dist. Build the web app first when using go build directly.
-- After building the frontend, run go build -o dist/companion ./cmd/companion and go build -o dist/mock ./cmd/mock, then uv run --with playwright python tests/smoke.py with Chrome installed.
+1. Run `MotorTownCompanion.exe` and keep it open.
+2. In Motor Town, enable **Telemetry Output → Motor Town v1**. Use UDP port `33330` and the receiver’s IPv4 address (`127.0.0.1` on the same PC).
+3. Take the driver’s seat. For a phone, open **Connection** beside search and scan the QR code on the same LAN.
+4. Search or tap the map → **Set destination**. Drag or pinch to explore. Tap **Drive** to resume guidance.
 
-## Data
+**Trusted LAN only.** HTTP listens on all IPv4 interfaces on port `33331`. Anyone with access can see your position and change the route or receiver settings. HTTP and UDP are unencrypted. Use `-http 127.0.0.1:33331` for local access only.
 
-Private evaluation snapshot. Jeju roads and game POIs come from Steam build 27589408. Terrain and additional places derive from AMC 721a. Production and delivery labels describe recipes and demand. Road distance, manoeuvres and ETA are estimates. Routes end on a nearby road. Paths can differ from the game. Check data redistribution rights before publication. Third-party notices are in THIRD_PARTY.txt.
+## Scope
+
+- Destinations stay in Companion. Routes can differ from the in-game GPS.
+- Lane recommendations follow the route. Vehicle lane detection is unavailable.
+- Cargo filters use recipes and demand. Check live jobs and vehicle capacity in the game.
+
+[Release notes](RELEASE_NOTES.md) · [Third-party notices](THIRD_PARTY.txt)
+
+<details>
+<summary>Development and data</summary>
+
+- Requires Go 1.27.5+, Node 24 and npm on macOS or Linux.
+- `./dev.sh` starts Vite on port 5180 with a synthetic 60 Hz driver on UDP 33340. The mock follows a fixed path and updates navigation fields in the official v1.2 sample.
+- `cd frontend && npm run storybook` opens component examples on port 6006.
+- `./build.sh` builds the frontend, runs Go tests and creates `dist/MotorTownCompanion.exe` for Windows x64.
+- For the smoke test, build the frontend first, then run `go build -o dist/companion ./cmd/companion`, `go build -o dist/mock ./cmd/mock` and `uv run --with playwright python tests/smoke.py` with Chrome installed.
+- **Connection** configures the UDP interface, port and sender filter. Settings persist under `MotorTownCompanion` in the user config directory.
+- Private evaluation snapshot. Jeju roads and game POIs come from Steam build 27589408. Terrain and additional places derive from AMC 721a. Check redistribution rights before publication.
+
+</details>
