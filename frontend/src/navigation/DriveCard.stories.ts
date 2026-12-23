@@ -1,0 +1,23 @@
+import type { Meta, StoryObj } from "@storybook/vue3-vite";
+import DriveCard from "./DriveCard.vue";
+const meta = {
+  component: DriveCard,
+  title: "Navigation/Drive card",
+} satisfies Meta<typeof DriveCard>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+export const Waiting: Story = { args: { destination: false } };
+export const Driving: Story = { args: { destination: false, speed: 57 } };
+export const Turn: Story = {
+  args: {
+    destination: true,
+    speed: 65,
+    distance: 3400,
+    minutes: 6,
+    turn: "Turn right",
+    turnDistance: 120,
+  },
+};
+export const Arrived: Story = {
+  args: { destination: true, speed: 0, distance: 10, minutes: 0 },
+};

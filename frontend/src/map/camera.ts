@@ -1,0 +1,137 @@
+import { world } from "../game-profile";
+export type Pair = [number, number];
+export class Camera {
+  x = world.minX + world.size / 2;
+  y = world.minY + world.size / 2;
+  zoom = Math.max(1, Math.log2(Math.min(innerHeight, innerWidth) / 214));
+  angle = 0;
+  anchor = 0.5;
+  get scale() {
+    return (256 * 2 ** this.zoom) / world.size;
+  }
+  matrix() {
+    const c = Math.cos(this.angle) * this.scale,
+      s = Math.sin(this.angle) * this.scale;
+    return new DOMMatrix([
+      c,
+      s,
+      -s,
+      c,
+      innerWidth / 2 - this.x * c + this.y * s,
+      innerHeight * this.anchor - this.x * s - this.y * c,
+    ]);
+  }
+  at(x: number, y: number): Pair {
+    const p = this.matrix().inverse().transformPoint({ x, y });
+    return [p.x, p.y];
+  }
+  lock([x, y]: Pair, px: number, py: number) {
+    const [u, v] = this.at(px, py);
+    this.x += x - u;
+    this.y += y - v;
+  }
+}
+export function gestures(
+  el: HTMLCanvasElement,
+  c: Camera,
+  draw: () => void,
+  free: () => void,
+  select: (x: number, y: number) => void,
+  hover: (x: number, y: number) => void,
+) {
+  const pts = new Map<number, Pair>();
+  let span = 0,
+    anchor: Pair = [0, 0],
+    tap = false,
+    start: Pair = [0, 0],
+    zoom = c.zoom,
+    raf = 0;
+  function center(): Pair {
+    const [a, b] = [...pts.values()];
+    return b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : a;
+  }
+  function distance() {
+    const [a, b] = [...pts.values()];
+    return b ? Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])) : 0;
+  }
+  function reset() {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    zoom = c.zoom;
+    start = center();
+    anchor = c.at(...start);
+    span = distance();
+  }
+  el.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    el.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    tap = pts.size === 1;
+    reset();
+  };
+  el.onpointermove = (e) => {
+    if (!pts.has(e.pointerId)) {
+      if (!pts.size && e.pointerType === "mouse") hover(e.clientX, e.clientY);
+      return;
+    }
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    const [x, y] = center();
+    if (tap && Math.hypot(start[0] - x, start[1] - y) < 5) return;
+    tap = false;
+    free();
+    if (span)
+      c.zoom = Math.min(9, Math.max(1, zoom + Math.log2(distance() / span)));
+    c.lock(anchor, x, y);
+    draw();
+  };
+  el.onpointerup = el.onpointercancel = (e) => {
+    if (!pts.delete(e.pointerId)) return;
+    if (tap && e.type === "pointerup") select(e.clientX, e.clientY);
+    tap = false;
+    if (pts.size) reset();
+  };
+  el.oncontextmenu = (e) => {
+    e.preventDefault();
+    tap = false;
+    select(e.clientX, e.clientY);
+  };
+  el.onpointerleave = () => hover(-100, -100);
+  function scale(delta: number, x = innerWidth / 2, y = innerHeight / 2) {
+    const point = c.at(x, y);
+    if (!raf) zoom = c.zoom;
+    zoom = Math.max(1, Math.min(9, zoom + delta));
+    cancelAnimationFrame(raf);
+    function step() {
+      c.zoom += 0.32 * (zoom - c.zoom);
+      if (Math.abs(zoom - c.zoom) < 0.003) {
+        c.zoom = zoom;
+        raf = 0;
+      } else raf = requestAnimationFrame(step);
+      c.lock(point, x, y);
+      draw();
+    }
+    raf = requestAnimationFrame(step);
+  }
+  el.onwheel = (e) => {
+    e.preventDefault();
+    if (pts.size) return;
+    free();
+    scale(
+      -Math.max(
+        -1,
+        Math.min(
+          1,
+          e.deltaY * (e.ctrlKey ? 0.015 : e.deltaMode ? 0.08 : 0.005),
+        ),
+      ),
+      e.clientX,
+      e.clientY,
+    );
+  };
+  return {
+    scale,
+    stop() {
+      cancelAnimationFrame(raf);
+    },
+  };
+}
