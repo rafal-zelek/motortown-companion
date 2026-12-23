@@ -31,26 +31,50 @@ const connection = ref<{
   listening: boolean;
 }>();
 const problem = ref("");
+let panelRevision = 0;
+function showPanel(next: "" | "poi" | "search" | "settings" | "cluster") {
+  panelRevision++;
+  input?.cancelTap();
+  selected.value = undefined;
+  hovered.value = undefined;
+  panel.value = next;
+  draw();
+}
+function dismiss() {
+  hovered.value = undefined;
+  if (!panel.value && !selected.value) return false;
+  showPanel("");
+  if (document.activeElement instanceof HTMLElement)
+    document.activeElement.blur();
+  return true;
+}
 async function settings() {
   if (panel.value === "settings") {
-    panel.value = "";
+    dismiss();
     return;
   }
-  const r = await fetch("/api/settings");
-  if (!r.ok) {
-    error.value = "Connection settings unavailable.";
-    return;
-  }
-  connection.value = await r.json();
+  connection.value = undefined;
   problem.value = "";
-  panel.value = "settings";
+  showPanel("settings");
+  const revision = panelRevision;
+  try {
+    const r = await fetch("/api/settings");
+    if (!r.ok) throw Error();
+    const data = await r.json();
+    if (revision === panelRevision) connection.value = data;
+  } catch {
+    if (revision !== panelRevision) return;
+    dismiss();
+    error.value = "Connection settings unavailable.";
+  }
 }
 async function save(c: Settings) {
+  const revision = panelRevision;
   try {
     await post("settings", c);
-    panel.value = "";
+    if (revision === panelRevision) dismiss();
   } catch (e) {
-    problem.value = String(e);
+    if (revision === panelRevision) problem.value = String(e);
   }
 }
 const el = ref<HTMLCanvasElement>(),
@@ -119,9 +143,7 @@ function draw() {
 }
 function free() {
   mode.value = "free";
-  panel.value = "";
-  selected.value = undefined;
-  hovered.value = undefined;
+  dismiss();
   first = false;
 }
 const marker = ref<HTMLElement>();
@@ -290,6 +312,7 @@ function drive() {
   draw();
 }
 function cycle() {
+  dismiss();
   if (mode.value === "drive") {
     free();
     cam.focus = undefined;
@@ -297,6 +320,7 @@ function cycle() {
   } else drive();
 }
 function zoom(delta: number) {
+  dismiss();
   if (mode.value === "drive") cam.setDriveZoom(delta);
   else input.scale(delta);
   draw();
@@ -308,12 +332,8 @@ onMounted(async () => {
     cam,
     draw,
     free,
+    dismiss,
     (x, y) => {
-      if (panel.value === "cluster")
-        return () => {
-          panel.value = "";
-          hovered.value = undefined;
-        };
       const p = view.hit(x, y),
         [u, v] = cam.at(x, y);
       if (p && p.length > 1)
@@ -321,12 +341,13 @@ onMounted(async () => {
           input.stop();
           free();
           nearby.value = p;
-          panel.value = "cluster";
+          showPanel("cluster");
           draw();
         };
       return () => pick(p?.[0] || droppedPin(u, v, pois));
     },
     (x, y) => {
+      if (panel.value || selected.value) return;
       const hit = view.hit(x, y);
       hovered.value = hit?.length === 1 ? hit[0] : undefined;
     },
@@ -354,9 +375,9 @@ onUnmounted(() => {
     <Search :size="21" /><input
       v-model="query"
       placeholder="Where to?"
-      @focus="panel = 'search'"
-      @input="panel = 'search'"
-      @keydown.esc="panel = ''"
+      @focus="showPanel('search')"
+      @input="showPanel('search')"
+      @keydown.esc="dismiss"
     /><button @click="settings" aria-label="Connection">
       <Settings2 :size="21" />
     </button>
@@ -369,12 +390,13 @@ onUnmounted(() => {
     :distance="approach.distance"
     :lanes="approach.lanes"
   />
-  <nav>
+  <nav @pointerdown="input.cancelTap()">
     <button
       aria-label="Points of interest"
       title="Points of interest"
-      :class="{ active: panel === 'poi' || filtering }"
-      @click="panel = panel === 'poi' ? '' : 'poi'"
+      :aria-expanded="panel === 'poi'"
+      :class="{ active: panel === 'poi', filtered: filtering }"
+      @click="showPanel(panel === 'poi' ? '' : 'poi')"
     >
       <MapPin :size="19" /><span>POI</span>
     </button>
@@ -389,6 +411,7 @@ onUnmounted(() => {
       :disabled="!frame?.position_cm"
       :class="{ active: mode === 'follow' }"
       @click="
+        dismiss();
         mode = 'follow';
         cam.zoom = 5.5;
         draw();
@@ -419,12 +442,12 @@ onUnmounted(() => {
     v-model="enabled"
     v-model:cargo="cargo"
     :places="pois"
-    @close="panel = ''"
+    @close="dismiss"
   />
   <GroupList
     v-if="panel === 'cluster'"
     :places="nearby"
-    @close="panel = ''"
+    @close="dismiss"
     @pick="pick($event, true)"
   />
   <aside v-if="panel === 'search'">
@@ -432,6 +455,7 @@ onUnmounted(() => {
       {{ p.name }} <small>{{ kinds[p.k][0] }}</small></button
     ><span v-if="!matches.length">No places found</span>
   </aside>
+  <aside v-if="panel === 'settings' && !connection">Loading settings…</aside>
   <aside v-if="panel === 'settings' && connection">
     <ConnectionForm
       :value="connection.udp"
@@ -439,7 +463,7 @@ onUnmounted(() => {
       :listening="connection.listening"
       :sender="frame?.sender"
       :error="problem"
-      @close="panel = ''"
+      @close="dismiss"
       @save="save"
     />
   </aside>
@@ -464,7 +488,7 @@ onUnmounted(() => {
     :p="(selected || hovered)!"
     :selected="!!selected"
     @choose="destination(selected)"
-    @cancel="selected = undefined"
+    @cancel="dismiss"
   />
   <div class="hud">
     <DriveCard

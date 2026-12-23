@@ -46,6 +46,7 @@ export function gestures(
   c: Camera,
   draw: () => void,
   free: () => void,
+  dismiss: () => boolean,
   selection: (x: number, y: number) => () => void,
   hover: (x: number, y: number) => void,
 ) {
@@ -107,7 +108,7 @@ export function gestures(
         hold = window.setTimeout(() => {
           tap = false;
           held = true;
-          apply();
+          if (!dismiss()) apply();
         }, 440);
       }
     }
@@ -140,7 +141,7 @@ export function gestures(
     cancelHold();
     if (held) suppressMenuUntil = performance.now() + 650;
     held = false;
-    if (tap && e.type === "pointerup") {
+    if (tap && e.type === "pointerup" && !dismiss()) {
       const x = e.clientX,
         y = e.clientY;
       if (double) {
@@ -173,7 +174,8 @@ export function gestures(
       return;
     tap = false;
     cancelTap();
-    selection(e.clientX, e.clientY)();
+    cancelHold();
+    if (!dismiss()) selection(e.clientX, e.clientY)();
   };
   el.onpointerleave = () => hover(-100, -100);
   function scale(delta: number, x = innerWidth / 2, y = innerHeight / 2) {
@@ -212,6 +214,7 @@ export function gestures(
   };
   return {
     scale,
+    cancelTap,
     stop() {
       cancelHold();
       cancelTap();
