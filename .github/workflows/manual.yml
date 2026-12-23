@@ -55,7 +55,7 @@ jobs:
           # while all application files still match that revision.
           if [[ "$tag" == v1.0.0 ]]; then
             source_commit=412e55e978b060a619eb3b191ed38fe9c9f44be1
-            if git diff --quiet "$source_commit" HEAD -- . ':!.github' ':!README.md'; then
+            if git diff --quiet "$source_commit" HEAD -- . ':!.github' ':!README.md' ':!LICENSE'; then
               git checkout --detach "$source_commit"
             fi
           fi
@@ -65,6 +65,7 @@ jobs:
           go test -race ./...
           go build -o dist/companion ./cmd/companion
           go build -o dist/mock ./cmd/mock
+          git show "$GITHUB_SHA:LICENSE" > dist/LICENSE
           cp THIRD_PARTY.txt RELEASE_NOTES.md dist/
           bash "$RUNNER_TEMP/release-tools/ports.sh"
           cd dist
@@ -94,6 +95,7 @@ jobs:
             dist/MotorTownCompanion.exe.sha256
             dist/motortown-companion_*.tar.gz
             dist/SHA256SUMS
+            dist/LICENSE
             dist/THIRD_PARTY.txt
             dist/RELEASE_NOTES.md
           if-no-files-found: error
@@ -123,7 +125,7 @@ jobs:
           set -euo pipefail
           [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && "$ARTIFACT" =~ ^[0-9]+$ ]]
           gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip" > package.zip
-          unzip -q package.zip SHA256SUMS 'motortown-companion_*.tar.gz'  MotorTownCompanion.exe MotorTownCompanion.exe.sha256 THIRD_PARTY.txt RELEASE_NOTES.md
+          unzip -q package.zip SHA256SUMS 'motortown-companion_*.tar.gz'  MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt RELEASE_NOTES.md
           test "$(sha256sum MotorTownCompanion.exe | cut -d' ' -f1)" = "$DIGEST"
           sha256sum --check MotorTownCompanion.exe.sha256
           sha256sum --check SHA256SUMS
@@ -131,4 +133,4 @@ jobs:
           test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
           test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq 'length')" = 0
           gh release create "$TAG" --target "$SOURCE_COMMIT" --title "MotorTown Companion $TAG" \
-            --notes-file RELEASE_NOTES.md SHA256SUMS motortown-companion_*.tar.gz MotorTownCompanion.exe MotorTownCompanion.exe.sha256 THIRD_PARTY.txt
+            --notes-file RELEASE_NOTES.md SHA256SUMS motortown-companion_*.tar.gz MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt

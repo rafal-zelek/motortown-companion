@@ -47,7 +47,7 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 - `./build.sh` builds the frontend, runs Go tests and creates `dist/MotorTownCompanion.exe` for Windows x64.
 - For the smoke test, build the frontend first, then run `go build -o dist/companion ./cmd/companion`, `go build -o dist/mock ./cmd/mock` and `uv run --with playwright python tests/smoke.py` with Chrome installed.
 - **Connection** configures the UDP interface, port and sender filter. Settings persist under `MotorTownCompanion` in the user config directory.
-- Private release. Jeju roads and game POIs come from Steam build 27589408. Terrain and additional places derive from AMC 721a. Check redistribution rights before publication.
+- Jeju roads and game POIs come from Steam build 27589408. Terrain and additional places derive from AMC 721a.
 
 </details>
 
@@ -64,4 +64,10 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 - Manually run **Build and release** on `main` as the owner. Every run submits the EXE to standard VirusTotal for analysis. Treat the upload as shared.
 - Leave **Publish** off for a seven-day build artifact. Enable it for a tagged GitHub Release of the same verified EXE. The release includes the scanned Windows EXE, macOS and Linux archives for ARM64 and x64, checksums and notices. Only the Windows EXE is sent to VirusTotal.
 - **Release with known issue** requires **Publish**. It accepts only the recorded Bkav `W32.Malware.91728103` finding for the pinned 1.0.0 Windows hash. A matching exception adds a warning to the release. All other detections, incomplete analyses and mismatched hashes block publication.
-- For 1.0.0, when only workflow or README files changed, the release uses reviewed source `412e55e` to preserve the embedded Go revision.
+- For 1.0.0, when only workflow, README or LICENSE files changed, the release uses reviewed source `412e55e` to preserve the embedded Go revision.
+
+## License
+
+Companion’s original code and documentation are licensed under the [MIT License](LICENSE).
+
+The MIT license excludes game and AMC data, including derived maps, road networks, POIs, the telemetry sample and game imagery. Check redistribution rights separately. See [third-party notices](THIRD_PARTY.txt) for bundled dependencies.
