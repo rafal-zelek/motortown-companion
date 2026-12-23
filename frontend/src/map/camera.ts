@@ -1,3 +1,4 @@
+import { Perspective } from "./perspective";
 import { world } from "../game-profile";
 export type Pair = [number, number];
 export class Camera {
@@ -5,7 +6,16 @@ export class Camera {
   y = world.minY + world.size / 2;
   zoom = Math.max(1, Math.log2(Math.min(innerHeight, innerWidth) / 214));
   angle = 0;
-  anchor = 0.5;
+  tilt = new Perspective();
+  get anchor() {
+    return this.tilt.anchor;
+  }
+  focus: Pair | undefined;
+  zoomOffset = 0;
+  setDriveZoom(delta: number) {
+    this.zoomOffset = Math.max(-2, Math.min(1.7, this.zoomOffset + delta));
+  }
+
   get scale() {
     return (256 * 2 ** this.zoom) / world.size;
   }
@@ -22,7 +32,7 @@ export class Camera {
     ]);
   }
   at(x: number, y: number): Pair {
-    const p = this.matrix().inverse().transformPoint({ x, y });
+    const p = this.matrix().inverse().transformPoint(this.tilt.inverse(x, y));
     return [p.x, p.y];
   }
   lock([x, y]: Pair, px: number, py: number) {
@@ -79,6 +89,7 @@ export function gestures(
     if (tap && Math.hypot(start[0] - x, start[1] - y) < 5) return;
     tap = false;
     free();
+    c.focus = [x, y];
     if (span)
       c.zoom = Math.min(9, Math.max(1, zoom + Math.log2(distance() / span)));
     c.lock(anchor, x, y);
@@ -116,6 +127,7 @@ export function gestures(
     e.preventDefault();
     if (pts.size) return;
     free();
+    c.focus = [e.clientX, e.clientY];
     scale(
       -Math.max(
         -1,
@@ -132,6 +144,7 @@ export function gestures(
     scale,
     stop() {
       cancelAnimationFrame(raf);
+      raf = 0;
     },
   };
 }

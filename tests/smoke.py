@@ -34,7 +34,21 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
             expect(page.locator(".drive")).to_contain_text("left ·")
         print(phone.locator(".drive").inner_text())
         desktop.get_by_label("Full route").click()
+        drive = phone.get_by_label("Driving view")
+        expect(drive).to_have_attribute("aria-pressed", "true")
+        phone.wait_for_function("Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('.ground')).transform).m23 - Math.sin(50*Math.PI/180)) < .001",timeout=3000)
         phone.screenshot(path="dist/mobile.png")
+        touch = phone.context.new_cdp_session(phone)
+        def pinch(event, span):
+            points = [dict(x=195+i*span,y=422,id=i+1) for i in [-1,1]] if span else []
+            touch.send("Input.dispatchTouchEvent",dict(type=event,touchPoints=points))
+        pinch("touchStart",40)
+        for span in range(50,121,10):
+            pinch("touchMove",span)
+        pinch("touchEnd",0)
+        expect(drive).to_have_attribute("aria-pressed","false")
+        expect(phone.locator(".ground")).to_have_css("transform","none")
+        expect(phone.locator(".popup")).to_have_count(0)
         desktop.get_by_label("End navigation").click()
         expect(phone.locator(".drive")).to_contain_text("Choose a destination")
         desktop.get_by_label("Connection",exact=True).click()

@@ -5,7 +5,7 @@ import { renderer } from "./map/render";
 import { kinds, type Place } from "./map/poi";
 import { pois } from "./map-content";
 import { useConnection, post } from "./connection/live";
-import { motion, nextTurn } from "./navigation";
+import { motion, nextTurn, angleDelta } from "./navigation";
 import DriveCard from "./navigation/DriveCard.vue";
 import "./map.css";
 import {
@@ -79,20 +79,43 @@ function pick(p: Place) {
   selected.value = p;
   hovered.value = undefined;
 }
+let previous = performance.now();
 function animate(now: number) {
+  const dt = Math.max(0, Math.min(64, now - previous));
+  previous = now;
   const pose = frame.value?.position_cm ? track.sample(now) : undefined;
-  if (dirty || (pose && now - last < 700)) {
+  if (!pose && mode.value !== "free") mode.value = "free";
+  const driving = mode.value === "drive" && !!pose;
+  const target = driving ? 1 : 0;
+  const changing = cam.tilt.amount !== target;
+  if (dirty || changing || (pose && now - last < 700)) {
+    const focus = cam.focus;
+    const keep =
+      changing && mode.value === "free" && focus ? cam.at(...focus) : null;
+    const step = Math.min(1, dt / 430);
+    cam.tilt.amount = driving
+      ? Math.min(1, cam.tilt.amount + step)
+      : Math.max(0, cam.tilt.amount - step);
     if (pose && mode.value !== "free") {
       cam.x = pose.x;
       cam.y = pose.y;
     }
-    if (!pose && mode.value !== "free") mode.value = "free";
-    if (!pose || mode.value === "follow") {
-      cam.angle = 0;
-      cam.anchor = 0.5;
-    } else if (mode.value === "drive") {
-      cam.angle = -Math.PI / 2 - pose.yaw;
-      cam.anchor = 0.68;
+    if (driving) {
+      const desired =
+        7.15 -
+        Math.min(1.65, Math.max(0, (frame.value!.speed_kmh - 20) / 80)) +
+        cam.zoomOffset;
+      cam.zoom += (desired - cam.zoom) * (1 - Math.exp(-dt / 310));
+      cam.angle +=
+        angleDelta(cam.angle, -Math.PI / 2 - pose.yaw) *
+        (1 - Math.exp(-dt / 105));
+    } else {
+      cam.angle = cam.tilt.amount
+        ? cam.angle +
+          angleDelta(cam.angle, 0) *
+            Math.min(1, step / (cam.tilt.amount + step))
+        : 0;
+      if (keep && focus) cam.lock(keep, ...focus);
     }
     view.paint(frame.value, pose, enabledSet.value);
     dirty = false;
@@ -108,7 +131,8 @@ watch(frame, (a, old) => {
     track.push(a, last);
     if (first) {
       cam.zoom = 5;
-      mode.value = "follow";
+      if (a.target) drive();
+      else mode.value = "follow";
       first = false;
     }
   }
@@ -120,8 +144,7 @@ async function destination(p?: Place) {
     selected.value = undefined;
     error.value = "";
     if (p && frame.value?.position_cm) {
-      mode.value = "drive";
-      cam.zoom = 6.5;
+      drive();
     }
     draw();
   } catch (e) {
@@ -137,7 +160,8 @@ function overview() {
     y = pts.map((p) => p[1]);
   cam.x = (Math.min(...x) + Math.max(...x)) / 2;
   cam.y = (Math.min(...y) + Math.max(...y)) / 2;
-  cam.anchor = 0.48;
+  cam.focus = undefined;
+  cam.tilt.amount = 0;
   cam.angle = 0;
   cam.zoom = Math.max(
     1,
@@ -154,13 +178,23 @@ function overview() {
   );
   draw();
 }
+function drive() {
+  input.stop();
+  cam.focus = undefined;
+  cam.zoomOffset = 0;
+  mode.value = "drive";
+  draw();
+}
 function cycle() {
-  mode.value = mode.value === "drive" ? "free" : "drive";
-  if (mode.value === "free") {
-    cam.angle = 0;
-    cam.anchor = 0.5;
-  }
-  cam.zoom = mode.value === "drive" ? 6.5 : 5;
+  if (mode.value === "drive") {
+    free();
+    cam.focus = undefined;
+    draw();
+  } else drive();
+}
+function zoom(delta: number) {
+  if (mode.value === "drive") cam.setDriveZoom(delta);
+  else input.scale(delta);
   draw();
 }
 onMounted(async () => {
@@ -190,6 +224,7 @@ onMounted(async () => {
 onUnmounted(() => {
   cancelAnimationFrame(raf);
   input?.stop();
+  view?.destroy();
   window.removeEventListener("resize", draw);
 });
 </script>
@@ -213,10 +248,10 @@ onUnmounted(() => {
     >
       <Layers :size="21" />
     </button>
-    <button aria-label="Zoom in" @click="input.scale(1)">
+    <button aria-label="Zoom in" @click="zoom(1)">
       <Plus :size="21" />
     </button>
-    <button aria-label="Zoom out" @click="input.scale(-1)">
+    <button aria-label="Zoom out" @click="zoom(-1)">
       <Minus :size="21" />
     </button>
     <button
@@ -233,6 +268,8 @@ onUnmounted(() => {
     </button>
     <button
       aria-label="Driving view"
+      title="2.5D driving view"
+      :aria-pressed="mode === 'drive'"
       :disabled="!frame?.position_cm"
       :class="{ active: mode === 'drive' }"
       @click="cycle"

@@ -7,12 +7,24 @@ body {
   color: #172734;
   overscroll-behavior: none;
 }
+body {
+  overflow: hidden;
+}
+.ground,
+#map {
+  position: fixed;
+  inset: 0 auto auto 0;
+}
+.ground {
+  pointer-events: none;
+  will-change: transform;
+}
 #map {
   display: block;
   width: 100vw;
   height: 100dvh;
   touch-action: none;
-  background: #ace2f7;
+  background: transparent;
   cursor: grab;
 }
 #map:active {

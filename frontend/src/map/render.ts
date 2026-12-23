@@ -17,7 +17,10 @@ interface Pin {
 }
 const groups = Object.keys(kinds).flatMap((k) => pois.filter((p) => p.k === k));
 export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
-  const ctx = el.getContext("2d", { alpha: false })!;
+  const overlay = el.getContext("2d")!;
+  const ground = document.createElement("canvas");
+  ground.className = "ground";
+  el.before(ground);
   const land = document.createElement("canvas");
   land.width = land.height = 4096;
   const img = new Image();
@@ -69,13 +72,13 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     }
     const m = c.matrix(),
       s = c.scale;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#ace2f7";
-    ctx.fillRect(0, 0, w, h);
+    const ctx = c.tilt.plane(ground);
     ctx.save();
     ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
     ctx.drawImage(land, world.minX, world.minY, world.size, world.size);
-    const range = Math.hypot(w / 2, h * c.anchor) / s + 90000;
+    const far = c.tilt.inverse(0, 0);
+    const range = Math.hypot(w / 2 - far.x, h * c.anchor - far.y) / s + 90000;
+    const thickness = 1 + c.tilt.amount * 0.9;
     const visible = [...cells.values()].filter(
       (cell) =>
         Math.abs(cell.x - c.x) < range && Math.abs(cell.y - c.y) < range,
@@ -83,7 +86,9 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     ctx.lineJoin = ctx.lineCap = "round";
     for (let i = 0; i < 3; i++) {
       ctx.lineWidth =
-        (Math.max(1.3, Math.min(8, c.zoom * 1.6 - 3.5)) * (0.72 + 0.22 * i)) /
+        (Math.max(1.3, Math.min(8, c.zoom * 1.6 - 3.5)) *
+          thickness *
+          (0.72 + 0.22 * i)) /
         s;
       ctx.strokeStyle = ["#fffefa", "#ffffff", "#ffd677"][i];
       for (const cell of visible) ctx.stroke(cell.paths[i]);
@@ -92,23 +97,39 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
       ctx.beginPath();
       if (pose) ctx.moveTo(pose.x, pose.y);
       for (const [x, y] of a.points_cm) ctx.lineTo(x, y);
-      ctx.lineWidth = 10 / s;
+      ctx.lineWidth = (11 * thickness) / s;
       ctx.strokeStyle = "#5429ca";
       ctx.stroke();
-      ctx.lineWidth = 5 / s;
+      ctx.lineWidth = (6 * thickness) / s;
       ctx.strokeStyle = "#a381ff";
       ctx.stroke();
     }
     ctx.restore();
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+    overlay.setTransform(dpr, 0, 0, dpr, 0, 0);
+    overlay.clearRect(0, 0, w, h);
+    if (c.tilt.amount) {
+      const haze = overlay.createLinearGradient(0, 0, 0, h * 0.32);
+      haze.addColorStop(0, "#eefaff");
+      haze.addColorStop(0.4, "#f7fcff88");
+      haze.addColorStop(1, "#f7fcff00");
+      overlay.globalAlpha = c.tilt.amount;
+      overlay.fillStyle = haze;
+      overlay.fillRect(0, 0, w, h * 0.32);
+      overlay.globalAlpha = 1;
+    }
+    overlay.textAlign = "center";
+    overlay.textBaseline = "middle";
     pins = [];
     const occupied = new Set<number>();
     for (const p of groups) {
       const [, color, symbol, min] = kinds[p.k];
       if (!enabled.has(p.k) || min > c.zoom + 0.01) continue;
-      const x = p.x * m.a + p.y * m.c + m.e,
-        y = p.x * m.b + p.y * m.d + m.f;
+      const { x, y } = c.tilt.project(
+        p.x * m.a + p.y * m.c + m.e,
+        p.x * m.b + p.y * m.d + m.f,
+      );
+      if (c.tilt.amount > 0 && y < h * 0.24 * c.tilt.amount && p.k !== "area")
+        continue;
       if (x < -16 || y < -16 || x > w + 16 || y > h + 16) continue;
       const key = Math.floor(x / 25) * 100000 + Math.floor(y / 25);
       if (
@@ -119,56 +140,65 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
       occupied.add(key);
       pins.push({ x, y, place: p });
       const area = p.k === "area";
-      ctx.font = "bold 12px system-ui";
-      ctx.beginPath();
+      overlay.font = "bold 12px system-ui";
+      overlay.beginPath();
       if (area)
-        ctx.roundRect(
-          x - ctx.measureText(p.name).width / 2 - 5,
+        overlay.roundRect(
+          x - overlay.measureText(p.name).width / 2 - 5,
           y - 10,
-          ctx.measureText(p.name).width + 10,
+          overlay.measureText(p.name).width + 10,
           20,
           5,
         );
-      else ctx.arc(x, y, 11, 0, Math.PI * 2);
-      ctx.fillStyle = area ? "#0c2237" : color;
-      ctx.fill();
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = area ? color : "#071f2c";
-      ctx.fillText(area ? p.name : symbol, x, y);
+      else overlay.arc(x, y, 11, 0, Math.PI * 2);
+      overlay.fillStyle = area ? "#0c2237" : color;
+      overlay.fill();
+      overlay.strokeStyle = "#ffffff";
+      overlay.lineWidth = 2;
+      overlay.stroke();
+      overlay.fillStyle = area ? color : "#071f2c";
+      overlay.fillText(area ? p.name : symbol, x, y);
     }
     if (a?.target) {
-      const p = m.transformPoint({ x: a.target[0], y: a.target[1] });
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
-      ctx.fillStyle = "#ff7652";
-      ctx.fill();
-      ctx.strokeStyle = "white";
-      ctx.lineWidth = 3;
-      ctx.stroke();
+      const base = m.transformPoint({ x: a.target[0], y: a.target[1] });
+      const p = c.tilt.project(base.x, base.y);
+      overlay.beginPath();
+      overlay.arc(p.x, p.y, 8, 0, Math.PI * 2);
+      overlay.fillStyle = "#ff7652";
+      overlay.fill();
+      overlay.strokeStyle = "white";
+      overlay.lineWidth = 3;
+      overlay.stroke();
     }
     if (pose) {
-      const p = m.transformPoint(pose);
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(pose.yaw + c.angle);
-      ctx.beginPath();
-      ctx.moveTo(20, 0);
-      ctx.lineTo(-14, -14);
-      ctx.lineTo(-8, 0);
-      ctx.lineTo(-14, 14);
-      ctx.closePath();
-      ctx.fillStyle = "#00bcea";
-      ctx.fill();
-      ctx.strokeStyle = "white";
-      ctx.lineWidth = 3;
-      ctx.lineJoin = "round";
-      ctx.stroke();
-      ctx.restore();
+      const base = m.transformPoint(pose);
+      const p = c.tilt.project(base.x, base.y);
+      overlay.save();
+      overlay.translate(p.x, p.y);
+      overlay.rotate(pose.yaw + c.angle);
+      overlay.scale(1 + 0.25 * c.tilt.amount, 1 + 0.25 * c.tilt.amount);
+      overlay.shadowColor = "#12386766";
+      overlay.shadowBlur = 6;
+      overlay.shadowOffsetY = 3;
+      overlay.beginPath();
+      overlay.moveTo(20, 0);
+      overlay.lineTo(-14, -14);
+      overlay.lineTo(-8, 0);
+      overlay.lineTo(-14, 14);
+      overlay.closePath();
+      overlay.fillStyle = "#00bcea";
+      overlay.fill();
+      overlay.strokeStyle = "white";
+      overlay.lineWidth = 3;
+      overlay.lineJoin = "round";
+      overlay.stroke();
+      overlay.restore();
     }
   }
   return {
+    destroy() {
+      ground.remove();
+    },
     load,
     paint,
     hit(x: number, y: number) {

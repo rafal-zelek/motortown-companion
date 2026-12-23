@@ -7,7 +7,7 @@ Standalone Jeju navigation for Motor Town: Behind The Wheel. The executable cont
 1. Launch MotorTownCompanion.exe. Keep its window open.
 2. In Motor Town enable Telemetry Output, choose Motor Town v1, target the receiver's IPv4 address (127.0.0.1 on the same PC) and port 33330. Drive as the driver.
 3. Open Connection to change the receiving interface, port or optional sender IP filter. Scan the QR code on a phone on the same trusted network.
-4. Search or tap a place or road, then choose Set destination. The arrow switches to driving view.
+4. Search or tap a place or road, then choose Set destination. The arrow switches to a tilted, heading-up view with speed-dependent zoom. Drag or pinch to explore in 2D.
 
 The default HTTP listener uses all IPv4 interfaces on port 33331. Use -http 127.0.0.1:33331 for local access. HTTP and UDP are unencrypted. Anyone with the session link can change the route and receiver settings until restart. Keep the console links private. UDP settings persist under MotorTownCompanion in the user config directory.
 
