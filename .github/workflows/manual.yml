@@ -2,10 +2,15 @@ name: Build and release
 on:
   workflow_dispatch:
     inputs:
-      publish:
-        description: Publish a GitHub Release after verification
-        type: boolean
-        default: false
+      mode:
+        description: Build for testing, publish a candidate, or promote an existing candidate
+        type: choice
+        options: [Build, Pre-release, Release]
+        default: Build
+        required: true
+      rc:
+        description: "Candidate tag to create or promote (e.g. v1.0.0-rc.1). Ignored for Build."
+        type: string
       known_issue:
         description: "Release with known issue (v1.0.0 only, exact Bkav detection and Windows SHA-256)"
         type: boolean
@@ -26,40 +31,72 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER }}
     timeout-minutes: 35
     outputs:
-      source: ${{ steps.package.outputs.source }}
+      source: ${{ steps.candidate.outputs.source || steps.package.outputs.source }}
       digest: ${{ steps.scan.outputs.digest }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
-      tag: ${{ steps.package.outputs.tag }}
+      tag: ${{ steps.candidate.outputs.tag || steps.package.outputs.tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Validate release inputs
+        env:
+          MODE: ${{ inputs.mode }}
+          RC: ${{ inputs.rc }}
+        run: |
+          version=$(jq -er .version frontend/package.json)
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          case "$MODE" in
+            Build) ;;
+            Pre-release|Release)
+              [[ "$RC" == "v$version-rc.${RC##*.}" && "${RC##*.}" =~ ^[1-9][0-9]*$ ]] || {
+                echo "::error::Expected v$version-rc.N with a positive integer N"
+                exit 1
+              }
+              ;;
+            *) exit 1 ;;
+          esac
+          cp -R .github/scripts "$RUNNER_TEMP/release-tools"
+          bash .github/scripts/test-verdict.sh
+          bash .github/scripts/test-candidate.sh
+      - name: Download and verify candidate without rebuilding
+        if: inputs.mode == 'Release'
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RC: ${{ inputs.rc }}
+        run: bash .github/scripts/candidate.sh
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: inputs.mode != 'Release'
         with:
           node-version: 24
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        if: inputs.mode != 'Release'
         with:
           go-version-file: go.mod
           cache: false
-      - name: Test and build Windows x64
+      - name: Test and build all platforms
+        if: inputs.mode != 'Release'
+        env:
+          MODE: ${{ inputs.mode }}
+          RC: ${{ inputs.rc }}
         id: package
         run: |
-          bash .github/scripts/test-verdict.sh
           (cd .github/image && go build -mod=readonly -o "$RUNNER_TEMP/image" .)
-          cp -R .github/scripts "$RUNNER_TEMP/release-tools"
           tag=v$(jq -er .version frontend/package.json)
           [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
           grep -Fq "## $tag " RELEASE_NOTES.md
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           # Go embeds the git revision. For 1.0 use the reviewed source only
           # while all application files still match that revision.
           if [[ "$tag" == v1.0.0 ]]; then
             source_commit=412e55e978b060a619eb3b191ed38fe9c9f44be1
-            if git diff --quiet "$source_commit" HEAD -- . ':!.github' ':!README.md' ':!LICENSE' ':!Formula/motortown-companion.rb'; then
+            if git diff --quiet "$source_commit" HEAD -- . ':!.github' ':!README.md' ':!LICENSE' ':!Formula' ':!build.sh'; then
               git checkout --detach "$source_commit"
             fi
           fi
+          if [[ "$MODE" == Pre-release ]]; then tag=$RC; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "source=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           bash build.sh
           go vet ./...
@@ -72,8 +109,8 @@ jobs:
           cd dist
           "$RUNNER_TEMP/image" "${tag#v}" "$(git rev-parse HEAD)" -
           python3 "$RUNNER_TEMP/release-tools/formula.py" "${tag#v}" > "$RUNNER_TEMP/formula.rb"
-          sha256sum MotorTownCompanion.exe > MotorTownCompanion.exe.sha256
       - name: Test UDP, browser navigation and reconnect
+        if: inputs.mode != 'Release'
         env:
           CHROME_CHANNEL: ""
         run: |
@@ -84,19 +121,26 @@ jobs:
           python tests/smoke.py
       - name: Submit EXE to VirusTotal and verify report
         id: scan
+        continue-on-error: ${{ inputs.mode == 'Build' }}
         working-directory: dist
         env:
-          ALLOW_KNOWN_ISSUE: ${{ inputs.publish && inputs.known_issue }}
+          ALLOW_KNOWN_ISSUE: ${{ inputs.mode != 'Build' && inputs.known_issue }}
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
         run: bash "$RUNNER_TEMP/release-tools/scan.sh"
+      - name: Flag an unverified test build
+        if: inputs.mode == 'Build' && steps.scan.outcome != 'success'
+        run: |
+          echo "::warning::VirusTotal did not pass. Test artifacts only."
+          echo "VirusTotal did not pass. Review the scan log before testing." | tee dist/SCAN_WARNING.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         id: upload
         with:
-          name: MotorTownCompanion-win-x64
+          name: MotorTownCompanion-${{ inputs.mode }}-${{ github.run_id }}
           path: |
             dist/MotorTownCompanion.exe
             dist/MotorTownCompanion.exe.sha256
             dist/motortown-companion_*.tar.gz
+            dist/SCAN_WARNING.txt
             dist/SHA256SUMS
             dist/LICENSE
             dist/THIRD_PARTY.txt
@@ -107,7 +151,7 @@ jobs:
   release:
     needs: build
     if: >-
-      inputs.publish && github.actor_id == '39090390' &&
+      inputs.mode != 'Build' && github.actor_id == '39090390' &&
       github.triggering_actor == github.repository_owner &&
       github.ref == 'refs/heads/main'
     runs-on: ${{ vars.CI_RUNNER }}
@@ -138,8 +182,16 @@ jobs:
           test "$(wc -l < SHA256SUMS)" -eq 5
           test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
           test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq 'length')" = 0
-          echo "sums=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          gh release create "$TAG" --target "$SOURCE_COMMIT" --title "MotorTown Companion $TAG" \
+          sums=$(sha256sum SHA256SUMS | cut -d' ' -f1)
+          echo "sums=$sums" >> "$GITHUB_OUTPUT"
+          flags=(--latest)
+          if [[ "$TAG" == *-rc.* ]]; then
+            object=$(gh api "repos/$GH_REPO/git/tags" -f tag="$TAG" -f message="SHA256SUMS:$sums" \
+              -f object="$SOURCE_COMMIT" -f type=commit --jq .sha)
+            gh api --silent "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$object"
+            flags=(--prerelease --latest=false --verify-tag)
+          fi
+          gh release create "$TAG" "${flags[@]}" --target "$SOURCE_COMMIT" --title "MotorTown Companion $TAG" \
             --notes-file RELEASE_NOTES.md SHA256SUMS motortown-companion_*.tar.gz MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt
 
   distribute:

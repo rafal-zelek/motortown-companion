@@ -46,7 +46,7 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 - Requires Go 1.27.5+, Node 24 and npm on macOS or Linux.
 - `./dev.sh` starts Vite on port 5180 with a synthetic 60 Hz driver on UDP 33340. The mock follows a fixed path and updates navigation fields in the official v1.2 sample.
 - `cd frontend && npm run storybook` opens component examples on port 6006.
-- `./build.sh` builds the frontend, runs Go tests and creates `dist/MotorTownCompanion.exe` for Windows x64.
+- `./build.sh` builds the frontend, runs Go tests and creates `dist/MotorTownCompanion.exe` for Windows x64. Run `./build.sh --all` with jq and sha256sum to also build macOS and Linux archives (ARM64 and x64), checksums and a local telemetry mock in `dist/`.
 - For the smoke test, build the frontend first, then run `go build -o dist/companion ./cmd/companion`, `go build -o dist/mock ./cmd/mock` and `uv run --with playwright python tests/smoke.py` with Chrome installed.
 - **Connection** configures the UDP interface, port and sender filter. Settings persist under `MotorTownCompanion` in the user config directory.
 - Jeju roads and game POIs come from Steam build 27589408. Terrain and additional places derive from AMC 721a.
@@ -82,16 +82,24 @@ docker run --rm --name motortown-companion \
 
 Use the **host LAN IP** for game telemetry and open `http://<host-ip>:33331` on your phone. The QR code may show an internal Docker address. Keep UDP bound to `0.0.0.0:33330` inside the container. Settings reset on restart. For persistence, replace the tmpfs with a writable directory mounted at `/data` for UID 65532.
 
+## Manual E2E
+
+1. Open **Actions → Build and release → Run workflow** on `main`. Choose **Build** for a seven-day test artifact or **Pre-release** with a new tag such as `v1.0.0-rc.1` for public testing.
+2. Download the EXE or the archive for your platform. Archive names use the base version so the same files can be promoted unchanged.
+3. For the Homebrew candidate, use the tap above and run `brew install rafal-zelek/companion/motortown-companion-rc`, then `motortown-companion-rc -open=false`. For Docker, replace `:latest` with `:rc` or the exact tag, e.g. `:1.0.0-rc.1`.
+4. Run one server at a time. Open port 33331 on the host from a phone. Check **Waiting for telemetry**, then start the game or run `go run ./cmd/mock -target 127.0.0.1:33330` from the checkout. For a remote server, substitute its LAN IP.
+5. Check movement, search, destination, rerouting and reconnect after stopping and restarting the sender. Record the tested RC tag.
+
 ## Maintainer release
 
-- Set the repository variable `CI_RUNNER` and secret `VT_API_KEY`. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
-- Update the frontend package version, lockfile and heading in `RELEASE_NOTES.md`.
-- Manually run **Build and release** on `main` as the owner. Every run submits the EXE to standard VirusTotal for analysis. Treat the upload as shared.
-- Leave **Publish** off for a seven-day build artifact. Enable it for a tagged GitHub Release of the same verified EXE. The release includes the scanned Windows EXE, macOS and Linux archives for ARM64 and x64, checksums and notices. Only the Windows EXE is sent to VirusTotal.
-- **Release with known issue** requires **Publish**. It accepts only the recorded Bkav `W32.Malware.91728103` finding for the pinned 1.0.0 Windows hash. A matching exception adds a warning to the release. All other detections, incomplete analyses and mismatched hashes block publication.
-- For 1.0.0, when only workflow, formula, README or LICENSE files changed, the release uses reviewed source `412e55e` to preserve the embedded Go revision.
-- After publication, the distribution job verifies release archives against the original checksums, publishes the version and `latest` tags to GHCR and commits the Homebrew formula to `main`. If it fails, rerun the failed job for the latest release.
-- On first publication, check GHCR package visibility and set it to public for anonymous pulls.
+- Set `CI_RUNNER` and `VT_API_KEY`. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
+- Update the base version in the frontend package and lockfile, and add its heading in `RELEASE_NOTES.md`.
+- **Build** submits the Windows EXE to standard VirusTotal for reporting. Artifacts remain downloadable if scanning fails, with a warning. Treat the upload as shared.
+- **Pre-release** requires a passing scan. It publishes a GitHub prerelease, GHCR version and `rc` tags, and the RC formula in this repository. Check GHCR visibility on first publication.
+- **Release** requires the tested RC tag. It verifies all five binaries or archives against the manifest pinned in that Git tag, rescans the EXE, then publishes the same files to stable, GHCR and Homebrew. It never recompiles Companion.
+- **Release with known issue** only accepts the reviewed Bkav `W32.Malware.91728103` finding for the pinned 1.0.0 EXE hash. Select it separately for each publication. Other findings block publication.
+- For 1.0.0, CI keeps source revision `412e55e` when only packaging, licensing and documentation changed. Local builds can have a different hash.
+- If distribution fails after GitHub publication, rerun the failed job for the newest release in that channel.
 
 ## License
 

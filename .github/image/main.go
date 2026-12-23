@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
@@ -26,9 +27,14 @@ func main() {
 		log.Fatal("usage: image VERSION REVISION REGISTRY/IMAGE (use - for dry run)")
 	}
 	version, revision, repo := os.Args[1], os.Args[2], os.Args[3]
+	base, _, rc := strings.Cut(version, "-rc.")
+	channel := "latest"
+	if rc {
+		channel = "rc"
+	}
 	var index v1.ImageIndex = empty.Index
 	for _, arch := range []string{"amd64", "arm64"} {
-		layer, err := tarball.LayerFromFile(fmt.Sprintf("motortown-companion_%s_linux-%s.tar.gz", version, arch))
+		layer, err := tarball.LayerFromFile(fmt.Sprintf("motortown-companion_%s_linux-%s.tar.gz", base, arch))
 		check(err)
 		img, err := mutate.AppendLayers(empty.Image, layer)
 		check(err)
@@ -55,7 +61,7 @@ func main() {
 	if repo == "-" {
 		return
 	}
-	for _, tag := range []string{version, "latest"} {
+	for _, tag := range []string{version, channel} {
 		ref, err := name.NewTag(repo + ":" + tag)
 		check(err)
 		auth := remote.WithAuthFromKeychain(authn.DefaultKeychain)
