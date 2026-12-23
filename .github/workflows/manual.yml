@@ -1,9 +1,13 @@
-name: Windows build and VirusTotal
+name: Build and release
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish a GitHub Release after a clean VirusTotal scan
+        description: Publish a GitHub Release after verification
+        type: boolean
+        default: false
+      known_issue:
+        description: "Release with known issue (v1.0.0 only, exact Bkav detection and Windows SHA-256)"
         type: boolean
         default: false
 permissions:
@@ -22,6 +26,7 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER }}
     timeout-minutes: 35
     outputs:
+      source: ${{ steps.package.outputs.source }}
       digest: ${{ steps.scan.outputs.digest }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
       tag: ${{ steps.package.outputs.tag }}
@@ -29,6 +34,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
@@ -39,16 +45,28 @@ jobs:
       - name: Test and build Windows x64
         id: package
         run: |
+          bash .github/scripts/test-verdict.sh
+          cp -R .github/scripts "$RUNNER_TEMP/release-tools"
           tag=v$(jq -er .version frontend/package.json)
           [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
           grep -Fq "## $tag " RELEASE_NOTES.md
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # Go embeds the git revision. For 1.0 use the reviewed source only
+          # while all application files still match that revision.
+          if [[ "$tag" == v1.0.0 ]]; then
+            source_commit=412e55e978b060a619eb3b191ed38fe9c9f44be1
+            if git diff --quiet "$source_commit" HEAD -- . ':!.github' ':!README.md'; then
+              git checkout --detach "$source_commit"
+            fi
+          fi
+          echo "source=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           bash build.sh
           go vet ./...
           go test -race ./...
           go build -o dist/companion ./cmd/companion
           go build -o dist/mock ./cmd/mock
           cp THIRD_PARTY.txt RELEASE_NOTES.md dist/
+          bash "$RUNNER_TEMP/release-tools/ports.sh"
           cd dist
           sha256sum MotorTownCompanion.exe > MotorTownCompanion.exe.sha256
       - name: Test UDP, browser navigation and reconnect
@@ -64,8 +82,9 @@ jobs:
         id: scan
         working-directory: dist
         env:
+          ALLOW_KNOWN_ISSUE: ${{ inputs.publish && inputs.known_issue }}
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
-        run: bash ../.github/scripts/scan.sh
+        run: bash "$RUNNER_TEMP/release-tools/scan.sh"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         id: upload
         with:
@@ -73,6 +92,8 @@ jobs:
           path: |
             dist/MotorTownCompanion.exe
             dist/MotorTownCompanion.exe.sha256
+            dist/motortown-companion_*.tar.gz
+            dist/SHA256SUMS
             dist/THIRD_PARTY.txt
             dist/RELEASE_NOTES.md
           if-no-files-found: error
@@ -94,6 +115,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          SOURCE_COMMIT: ${{ needs.build.outputs.source }}
           TAG: ${{ needs.build.outputs.tag }}
           DIGEST: ${{ needs.build.outputs.digest }}
           ARTIFACT: ${{ needs.build.outputs.artifact }}
@@ -101,10 +123,12 @@ jobs:
           set -euo pipefail
           [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && "$ARTIFACT" =~ ^[0-9]+$ ]]
           gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip" > package.zip
-          unzip -q package.zip MotorTownCompanion.exe MotorTownCompanion.exe.sha256 THIRD_PARTY.txt RELEASE_NOTES.md
+          unzip -q package.zip SHA256SUMS 'motortown-companion_*.tar.gz'  MotorTownCompanion.exe MotorTownCompanion.exe.sha256 THIRD_PARTY.txt RELEASE_NOTES.md
           test "$(sha256sum MotorTownCompanion.exe | cut -d' ' -f1)" = "$DIGEST"
           sha256sum --check MotorTownCompanion.exe.sha256
+          sha256sum --check SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" -eq 5
           test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
           test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq 'length')" = 0
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "MotorTown Companion $TAG" \
-            --notes-file RELEASE_NOTES.md MotorTownCompanion.exe MotorTownCompanion.exe.sha256 THIRD_PARTY.txt
+          gh release create "$TAG" --target "$SOURCE_COMMIT" --title "MotorTown Companion $TAG" \
+            --notes-file RELEASE_NOTES.md SHA256SUMS motortown-companion_*.tar.gz MotorTownCompanion.exe MotorTownCompanion.exe.sha256 THIRD_PARTY.txt

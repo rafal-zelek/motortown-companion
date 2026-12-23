@@ -24,11 +24,18 @@ for attempt in {1..36}; do
 done
 [[ "$status" == completed ]] || { echo "VirusTotal timed out"; exit 1; }
 jq '.data.attributes | .stats, (.results[] | select(.category == "malicious" or .category == "suspicious") | {engine_name, category, result})' <<<"$report"
-jq -e --arg sha "$sha" '
-  .meta.file_info.sha256 == $sha and
-  (.data.attributes.stats | .malicious == 0 and .suspicious == 0 and
-    ((.undetected + .harmless) > 0))
-' <<<"$report" >/dev/null || { echo "VirusTotal check failed"; exit 1; }
-sha256sum --check "$file.sha256"
+verdict=$(jq -er --arg sha "$sha" --arg allow "${ALLOW_KNOWN_ISSUE:-false}" \
+  -f "$(dirname "$0")/verdict.jq" <<<"$report")
+test "$(sha256sum "$file" | cut -d' ' -f1)" = "$sha"
+if [[ "$verdict" == known-issue ]]; then
+  warning="Known issue: VirusTotal reported Bkav W32.Malware.91728103 on the Windows EXE. The maintainer accepted this specific detection. A false positive has not been confirmed."
+  echo "::warning::$warning"
+  printf '> **%s**\n> SHA-256: %s\n\n' "$warning" "$sha" > warning.md
+  cat RELEASE_NOTES.md >> warning.md
+  mv warning.md RELEASE_NOTES.md
+  echo "$warning" >> "$GITHUB_STEP_SUMMARY"
+else
+  test "$verdict" = clean
+fi
 echo "digest=$sha" >> "$GITHUB_OUTPUT"
-echo "VirusTotal passed for SHA-256 $sha." >> "$GITHUB_STEP_SUMMARY"
+echo "VirusTotal: $verdict for SHA-256 $sha." >> "$GITHUB_STEP_SUMMARY"

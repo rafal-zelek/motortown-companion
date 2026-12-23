@@ -51,9 +51,17 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 
 </details>
 
+## macOS and Linux
+
+- Download the archive matching your CPU and OS from Releases. Verify it against `SHA256SUMS`, then extract it.
+- Run `./motortown-companion -open=false` on a trusted LAN. Send telemetry to that host on UDP 33330 and open its HTTP port 33331.
+- The map shows **Waiting for telemetry** before the first packet. With a destination selected it shows **Waiting for GPS** until telemetry arrives.
+
 ## Maintainer release
 
 - Set the repository variable `CI_RUNNER` and secret `VT_API_KEY`. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
 - Update the frontend package version, lockfile and heading in `RELEASE_NOTES.md`.
-- Manually run **Windows build and VirusTotal** on `main` as the owner. Every run submits the EXE to standard VirusTotal for analysis. Treat the upload as shared.
-- Leave **Publish** off for a seven-day build artifact. Enable it for a tagged GitHub Release of the same verified EXE. Detections, incomplete reports or hash mismatches block publication.
+- Manually run **Build and release** on `main` as the owner. Every run submits the EXE to standard VirusTotal for analysis. Treat the upload as shared.
+- Leave **Publish** off for a seven-day build artifact. Enable it for a tagged GitHub Release of the same verified EXE. The release includes the scanned Windows EXE, macOS and Linux archives for ARM64 and x64, checksums and notices. Only the Windows EXE is sent to VirusTotal.
+- **Release with known issue** requires **Publish**. It accepts only the recorded Bkav `W32.Malware.91728103` finding for the pinned 1.0.0 Windows hash. A matching exception adds a warning to the release. All other detections, incomplete analyses and mismatched hashes block publication.
+- For 1.0.0, when only workflow or README files changed, the release uses reviewed source `412e55e` to preserve the embedded Go revision.
