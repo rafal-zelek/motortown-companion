@@ -59,7 +59,7 @@ def check(browser, url):
     page.reload()
     page.wait_for_timeout(500)
 
-    def send(ids, distance, rev):
+    def send(ids, distance, rev, offset=0):
         pts = [nodes[i]["xyz"] for i in ids]
         a, b = pts[:2]
         yaw = math.atan2(b[1] - a[1], b[0] - a[0])
@@ -73,7 +73,12 @@ def check(browser, url):
                 dict(
                     node_ids=ids,
                     points_cm=pts,
-                    rotation_xyzw=[0, 0, math.sin(yaw / 2), math.cos(yaw / 2)],
+                    rotation_xyzw=[
+                        0,
+                        0,
+                        math.sin((yaw + offset) / 2),
+                        math.cos((yaw + offset) / 2),
+                    ],
                     position_cm=pos,
                     target=pts[-1],
                     meters=500,
@@ -97,6 +102,14 @@ def check(browser, url):
     expect(guide.locator(".chosen")).to_have_attribute("aria-label", "Lane 1 on route")
     page.screenshot(path="dist/left.png")
     send([1740, 1741], 25, 4)
+    expect(guide).to_have_count(0)
+    send([123, 124, 125, 126], 60, 5)
+    expect(guide).to_contain_text("Turn around")
+    expect(guide).to_contain_text("60 m")
+    send([1238, 15144], 30, 6, math.pi)
+    expect(guide).to_contain_text("Turn around")
+    expect(guide).to_contain_text("Now")
+    send([1238, 15144], 30, 6)
     expect(guide).to_have_count(0)
     print(
         browser.browser_type.name, "PASS settings, groups, cargo, left/right guidance"

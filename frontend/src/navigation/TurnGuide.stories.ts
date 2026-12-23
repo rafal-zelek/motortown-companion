@@ -28,5 +28,5 @@ export const Left: StoryObj<typeof meta> = {
   },
 };
 export const UTurn: StoryObj<typeof meta> = {
-  args: { label: "Make a U-turn", side: "uturn", distance: 7 },
+  args: { label: "Turn around", side: "uturn", distance: 7 },
 };

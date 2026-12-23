@@ -198,7 +198,7 @@ function animate(now: number) {
         7.15 -
         Math.min(1.65, Math.max(0, (frame.value!.speed_kmh - 20) / 80)) +
         cam.zoomOffset;
-      if (approach.value) {
+      if (approach.value && !approach.value.offCourse) {
         // Keep the junction ahead of the car and below the instruction panel.
         const margin = Math.max(60, innerHeight * cam.anchor - 195);
         const plane = cam.tilt.inverse(
@@ -244,14 +244,14 @@ function animate(now: number) {
 const enabledSet = computed(() => new Set(enabled.value));
 watch([enabledSet, filtered], draw);
 const limit = ref(0);
-watch(frame, (a, old) => {
+watch(frame, (a) => {
   limit.value = a?.position_cm
     ? Math.round(
         a.road_speed_limit_kmh ??
           view.estimate(a.position_cm[0], a.position_cm[1]),
       )
     : 0;
-  if (a?.points_cm !== old?.points_cm) turn.value = a && nextTurn(a);
+  turn.value = a && nextTurn(a, turn.value?.offCourse);
   if (a?.position_cm) {
     last = performance.now();
     track.push(a, last);
@@ -500,7 +500,7 @@ onUnmounted(() => {
       :distance="frame?.meters"
       :minutes="frame?.minutes"
       :turn="approach ? 'On route' : turn?.label"
-      :turn-distance="approach ? undefined : turn?.distance"
+      :turn-distance="approach || turn?.offCourse ? undefined : turn?.distance"
       @stop="destination()"
     />
   </div>
