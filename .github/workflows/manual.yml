@@ -12,7 +12,7 @@ on:
         description: "Candidate tag to create or promote (e.g. v1.0.0-rc.1). Ignored for Build."
         type: string
       known_issue:
-        description: "Release with known issue (v1.0.0 only, exact Bkav detection and Windows SHA-256)"
+        description: "Release with known issue (v1.0.0 only, exact Bkav/Symantec findings and Windows SHA-256)"
         type: boolean
         default: false
 permissions:

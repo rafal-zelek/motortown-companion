@@ -35,7 +35,7 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 ## Build and update security
 
 - **Build access.** Only the repository owner can start the [build and release workflow](.github/workflows/manual.yml) on `main`. Pull requests cannot trigger it. Actions are pinned to commit SHAs. The [packager](mod/package.py) checks the UE4SS archive against a fixed SHA-256 before bundling it.
-- **VirusTotal.** Publication requires a completed scan for the exact EXE hash. Suspicious or malicious findings block publication, with one [explicit exception](.github/scripts/verdict.jq) for a single Bkav detection on one specific binary. The maintainer must opt in for each publication. A false positive has not been confirmed. Failed scans can still produce test artifacts marked with a warning.
+- **VirusTotal.** Publication requires a completed scan for the exact EXE hash. Suspicious or malicious findings block publication, with one [explicit exception](.github/scripts/verdict.jq) for the reviewed Bkav and Symantec findings on one specific binary. The maintainer must opt in for each publication. A false positive has not been confirmed. Failed scans can still produce test artifacts marked with a warning.
 - **Same binary.** The release candidate tag records the SHA-256 of its checksum file. Stable promotion [verifies the candidate](.github/scripts/candidate.sh), rescans the original EXE and publishes it without rebuilding.
 - **Signed updates.** After you approve an update, the launcher verifies the Ed25519 signature over the version and `SHA256SUMS`, then checks the downloaded EXE against that manifest. This signature is separate from Windows Authenticode.
 - **Revocation.** The launcher checks a [separately signed policy](updates/README.md) before and after downloading the EXE. Retired keys, blocked hashes, expired policies and revisions older than the last verified one stop installation. Existing copies keep running.
@@ -84,7 +84,7 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 - **Build** submits the Windows EXE to standard VirusTotal for reporting. Artifacts remain downloadable if scanning fails, with a warning. Treat the upload as shared.
 - **Pre-release** publishes a Windows release candidate after the scan meets the policy above.
 - **Release** verifies the EXE against the manifest pinned to the tested RC tag, rescans the file, signs its version and checksum and promotes it without rebuilding.
-- **Release with known issue** only accepts the reviewed Bkav `W32.Malware.91728103` finding for the pinned 1.0.0 EXE hash. Select it separately for each publication. Other findings block publication.
+- **Release with known issue** only accepts the reviewed Bkav `W32.Malware.B29D261D` and Symantec `ML.Attribute.HighConfidence` findings for the pinned 1.0.0 EXE hash. Select it separately for each publication. Other findings block publication.
 
 ## License
 
