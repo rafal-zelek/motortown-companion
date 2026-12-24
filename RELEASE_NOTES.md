@@ -7,6 +7,7 @@
 - Use the launcher to install or remove UE4SS and MTGPS on Steam build 27589408. Opening Companion leaves game files untouched.
 - Check game, telemetry and route status. Toggle the overlay or scan the phone QR code. Closing the launcher exits Companion.
 - Configure UDP, game GPS and shortcuts in launcher Settings.
+- With MTGPS installed, the phone asks the game to ignore background gamepad input while active and restores the previous Slate setting when released. Restart the game after updating MTGPS. Some controller inputs may still reach the game.
 - Review stable GitHub updates before downloading. Companion verifies the signed version and checksum before restarting.
 - Follow the local game route or use independent navigation. Setting a game waypoint is limited to singleplayer on the host PC.
 

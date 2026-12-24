@@ -3,6 +3,17 @@
 Run MotorTownCompanion.exe. Minimize to keep the overlay and LAN map active.
 Closing the window exits the app. Launch Motor Town separately through Steam.
 
+## Gamepad focus
+
+With MTGPS installed, the mod requests `Slate.RequireFocusForGamepadInput=1`
+while the phone has foreground focus. Closing it or losing the launcher heartbeat
+restores the original value on the next active game ticks. It does not edit Engine.ini. The request runs in the game and requires
+a new game session after installing an updated mod.
+
+Check `ue4ss/Mods/MTGPS/gamepad.live` while controlling the phone. `enabled` means the game
+reported the setting as active. `unconfirmed` means the request was unsuccessful.
+An idle phone reports `idle`. The readback alone cannot confirm how the game handles each controller.
+
 ## Settings
 
 Open Settings on the Windows launcher. Choose Connection for UDP and Follow game GPS,

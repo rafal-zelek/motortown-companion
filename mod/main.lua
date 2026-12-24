@@ -54,6 +54,40 @@ local function valid(obj)
     return obj and obj:IsValid()
 end
 
+-- Only request Slate gamepad focus while Companion owns the foreground.
+-- A stale heartbeat cannot keep the setting changed after a launcher crash.
+local focusName = "Slate.RequireFocusForGamepadInput"
+local changed, lastRequest, checkAt, reportAt, reported
+local function checkFocus(requested)
+    if not requested and not changed then return "idle" end
+    local pc = helpers.GetPlayerController()
+    local sys = helpers.GetKismetSystemLibrary()
+    if not valid(pc) or not pc:IsLocalController() or not valid(sys) then return "waiting" end
+    local enabled = sys:GetConsoleVariableBoolValue(focusName)
+    if type(enabled) ~= "boolean" then return "unconfirmed" end
+    if enabled ~= requested then
+        if requested then changed = true end
+        sys:ExecuteConsoleCommand(pc, focusName..(requested and " 1" or " 0"), pc)
+        if sys:GetConsoleVariableBoolValue(focusName) ~= requested then return "unconfirmed" end
+    end
+    if not requested then changed = false end
+    return requested and "enabled" or "idle"
+end
+
+local function updateFocus(now)
+    local stamp = tonumber(read("pad.focus"))
+    local requested = stamp ~= nil and now >= stamp and now - stamp < 2
+    if requested ~= lastRequest or not checkAt or now >= checkAt then
+        lastRequest, checkAt = requested, now + 1
+        local ok, status = pcall(checkFocus,requested)
+        if not ok then status = "error" end
+        if status ~= reported or not reportAt or now >= reportAt then
+            write("gamepad.live",status.." "..now)
+            reported, reportAt = status, now + 2
+        end
+    end
+end
+
 local function session()
     local pc = helpers.GetPlayerController()
     if not valid(pc) or not valid(pc.Navigation) or not valid(pc.PlayerState)
@@ -163,6 +197,7 @@ end
 
 local function tick()
     local now = os.time()
+    pcall(updateFocus, now)
     local pc, gs = session()
     local address = pc and pc.Navigation:GetAddress()
     if owner~=address then
@@ -179,6 +214,7 @@ local function tick()
     end
 end
 
+os.remove(root.."gamepad.live")
 LoopInGameThreadWithDelay(config.tickMs,function()
     if not pcall(tick) then pcall(heartbeat,"offline",os.time()) end
     return false

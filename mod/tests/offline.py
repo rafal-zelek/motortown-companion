@@ -40,7 +40,19 @@ with TemporaryDirectory() as temp:
             PlayerState={IsValid=yes,CustomDestinationAbsoluteLocation={X=0,Y=0,Z=0}},Pawn={IsValid=yes},
             Navigation={IsValid=yes,GetAddress=function()return 30 end,
                 GetFullName=function()return "MTPlayerNavigation /Game/Maps/Jeju/Test" end}}
-        function require() return {GetPlayerController=function()return pc end,GetGameStateBase=function()return gs end} end
+        focus=false
+        attempts=0
+        local sys={IsValid=yes}
+        function sys:GetConsoleVariableBoolValue(name)
+            assert(name=="Slate.RequireFocusForGamepadInput")
+            return focus
+        end
+        function sys:ExecuteConsoleCommand(ctx,cmd,player)
+            assert(ctx==pc and player==pc and (cmd=="Slate.RequireFocusForGamepadInput 1" or cmd=="Slate.RequireFocusForGamepadInput 0"))
+            attempts=attempts+1
+            if not reject then focus=cmd:sub(-1)=="1" end
+        end
+        function require() return {GetKismetSystemLibrary=function()return sys end,GetPlayerController=function()return pc end,GetGameStateBase=function()return gs end} end
         calls=0
         function package.loadlib(path, name)
             assert(path==folder.."Scripts/MTNav.dll")
@@ -85,3 +97,20 @@ with TemporaryDirectory() as temp:
     send('c')
     assert lua.globals().calls==1
     print('Lua 5.4 chunked graph, stale command, duplicate and offline gates OK')
+    def focus_tick(now, active=True):
+        if active:
+            (folder/'pad.focus').write_text(str(now))
+        lua.execute(f'os.time=function()return {now} end; tick()')
+        return (folder/'gamepad.live').read_text().split()[0]
+    assert lua.globals().attempts==0
+    lua.execute('reject=true')
+    assert focus_tick(14)=='unconfirmed'
+    lua.execute('reject=false')
+    assert focus_tick(15)=='enabled'
+    assert focus_tick(17,False)=='idle' and not lua.globals().focus
+    lua.execute('focus=true')
+    assert focus_tick(18)=='enabled'
+    (folder/'pad.focus').unlink()
+    assert focus_tick(19,False)=='idle' and lua.globals().focus
+    assert lua.globals().calls==1
+    print('Gamepad lease, retry, crash recovery, original value and offline gates OK')

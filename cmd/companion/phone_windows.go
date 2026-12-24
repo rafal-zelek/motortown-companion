@@ -99,6 +99,7 @@ func runPhone(url string, driving func(time.Time) bool) {
 	web.AdditionalBrowserArgs = []string{"--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"}
 	closeRequested := false
 	var focused bool
+	var lease padFocus
 	web.MessageCallback = func(s string, _ *edge.ICoreWebView2, _ *edge.ICoreWebView2WebMessageReceivedEventArgs) {
 		if s == "back" {
 			closeRequested = true
@@ -233,6 +234,7 @@ func runPhone(url string, driving func(time.Time) bool) {
 		closingUntil = time.Time{}
 		pending = 0
 		focused = on
+		lease.update(on, time.Now())
 		if on {
 			web.Focus()
 			web.Eval("window.mtNotice?.('')")
@@ -276,6 +278,9 @@ func runPhone(url string, driving func(time.Time) bool) {
 		launcher.poll()
 		now := time.Now()
 		fg := win("GetForegroundWindow")
+		if focused {
+			lease.update(fg == hwnd, now)
+		}
 		if !f24Deadline.IsZero() && (fg != game || now.After(f24Deadline)) {
 			releaseF24()
 			if fg == game {
