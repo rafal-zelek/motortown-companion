@@ -18,6 +18,10 @@ import (
 	"time"
 )
 
+var settingsToken string
+var setupIntegration func(*http.ServeMux, string)
+var phoneMain func(string, func(time.Time) bool)
+
 func main() {
 	root, err := os.UserConfigDir()
 	if err != nil {
@@ -33,13 +37,21 @@ func main() {
 			log.Fatal(err)
 		}
 	}
-	flag.StringVar(&c.Bind, "bind", c.Bind, "Local UDP IPv4 address")
-	flag.IntVar(&c.Port, "port", c.Port, "UDP port")
-	flag.StringVar(&c.Source, "source", c.Source, "Game IPv4 filter")
-	web := flag.String("http", "0.0.0.0:33331", "HTTP address")
-	launch := flag.Bool("open", true, "Open the default browser")
-	flag.Parse()
-	listener, err := net.Listen("tcp4", *web)
+	web := "0.0.0.0:33331"
+	launch := false
+	if phoneMain == nil {
+		flag.StringVar(&c.Bind, "bind", c.Bind, "UDP address")
+		flag.IntVar(&c.Port, "port", c.Port, "UDP port")
+		flag.StringVar(&c.Source, "source", c.Source, "Game IPv4 filter")
+		flag.StringVar(&web, "http", web, "HTTP address")
+		flag.BoolVar(&launch, "open", true, "Open the default browser")
+		flag.Parse()
+	}
+	listener, err := net.Listen("tcp4", web)
+	for i := 0; err != nil && phoneMain != nil && i < 20; i++ {
+		time.Sleep(100 * time.Millisecond)
+		listener, err = net.Listen("tcp4", web)
+	}
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -71,6 +83,9 @@ func main() {
 	}
 	go s.run()
 	mux := http.NewServeMux()
+	if setupIntegration != nil {
+		setupIntegration(mux, filepath.Dir(file))
+	}
 	files, _ := fs.Sub(companion.Web, "web")
 	mux.Handle("/", http.FileServer(http.FS(files)))
 	mux.HandleFunc("GET /THIRD_PARTY.txt", func(w http.ResponseWriter, r *http.Request) {
@@ -80,12 +95,13 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(routing.Map)
 	})
-	mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, r *http.Request) {
+	settingsMux := http.NewServeMux()
+	settingsMux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		s.Lock()
 		defer s.Unlock()
-		json.NewEncoder(w).Encode(map[string]any{"udp": s.config, "links": links, "listening": s.conn != nil})
+		json.NewEncoder(w).Encode(map[string]any{"gameAvailable": discoverGPS != nil, "udp": s.config, "links": links, "listening": s.conn != nil})
 	})
-	mux.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
+	settingsMux.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		var next Settings
 		if json.NewDecoder(r.Body).Decode(&next) != nil {
 			http.Error(w, "Invalid settings", 400)
@@ -100,6 +116,8 @@ func main() {
 			http.Error(w, "Listening, but could not save settings", 500)
 		}
 	})
+	mux.Handle("/api/settings", localSettings(settingsMux))
+	mux.HandleFunc("POST /api/game-target", s.placeGameTarget)
 	mux.HandleFunc("POST /api/target", func(w http.ResponseWriter, r *http.Request) {
 		var p []float64
 		if json.NewDecoder(r.Body).Decode(&p) != nil || p != nil && (len(p) != 2 || p[0] < -1280000 || p[0] > 920000 || p[1] < -320000 || p[1] > 1880000) {
@@ -108,6 +126,15 @@ func main() {
 		}
 		s.Lock()
 		defer s.Unlock()
+		if p != nil && s.state.GameGPS {
+			http.Error(w, "Turn off Follow game GPS to set a local destination.", http.StatusConflict)
+			return
+		}
+		if s.state.GameRoute {
+			s.ignoreRoute(s.state.RouteSlot, *s.state.Target)
+			s.clearGame()
+		}
+		s.state.Arrived = false
 		s.state.Unreachable = false
 		s.state.Target = nil
 		s.state.Route = nil
@@ -154,7 +181,18 @@ func main() {
 	for _, link := range links {
 		fmt.Println(link)
 	}
-	if *launch {
+	srv := http.Server{Handler: http.NewCrossOriginProtection().Handler(http.DefaultServeMux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
+	if phoneMain != nil {
+		go func() {
+			if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
+				log.Print(err)
+			}
+		}()
+		phoneMain(fmt.Sprintf("http://127.0.0.1:%d", host.Port), s.driving)
+		srv.Close()
+		return
+	}
+	if launch {
 		cmd := []string{"xdg-open"}
 		switch runtime.GOOS {
 		case "windows":
@@ -166,6 +204,16 @@ func main() {
 			log.Print(err)
 		}
 	}
-	srv := http.Server{Handler: http.NewCrossOriginProtection().Handler(http.DefaultServeMux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 	log.Fatal(srv.Serve(listener))
+}
+
+func localSettings(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, _ := net.SplitHostPort(r.RemoteAddr)
+		if !net.ParseIP(host).IsLoopback() || (settingsToken != "" && r.Header.Get("X-Launcher") != settingsToken) {
+			http.Error(w, "Open Settings in the Windows launcher.", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

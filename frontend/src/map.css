@@ -112,14 +112,6 @@ header input {
   background: none;
   outline: none;
 }
-header button {
-  display: grid;
-  place-items: center;
-  flex: 0 0 40px;
-  height: 40px;
-  padding: 0;
-  line-height: 0;
-}
 header > svg {
   flex-shrink: 0;
 }
@@ -301,4 +293,69 @@ nav button.filtered::after {
   border-radius: 50%;
   background: #663ae5;
   border: 2px solid white;
+}
+
+html.night {
+  color-scheme: dark;
+  background: #09172b;
+}
+.night body,
+.night .drive,
+.night .drive .instruction b {
+  color: #f1f6ff;
+}
+.night :is(header, aside, .popup, footer, .drive, button),
+.night .cluster .row {
+  background: #17243b;
+  box-shadow:
+    0 3px 14px #04091966,
+    inset 0 0 0 1px #8aaadb35;
+}
+.night
+  :is(
+    input,
+    select,
+    button.result:hover,
+    nav button:hover,
+    .pois .tools button
+  ) {
+  background: #263a56;
+  color: #e3efff;
+}
+.night header input {
+  background: transparent;
+}
+.night :is(small, .drive span, .drive .speed small),
+.night input::placeholder {
+  color: #b7cbe3;
+}
+.night .drive .over strong {
+  color: #ff8589;
+}
+.night .drive .limit {
+  background: #f2f5fb;
+  border-color: #f34457;
+}
+.night .drive .limit small {
+  color: #182436;
+}
+.night button.primary,
+.night nav button.active,
+.night .pois details button {
+  color: #082037;
+  background: #62ddff;
+}
+.night .drive button {
+  background: #7144d2;
+}
+.night .guide {
+  background: #17243b;
+  box-shadow:
+    0 4px 16px #02061766,
+    inset 0 0 0 1px #6c8597;
+}
+.night .phone .pad-focus,
+.night .phone label:has(> .pad-focus) {
+  color: #182337;
+  outline-color: #a88cff;
 }

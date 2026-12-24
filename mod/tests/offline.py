@@ -1,0 +1,87 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["pefile", "lupa"]
+# ///
+"""Run with uv run tests/offline.py from mod/ after build.sh. No game required."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import json, os, subprocess
+import pefile
+from lupa.lua54 import LuaRuntime
+
+here = Path(__file__).resolve().parents[1]
+scripts = here
+pe = pefile.PE(str(here.parent/'dist/MTNav.dll'))
+assert pe.FILE_HEADER.Machine == 0x8664
+assert {s.name for s in pe.DIRECTORY_ENTRY_EXPORT.symbols} == {b'mt_snapshot', b'mt_place'}
+print('x64 exports OK')
+with TemporaryDirectory() as temp:
+    exe = Path(temp)/'sample'
+    subprocess.run([os.environ.get('CXX','c++'),'-std=c++17',str(here/'tests/snapshot.cpp'),'-o',str(exe)],check=True)
+    data = json.loads(subprocess.check_output([exe]))
+    r, = data['routes']
+    assert data['manual_cm'] == r['destination_cm'] == [600,800,-100]
+    assert data['nav_candidates'] == [dict(slot=79,xyz=data['manual_cm'],enabled=True)]
+    assert r['native_m']==10 and r['node_ids']==[-1,42,-1] and r['points_cm'][1]==[300,400,-100]
+    print('Route ABI and length checks OK')
+    folder = Path(temp)/'Steam Library/ue4ss/Mods/MTGPS'
+    (folder/'Scripts').mkdir(parents=True)
+    lua=LuaRuntime()
+    lua.globals().folder=folder.as_posix()+'/'
+    lua.execute("""
+        package.cpath=package.cpath..";"..folder.."Scripts/?.dll"
+        local yes=function() return true end
+        local gs={IsValid=yes,PlayerArray={1},Navigation={IsValid=yes,GetAddress=function()return 20 end,GraphData={Nodes={}}}}
+        for i=1,401 do
+          gs.Navigation.GraphData.Nodes[i]={NodeIndex=i-1,Lane=1,CrossroadId=-1,SpeedLimit=1666.666,Flags=1,
+            AbsoluteLocation={X=i,Y=i*2,Z=-4},Edges={{NodeIndex=i%401,Cost=2,Distance=9,Flags=8}}}
+        end
+        pc={IsValid=yes,HasAuthority=yes,IsLocalController=yes,GetAddress=function() return 10 end,
+            PlayerState={IsValid=yes,CustomDestinationAbsoluteLocation={X=0,Y=0,Z=0}},Pawn={IsValid=yes},
+            Navigation={IsValid=yes,GetAddress=function()return 30 end,
+                GetFullName=function()return "MTPlayerNavigation /Game/Maps/Jeju/Test" end}}
+        function require() return {GetPlayerController=function()return pc end,GetGameStateBase=function()return gs end} end
+        calls=0
+        function package.loadlib(path, name)
+            assert(path==folder.."Scripts/MTNav.dll")
+            return function()
+                local f=assert(io.open(folder.."native.args","r"))
+                local id,nav,controller,x,y,z=f:read("*a"):match("(%S+) (%d+) (%d+) (%-?%d+) (%-?%d+) (%-?%d+)")
+                f:close()
+                assert(nav=="30" and controller=="10")
+                local msg="ready"
+                if name=="mt_place" then
+                    calls=calls+1
+                    pc.PlayerState.CustomDestinationAbsoluteLocation={X=tonumber(x),Y=tonumber(y),Z=tonumber(z)}
+                    msg="accepted"
+                end
+                f=assert(io.open(folder.."native.result","w"))
+                f:write(id.." "..msg)
+                f:close()
+            end
+        end
+        function LoopInGameThreadWithDelay(ms,f) tick=f end
+        os.time=function()return 10 end
+        function join() gs.PlayerArray[2]=2 end
+    """)
+    lua.execute((scripts/'main.lua').read_text())
+    lua.execute('tick();tick()')
+    assert (folder/'waypoint.live').read_text()=='ready'
+    graph=json.loads((folder/'graph.json').read_text())
+    assert len(graph['nodes'])==graph['count']==401
+    assert graph['nodes'][400]['edges']==[[0,2,9,8]]
+    def send(suffix, stamp=10):
+        ident='ce01'+suffix*28
+        (folder/'waypoint.in').write_text(f'{ident} {stamp} 1200 1700 -300')
+        lua.execute('tick()')
+        return (folder/'waypoint.ack').read_text()
+    assert send('a',1).endswith(' failed')
+    assert send('b').endswith(' called')
+    lua.execute('tick();tick();tick();tick()')
+    assert (folder/'waypoint.ack').read_text().endswith(' confirmed')
+    send('b')
+    lua.execute('join();tick()')
+    assert (folder/'waypoint.live').read_text()=='offline'
+    send('c')
+    assert lua.globals().calls==1
+    print('Lua 5.4 chunked graph, stale command, duplicate and offline gates OK')

@@ -23,10 +23,8 @@ esac
 MOCK
 chmod +x gh
 cd files
-for f in MotorTownCompanion.exe motortown-companion_1.0.0_{darwin,linux}-{arm64,amd64}.tar.gz; do
-  echo "$f" > "$f"
-done
-sha256sum MotorTownCompanion.exe motortown-companion_*.tar.gz > SHA256SUMS
+echo 'test executable' > MotorTownCompanion.exe
+sha256sum MotorTownCompanion.exe > SHA256SUMS
 hash=$(sha256sum SHA256SUMS | cut -d' ' -f1)
 cd ..
 git -c user.name=Test -c user.email=test@example.org tag -a "$RC" -m "SHA256SUMS:$hash"
@@ -40,5 +38,5 @@ reject() {
 RC=v1.0.0-rc.1.1 reject 'invalid version'
 echo changed >> files/MotorTownCompanion.exe
 reject 'modified executable'
-(cd files && sha256sum MotorTownCompanion.exe motortown-companion_*.tar.gz > SHA256SUMS)
+(cd files && sha256sum MotorTownCompanion.exe > SHA256SUMS)
 reject 'replaced manifest'

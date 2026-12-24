@@ -44,7 +44,7 @@ export class Perspective {
     };
   }
   // Fixed overscan through the transition avoids reallocating every frame.
-  plane(el: HTMLCanvasElement) {
+  plane(el: HTMLCanvasElement, night = false) {
     const w = innerWidth,
       h = innerHeight;
     const width = this.amount ? 2.06 * w : w,
@@ -82,7 +82,7 @@ export class Perspective {
       : "none";
     const ctx = el.getContext("2d", { alpha: false })!;
     ctx.setTransform(el.width / width, 0, 0, el.height / height, 0, 0);
-    ctx.fillStyle = "#ace2f7";
+    ctx.fillStyle = night ? "#09172b" : "#ace2f7";
     ctx.fillRect(0, 0, width, height);
     ctx.translate(left, top);
     return ctx;

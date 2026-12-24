@@ -1,0 +1,14 @@
+{
+  "revision": 1,
+  "keys": [
+    {
+      "kid": "release-1",
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "use": "sig",
+      "x": "ZeaC5VM2Ru81vvdfcKTYJWPjwnC_6ca2PYh9Sj1nuz0"
+    }
+  ],
+  "revoked_sha256": [],
+  "expires": "2027-03-24T00:41:45Z"
+}

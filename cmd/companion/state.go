@@ -10,25 +10,56 @@ import (
 )
 
 type Settings struct {
-	Bind   string `json:"bind"`
-	Port   int    `json:"port"`
-	Source string `json:"source"`
+	GameGPS bool   `json:"gameGPS"`
+	Bind    string `json:"bind"`
+	Port    int    `json:"port"`
+	Source  string `json:"source"`
 }
 type State struct {
+	GameWritable bool   `json:"gameWritable"`
+	GameGPS      bool   `json:"gameGPS,omitempty"`
+	GameRoute    bool   `json:"gameRoute,omitempty"`
+	RouteSource  string `json:"routeSource,omitempty"`
+	RouteSlot    int    `json:"routeSlot"`
 	*telemetry.Fix
 	*routing.Route
 	Target      *routing.Point `json:"target"`
 	Sender      string         `json:"sender"`
+	Arrived     bool           `json:"arrived,omitempty"`
 	Unreachable bool           `json:"unreachable"`
 	Revision    int            `json:"revision"`
 }
 type Server struct {
 	sync.Mutex
-	graph  routing.Graph
-	config Settings
-	conn   *net.UDPConn
-	state  State
-	last   time.Time
+	graph        routing.Graph
+	config       Settings
+	conn         *net.UDPConn
+	state        State
+	last         time.Time
+	arrivedUntil time.Time
+	ignored      map[int]routing.Point
+	matched      time.Time
+	placement    sync.Mutex
+}
+
+// A route belongs to exactly one routing mode. Invalidate in-flight
+// plans and cached geometry before switching sources.
+func (s *Server) setGameGPS(enabled bool) {
+	if enabled == s.state.GameGPS {
+		return
+	}
+	s.state.GameGPS = enabled
+	s.state.GameWritable = false
+	s.state.GameRoute = false
+	s.state.RouteSource = ""
+	s.state.RouteSlot = 0
+	s.state.Target = nil
+	s.state.Route = nil
+	s.state.Unreachable = false
+	s.state.Arrived = false
+	s.ignored = nil
+	s.matched = time.Time{}
+	s.state.Revision++
 }
 
 func (s *Server) listen(c Settings) error {
@@ -37,6 +68,11 @@ func (s *Server) listen(c Settings) error {
 	ip := net.ParseIP(c.Bind).To4()
 	if ip == nil || c.Port < 1024 || c.Port > 65535 || c.Source != "" && net.ParseIP(c.Source).To4() == nil {
 		return errors.New("Check the IPv4 address and UDP port")
+	}
+	if s.conn != nil && c.Bind == s.config.Bind && c.Port == s.config.Port && c.Source == s.config.Source {
+		s.setGameGPS(c.GameGPS && nativeGPS != nil)
+		s.config = c
+		return nil
 	}
 	if s.conn == nil || c.Bind != s.config.Bind || c.Port != s.config.Port {
 		var old *net.UDPAddr
@@ -61,8 +97,13 @@ func (s *Server) listen(c Settings) error {
 		s.conn = conn
 		go s.receive(conn)
 	}
+	s.clearGame()
+	s.ignored = nil
+	s.setGameGPS(c.GameGPS && nativeGPS != nil)
 	s.config = c
+	s.state.GameWritable = false
 	s.state.Fix = nil
+	s.state.Arrived = false
 	s.state.Unreachable = false
 	s.state.Route = nil
 	s.state.Revision++
@@ -96,10 +137,16 @@ func (s *Server) run() {
 	defer ticker.Stop()
 	var prev routing.Point
 	var dest *routing.Point
+
 	for range ticker.C {
 		s.Lock()
+		if s.state.Arrived && !time.Now().Before(s.arrivedUntil) {
+			s.state.Arrived = false
+		}
 		a := s.state
 		if time.Since(s.last) > 3*time.Second && a.Fix != nil {
+			s.clearGame()
+			s.state.GameWritable = false
 			s.state.Fix = nil
 			s.state.Unreachable = false
 			s.state.Route = nil
@@ -110,6 +157,10 @@ func (s *Server) run() {
 			continue
 		}
 		s.Unlock()
+		if a.GameGPS {
+			s.syncGame()
+			continue
+		}
 		if a.Fix == nil || a.Target == nil || a.Route != nil && a.Target == dest && routing.Distance(prev, a.Position) < 350 {
 			continue
 		}
@@ -117,11 +168,31 @@ func (s *Server) run() {
 		prev = a.Position
 		route := s.graph.Plan(prev, *dest, a.Yaw())
 		s.Lock()
-		if dest == s.state.Target && s.state.Fix != nil {
-			s.state.Unreachable = route == nil
-			s.state.Route = route
-			s.state.Revision++
-		}
+		s.applyRoute(dest, route)
 		s.Unlock()
 	}
+}
+
+// Native telemetry stops on foot without a session-end packet.
+// Hide the passive overlay before the longer routing timeout expires.
+func (s *Server) driving(now time.Time) bool {
+	s.Lock()
+	defer s.Unlock()
+	return s.state.Fix != nil && now.Sub(s.last) < time.Second
+}
+
+// Caller holds the lock. A new target can arrive while Plan is running.
+func (s *Server) applyRoute(dest *routing.Point, route *routing.Route) {
+	if dest != s.state.Target || s.state.Fix == nil {
+		return
+	}
+	s.state.Unreachable = route == nil
+	s.state.Arrived = route != nil && route.Meters < 25
+	if s.state.Arrived {
+		s.state.Target = nil
+		route = nil
+		s.arrivedUntil = time.Now().Add(2 * time.Second)
+	}
+	s.state.Route = route
+	s.state.Revision++
 }

@@ -1,0 +1,185 @@
+local config = {
+    world = "/Game/Maps/Jeju/", minX = -1280000, maxX = 920000,
+    minY = -320000, maxY = 1880000, maxAltitude = 100000,
+    tickMs = 150, maxNodes = 50000, batchSize = 384,
+    markerToleranceCm = 5, stableSamples = 4, commandAgeSec = 3, confirmSec = 6,
+}
+
+-- UE4SS 4 sets package.cpath to include this mod's Scripts/?.dll.
+-- Resolve it once, independent of the Steam library or working directory.
+local helpers = require("UEHelpers")
+local root
+for entry in package.cpath:gmatch("[^;]+") do
+    local path = entry:gsub("\\", "/")
+    if path:lower():match("/mtgps/scripts/%?%.dll$") then
+        root = path:sub(1, -#("Scripts/?.dll")-1)
+        break
+    end
+end
+assert(root, "MTGPS requires Mods/MTGPS/Scripts and UE4SS 4")
+local dll = root.."Scripts/MTNav.dll"
+
+local function read(name)
+    local f = io.open(root..name, "rb")
+    if not f then return "" end
+    local s = f:read(160) or ""
+    f:close()
+    return s
+end
+
+local function write(name, data)
+    local f = assert(io.open(root..name,"wb"))
+    local ok, err = f:write(data)
+    local closed, closeErr = f:close()
+    assert(ok,err)
+    assert(closed,closeErr)
+end
+
+local snapshot, place
+local function invoke(pc, id, x, y, z)
+    if not snapshot or not place then
+        snapshot = assert(package.loadlib(dll, "mt_snapshot"))
+        place = assert(package.loadlib(dll, "mt_place"))
+    end
+    write("native.args", string.format("%s %d %d %d %d %d", id,
+          pc.Navigation:GetAddress(), pc:GetAddress(), x, y, z))
+    os.remove(root.."native.result")
+    if id == "snapshot" then snapshot() else place() end
+    local result = read("native.result")
+    assert(result:sub(1,#id+1) == id.." ", "Missing native result")
+    return result:sub(#id+2)
+end
+
+local function valid(obj)
+    return obj and obj:IsValid()
+end
+
+local function session()
+    local pc = helpers.GetPlayerController()
+    if not valid(pc) or not valid(pc.Navigation) or not valid(pc.PlayerState)
+       or not pc:IsLocalController() or not pc:HasAuthority() then return end
+    if not pc.Navigation:GetFullName():find(config.world,1,true) then return end
+    local gs = helpers.GetGameStateBase()
+    if valid(gs) and #gs.PlayerArray==1 then return pc, gs end
+end
+
+-- Cache plain numbers and strings only. Every callback reacquires UE objects.
+local graph = {}
+local function number(n)
+    assert(n == n and math.abs(n)<math.huge, "Non-finite graph value")
+    return n
+end
+
+local function exportGraph(gs)
+    if not valid(gs.Navigation) then return end
+    local nav = gs.Navigation
+    local nodes = nav.GraphData.Nodes
+    local count, address = #nodes, nav:GetAddress()
+    if count<2 or count>config.maxNodes then return end
+    if graph.address ~= address or graph.count ~= count then
+        graph = {address=address, count=count, next=1}
+    end
+    if graph.next>count then return end
+    local rows = {}
+    local stop = math.min(count,graph.next+config.batchSize-1)
+    for i=graph.next,stop do
+        local n = nodes[i]
+        local edges = {}
+        local v = n.AbsoluteLocation
+        for j=1,#n.Edges do
+            local e = n.Edges[j]
+            edges[j] = string.format("[%d,%.8g,%.8g,%d]",
+                e.NodeIndex,number(e.Cost),number(e.Distance),e.Flags)
+        end
+        rows[#rows+1] = string.format(
+            '{"id":%d,"xyz":[%.6f,%.6f,%.6f],"lane":%d,"cross":%d,"speed":%.8g,"flags":%d,"edges":[%s]}',
+            n.NodeIndex,number(v.X),number(v.Y),number(v.Z),n.Lane,n.CrossroadId,
+            number(n.SpeedLimit),n.Flags,table.concat(edges,","))
+    end
+    local prefix = graph.next==1 and string.format('{"count":%d,"nodes":[',count) or ","
+    local data = prefix..table.concat(rows,",")..(stop==count and "]}" or "")
+    local tmp = root.."graph.tmp"
+    local f = assert(io.open(tmp,graph.next==1 and "wb" or "ab"))
+    local ok, err = f:write(data)
+    local closed, closeErr = f:close()
+    assert(ok,err)
+    assert(closed,closeErr)
+    if stop==count then
+        os.remove(root.."graph.json")
+        assert(os.rename(tmp,root.."graph.json"))
+    end
+    graph.next = stop+1
+end
+
+local last, pending, owner, previous, beat
+local function report(id, status)
+    write("waypoint.ack",id.." "..status)
+end
+
+local function command(pc, now)
+    if pending then
+        local v = pc.PlayerState.CustomDestinationAbsoluteLocation
+        if (v.X-pending.x)^2+(v.Y-pending.y)^2 < config.markerToleranceCm^2 then
+            pending.matches = pending.matches+1
+        else
+            pending.matches = 0
+        end
+        if pending.matches>=config.stableSamples then
+            report(pending.id,"confirmed")
+            pending=nil
+        elseif now-pending.time>config.confirmSec then
+            report(pending.id,"unchanged")
+            pending=nil
+        end
+    end
+    local line = read("waypoint.in")
+    if line=="" then return end
+    if not os.remove(root.."waypoint.in") then return end
+    local id,t,x,y,z = line:match("^(ce01[0-9a-f]+) (%d+) (%-?%d+) (%-?%d+) (%-?%d+)%s*$")
+    if not id or #id~=32 or id==last then return end
+    last=id
+    x,y,z = tonumber(x),tonumber(y),tonumber(z)
+    if pending or math.abs(now-tonumber(t))>config.commandAgeSec or not valid(pc.Pawn) or
+       x < config.minX or x >= config.maxX or y < config.minY or y >= config.maxY or
+       math.abs(z) > config.maxAltitude then
+        report(id,"failed")
+        return
+    end
+    local result = invoke(pc,id,x,y,z)
+    if result~="accepted" then
+        report(id,"failed")
+        return
+    end
+    report(id,"called")
+    pending={id=id,x=x,y=y,time=now,matches=0}
+end
+
+local function heartbeat(state,now)
+    if state~=previous or beat~=now then
+        write("waypoint.live",state=="ready" and "ready" or "offline")
+        previous,beat=state,now
+    end
+end
+
+local function tick()
+    local now = os.time()
+    local pc, gs = session()
+    local address = pc and pc.Navigation:GetAddress()
+    if owner~=address then
+        graph,pending,owner={},nil,address
+        os.remove(root.."waypoint.in")
+    end
+    local state = pc and invoke(pc,"snapshot",0,0,0) or "offline"
+    heartbeat(state,now)
+    if state~="ready" then return end
+    command(pc,now)
+    local ok = pcall(exportGraph,gs)
+    if not ok then
+        graph={}
+    end
+end
+
+LoopInGameThreadWithDelay(config.tickMs,function()
+    if not pcall(tick) then pcall(heartbeat,"offline",os.time()) end
+    return false
+end)

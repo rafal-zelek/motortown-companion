@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { X } from "@lucide/vue";
 defineProps<{
+  tripOnly?: boolean;
+  targetLabel?: string;
+  minimap?: string;
+  minimapMeters?: number;
   limit?: number;
   estimated?: boolean;
   speed?: number;
@@ -9,11 +13,14 @@ defineProps<{
   turn?: string;
   turnDistance?: number;
   destination: boolean;
+  arrived?: boolean;
   unreachable?: boolean;
 }>();
 defineEmits<{ stop: [] }>();
 function length(m: number) {
-  return m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m) + " m";
+  return m >= 1000
+    ? (m / 1000).toFixed(1) + "\u00a0km"
+    : Math.round(m) + "\u00a0m";
 }
 </script>
 <template>
@@ -40,23 +47,45 @@ function length(m: number) {
     >
       {{ limit }}<small v-if="estimated">EST</small>
     </div>
-    <div v-if="destination" class="instruction">
-      <b>{{
-        speed === undefined
-          ? "Waiting for GPS"
-          : unreachable
-            ? "No road connection"
-            : distance === undefined
-              ? "Finding a road…"
-              : distance < 25
-                ? "Arrived"
-                : turn || "Continue ahead"
-      }}</b>
-      <span v-if="distance !== undefined"
-        >{{ turnDistance !== undefined ? length(turnDistance) + " · " : ""
-        }}{{ length(distance) }} left · {{ minutes }} min</span
+    <div v-if="arrived" class="instruction"><b>Arrived</b></div>
+    <div v-else-if="destination" class="instruction">
+      <small v-if="targetLabel" class="target-label">{{ targetLabel }}</small>
+      <template
+        v-if="
+          tripOnly &&
+          speed !== undefined &&
+          distance !== undefined &&
+          distance >= 25 &&
+          !unreachable
+        "
       >
-      <span v-else>Jeju Island</span>
+        <b>{{ minutes }} min</b><span>{{ length(distance) }} left</span>
+      </template>
+      <template v-else>
+        <b>{{
+          speed === undefined
+            ? "Waiting for GPS"
+            : unreachable
+              ? "No road connection"
+              : distance === undefined
+                ? "Finding a road…"
+                : distance < 25
+                  ? "Arrived"
+                  : turn || "Continue ahead"
+        }}</b>
+        <span v-if="distance !== undefined"
+          >{{ turnDistance !== undefined ? length(turnDistance) + " · " : ""
+          }}{{ length(distance) }} left · {{ minutes }}&nbsp;min</span
+        >
+        <span v-else>Jeju Island</span>
+      </template>
+    </div>
+    <div v-else-if="minimap" class="instruction">
+      <small class="target-label">Minimap · {{ minimap }}</small>
+      <b v-if="minimapMeters !== undefined && minimapMeters >= 0">
+        {{ length(minimapMeters) }} left
+      </b>
+      <span>Route unavailable</span>
     </div>
     <div v-else class="instruction">
       <b>Jeju Island</b
@@ -111,6 +140,15 @@ b {
 }
 .instruction {
   flex: 1;
+}
+.target-label {
+  color: #5836b4;
+  font: 750 12px/1.35 system-ui;
+  margin-bottom: 2px;
+  text-wrap: balance;
+}
+:global(.night .drive .target-label) {
+  color: #bcaaff;
 }
 .limit {
   position: relative;

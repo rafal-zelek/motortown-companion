@@ -2,6 +2,14 @@
 
 ## v1.0.0 · Jeju navigation
 
+### Windows x64
+
+- Use the launcher to install or remove UE4SS and MTGPS on Steam build 27589408. Opening Companion leaves game files untouched.
+- Check game, telemetry and route status. Toggle the overlay or scan the phone QR code. Closing the launcher exits Companion.
+- Configure UDP, game GPS and shortcuts in launcher Settings.
+- Review stable GitHub updates before downloading. Companion verifies the signed version and checksum before restarting.
+- Follow the local game route or use independent navigation. Setting a game waypoint is limited to singleplayer on the host PC.
+
 ### Navigation
 
 - Follow the car in a tilted, heading-up view with smooth movement and adaptive zoom.
@@ -21,7 +29,7 @@
 
 - Run one Windows x64 executable with the map and web server built in.
 - Choose the UDP listen address, port and optional sender IP.
-- Scan the QR code in **Connection** to share the same route across LAN devices.
+- Scan the QR code on the launcher home screen to share the same route across LAN devices.
 
 ### Fixes
 

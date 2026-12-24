@@ -21,9 +21,12 @@ const paths: Record<Direction, string> = {
       </svg>
       <div>
         <strong>{{
-          distance < 8 ? "Now" : Math.round(distance / 5) * 5 + " m"
-        }}</strong
-        ><span>{{ label }}</span>
+          distance < 8
+            ? "Now"
+            : distance >= 1000
+              ? (distance / 1000).toFixed(1) + " km"
+              : Math.round(distance / 5) * 5 + " m"
+        }}</strong><span>{{ label }}</span>
       </div>
     </div>
     <div v-if="lanes?.length" class="lanes" aria-label="Lane guidance">

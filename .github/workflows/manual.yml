@@ -72,29 +72,22 @@ jobs:
         with:
           node-version: 24
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        if: inputs.mode != 'Release'
         with:
           go-version-file: go.mod
           cache: false
-      - name: Test and build all platforms
+      - name: Test and build Windows x64
         if: inputs.mode != 'Release'
         env:
           MODE: ${{ inputs.mode }}
           RC: ${{ inputs.rc }}
         id: package
         run: |
-          (cd .github/image && go build -mod=readonly -o "$RUNNER_TEMP/image" .)
+          python3 -m venv "$RUNNER_TEMP/mod-tools"
+          source "$RUNNER_TEMP/mod-tools/bin/activate"
+          pip install uv==0.11.6
           tag=v$(jq -er .version frontend/package.json)
           [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
           grep -Fq "## $tag " RELEASE_NOTES.md
-          # Go embeds the git revision. For 1.0 use the reviewed source only
-          # while all application files still match that revision.
-          if [[ "$tag" == v1.0.0 ]]; then
-            source_commit=412e55e978b060a619eb3b191ed38fe9c9f44be1
-            if git diff --quiet "$source_commit" HEAD -- . ':!.github' ':!README.md' ':!LICENSE' ':!Formula' ':!build.sh'; then
-              git checkout --detach "$source_commit"
-            fi
-          fi
           if [[ "$MODE" == Pre-release ]]; then tag=$RC; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "source=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -105,10 +98,6 @@ jobs:
           go build -o dist/mock ./cmd/mock
           git show "$GITHUB_SHA:LICENSE" > dist/LICENSE
           cp THIRD_PARTY.txt RELEASE_NOTES.md dist/
-          bash "$RUNNER_TEMP/release-tools/ports.sh"
-          cd dist
-          "$RUNNER_TEMP/image" "${tag#v}" "$(git rev-parse HEAD)" -
-          python3 "$RUNNER_TEMP/release-tools/formula.py" "${tag#v}" > "$RUNNER_TEMP/formula.rb"
       - name: Test UDP, browser navigation and reconnect
         if: inputs.mode != 'Release'
         env:
@@ -132,6 +121,21 @@ jobs:
         run: |
           echo "::warning::VirusTotal did not pass. Test artifacts only."
           echo "VirusTotal did not pass. Review the scan log before testing." | tee dist/SCAN_WARNING.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Sign stable update after successful scan
+        if: inputs.mode == 'Release'
+        working-directory: dist
+        env:
+          TAG: ${{ steps.candidate.outputs.tag }}
+          COMPANION_UPDATE_KEY: ${{ secrets.COMPANION_UPDATE_KEY }}
+        run: |
+          git show "${{ steps.candidate.outputs.source }}:internal/release/root.pub" | cmp - ../internal/release/root.pub
+          cp ../mod/update.pub update.pub
+          bash "$RUNNER_TEMP/release-tools/sign-update.sh"
+      - name: Verify signed candidate against current policy
+        if: inputs.mode == 'Release'
+        env:
+          CHECK_SIGNED_RELEASE: ${{ steps.candidate.outputs.tag }}
+        run: go test -count=1 -run '^TestReleasePolicy$' ./internal/release
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         id: upload
         with:
@@ -139,7 +143,7 @@ jobs:
           path: |
             dist/MotorTownCompanion.exe
             dist/MotorTownCompanion.exe.sha256
-            dist/motortown-companion_*.tar.gz
+            dist/update.sig
             dist/SCAN_WARNING.txt
             dist/SHA256SUMS
             dist/LICENSE
@@ -156,8 +160,6 @@ jobs:
       github.ref == 'refs/heads/main'
     runs-on: ${{ vars.CI_RUNNER }}
     timeout-minutes: 10
-    outputs:
-      sums: ${{ steps.publish.outputs.sums }}
     permissions:
       contents: write
       actions: read
@@ -175,49 +177,25 @@ jobs:
           set -euo pipefail
           [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && "$ARTIFACT" =~ ^[0-9]+$ ]]
           gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip" > package.zip
-          unzip -q package.zip SHA256SUMS 'motortown-companion_*.tar.gz'  MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt RELEASE_NOTES.md
+          unzip -q package.zip SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt RELEASE_NOTES.md
           test "$(sha256sum MotorTownCompanion.exe | cut -d' ' -f1)" = "$DIGEST"
           sha256sum --check MotorTownCompanion.exe.sha256
           sha256sum --check SHA256SUMS
-          test "$(wc -l < SHA256SUMS)" -eq 5
+          test "$(wc -l < SHA256SUMS)" -eq 1
           test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
           test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq 'length')" = 0
           sums=$(sha256sum SHA256SUMS | cut -d' ' -f1)
-          echo "sums=$sums" >> "$GITHUB_OUTPUT"
           flags=(--latest)
+          signatures=()
           if [[ "$TAG" == *-rc.* ]]; then
             object=$(gh api "repos/$GH_REPO/git/tags" -f tag="$TAG" -f message="SHA256SUMS:$sums" \
               -f object="$SOURCE_COMMIT" -f type=commit --jq .sha)
             gh api --silent "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$object"
             flags=(--prerelease --latest=false --verify-tag)
+          else
+            unzip -q package.zip update.sig
+            test "$(wc -c < update.sig)" -eq 64
+            signatures=(update.sig)
           fi
           gh release create "$TAG" "${flags[@]}" --target "$SOURCE_COMMIT" --title "MotorTown Companion $TAG" \
-            --notes-file RELEASE_NOTES.md SHA256SUMS motortown-companion_*.tar.gz MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt
-
-  distribute:
-    needs: [build, release]
-    runs-on: ${{ vars.CI_RUNNER }}
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      packages: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: Build registry client
-        run: cd .github/image && go build -mod=readonly -o "$RUNNER_TEMP/image" .
-      - name: Publish GHCR and Homebrew
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.build.outputs.tag }}
-          SOURCE_COMMIT: ${{ needs.build.outputs.source }}
-          SUMS_DIGEST: ${{ needs.release.outputs.sums }}
-        run: |
-          cd "$(mktemp -d)"
-          bash "$GITHUB_WORKSPACE/.github/scripts/distribute.sh"
+            --notes-file RELEASE_NOTES.md "${signatures[@]}" SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt

@@ -7,6 +7,14 @@ export interface Frame extends Packet {
   meters?: number;
   minutes?: number;
   unreachable?: boolean;
+  arrived?: boolean;
+  gameRoute?: boolean;
+  routeSource?: "autopilot" | "minimap" | "job" | "manual" | "missions";
+  routeSlot?: number;
+  gameGPS?: boolean;
+  gameWritable?: boolean;
+  destination_kind?: number;
+  destination_distance_m?: number;
 }
 export async function post(url: string, body: unknown) {
   const r = await fetch("/api/" + url, {

@@ -1,3 +1,5 @@
 import { createApp } from "vue";
-import App from "./App.vue";
-createApp(App).mount("#app");
+const view = new URLSearchParams(location.search).has("launcher")
+  ? import("./Launcher.vue")
+  : import("./App.vue");
+void view.then(({ default: component }) => createApp(component).mount("#app"));

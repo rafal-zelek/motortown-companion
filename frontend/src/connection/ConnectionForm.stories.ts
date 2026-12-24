@@ -8,7 +8,7 @@ export default meta;
 export const Listening: StoryObj<typeof meta> = {
   args: {
     listening: true,
-    links: [],
+    gameAvailable: true,
     value: { bind: "0.0.0.0", port: 33330, source: "" },
   },
 };

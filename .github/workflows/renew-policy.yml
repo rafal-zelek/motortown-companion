@@ -1,0 +1,40 @@
+name: Renew update policy
+on:
+  schedule:
+    - cron: '37 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency:
+  group: renew-update-policy
+  cancel-in-progress: false
+
+jobs:
+  renew:
+    if: >-
+      github.repository_id == '1508953090' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' ||
+      (github.actor_id == '39090390' && github.triggering_actor == github.repository_owner))
+    runs-on: ${{ vars.CI_RUNNER }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify and extend signed policy
+        env:
+          COMPANION_POLICY_KEY: ${{ secrets.COMPANION_POLICY_KEY }}
+          MODE: ${{ github.event_name == 'schedule' && 'scheduled' || 'manual' }}
+        run: python3 updates/sign.py --mode "$MODE"
+      - name: Publish both policy files together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -- updates/jwks.json updates/jwks.sig
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Renew signed update policy'
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:refs/heads/main

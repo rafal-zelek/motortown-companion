@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Resolve a published RC and verify the original five files against its annotated tag.
+# Resolve a published RC and verify the original Windows executable against its annotated tag.
 set -euo pipefail
 version=$(jq -er .version frontend/package.json)
 [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
@@ -11,11 +11,10 @@ marker=$(git for-each-ref --format='%(contents:subject)' "refs/tags/$RC")
 expected=${BASH_REMATCH[1]}
 mkdir -p dist
 cd dist
-gh release download "$RC" --pattern SHA256SUMS --pattern MotorTownCompanion.exe --pattern 'motortown-companion_*.tar.gz'
+gh release download "$RC" --pattern SHA256SUMS --pattern MotorTownCompanion.exe
 test "$(sha256sum SHA256SUMS | cut -d' ' -f1)" = "$expected"
-sha256sum MotorTownCompanion.exe motortown-companion_*.tar.gz | LC_ALL=C sort > actual
-test "$(wc -l < actual)" -eq 5
-LC_ALL=C sort SHA256SUMS | cmp - actual
+sha256sum MotorTownCompanion.exe > actual
+cmp SHA256SUMS actual
 sha256sum MotorTownCompanion.exe > MotorTownCompanion.exe.sha256
 git show "$source:RELEASE_NOTES.md" > RELEASE_NOTES.md
 git show "$source:THIRD_PARTY.txt" > THIRD_PARTY.txt

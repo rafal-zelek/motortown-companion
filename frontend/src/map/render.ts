@@ -87,6 +87,7 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     pose: { x: number; y: number; yaw: number } | undefined,
     enabled: Set<string>,
     groups: Place[],
+    night: boolean,
     maneuver?: number[],
   ) {
     const w = innerWidth,
@@ -98,10 +99,10 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     }
     const m = c.matrix(),
       s = c.scale;
-    const ctx = c.tilt.plane(ground);
+    const ctx = c.tilt.plane(ground, night);
     ctx.save();
     ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
-    drawTerrain(ctx);
+    drawTerrain(ctx, night);
     const far = c.tilt.inverse(0, 0);
     const range = Math.hypot(w / 2 - far.x, h * c.anchor - far.y) / s + 90000;
     const thickness = 1 + c.tilt.amount * 0.9;
@@ -116,18 +117,22 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
           thickness *
           (0.72 + 0.22 * i)) /
         s;
-      ctx.strokeStyle = ["#fffefa", "#ffffff", "#ffd677"][i];
+      ctx.strokeStyle = (
+        night
+          ? ["#536582", "#788eac", "#e2ad62"]
+          : ["#fffefa", "#ffffff", "#ffd677"]
+      )[i];
       for (const cell of visible) ctx.stroke(cell.paths[i]);
     }
     if (a?.points_cm?.length) {
       ctx.beginPath();
-      if (pose) ctx.moveTo(pose.x, pose.y);
+      if (pose && !a.gameRoute) ctx.moveTo(pose.x, pose.y);
       for (const [x, y] of a.points_cm) ctx.lineTo(x, y);
       ctx.lineWidth = (11 * thickness) / s;
-      ctx.strokeStyle = "#5429ca";
+      ctx.strokeStyle = night ? "#522ba9" : "#5429ca";
       ctx.stroke();
       ctx.lineWidth = (6 * thickness) / s;
-      ctx.strokeStyle = "#a381ff";
+      ctx.strokeStyle = night ? "#caabff" : "#a381ff";
       ctx.stroke();
     }
     ctx.restore();
@@ -135,9 +140,9 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     overlay.clearRect(0, 0, w, h);
     if (c.tilt.amount) {
       const haze = overlay.createLinearGradient(0, 0, 0, h * 0.32);
-      haze.addColorStop(0, "#eefaff");
-      haze.addColorStop(0.4, "#f7fcff88");
-      haze.addColorStop(1, "#f7fcff00");
+      haze.addColorStop(0, night ? "#0c182e" : "#eefaff");
+      haze.addColorStop(0.4, night ? "#0c182e88" : "#f7fcff88");
+      haze.addColorStop(1, night ? "#0c182e00" : "#f7fcff00");
       overlay.globalAlpha = c.tilt.amount;
       overlay.fillStyle = haze;
       overlay.fillRect(0, 0, w, h * 0.32);
@@ -204,7 +209,7 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
         overlay.arc(x + dx, y + dy, r, 0, Math.PI * 2);
         if (front) pointer(x + dx, y + dy, r);
         overlay.fillStyle = kinds[k][1];
-        overlay.strokeStyle = "white";
+        overlay.strokeStyle = night ? "#172337" : "white";
         overlay.lineWidth = 3;
         overlay.lineJoin = "round";
         overlay.stroke();
@@ -231,7 +236,7 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
         overlay.arc(x, y, 10, 0, Math.PI * 2);
         overlay.fillStyle = "#633ae5";
         overlay.fill();
-        overlay.strokeStyle = "white";
+        overlay.strokeStyle = night ? "#172337" : "white";
         overlay.lineWidth = 3;
         overlay.stroke();
         overlay.beginPath();
@@ -314,11 +319,11 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     estimate,
     load,
     paint,
-    hit(x: number, y: number) {
+    hit(x: number, y: number, padding = 0) {
       return pins.find((p) =>
         p.halfWidth > p.radius
           ? Math.abs(x - p.x) <= p.halfWidth && Math.abs(y - p.y) <= 12
-          : Math.hypot(x - p.x, y - p.y) <= p.radius + 2,
+          : Math.hypot(x - p.x, y - p.y) <= p.radius + 2 + padding,
       )?.places;
     },
   };

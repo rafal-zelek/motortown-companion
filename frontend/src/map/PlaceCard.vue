@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { cargoTypes, storageLabel } from "./cargo";
 import { kinds, type Place } from "./poi";
-defineProps<{ p: Place; selected: boolean }>();
+defineProps<{
+  p: Place;
+  selected: boolean;
+  gameTarget?: boolean;
+  readOnly?: boolean;
+  placing?: boolean;
+}>();
 defineEmits<{ choose: []; cancel: [] }>();
 </script>
 <template>
@@ -27,8 +33,19 @@ defineEmits<{ choose: []; cancel: [] }>();
     </p>
     <p v-if="p.accepts?.length">Accepts · {{ p.accepts.join(", ") }}</p>
     <div v-if="selected" class="row">
-      <button class="primary" @click="$emit('choose')">Set destination</button
-      ><button @click="$emit('cancel')">Cancel</button>
+      <small v-if="readOnly"
+        >Game GPS is read-only. Turn off Follow game GPS for local
+        routing.</small
+      >
+      <button
+        v-else
+        class="primary"
+        :disabled="placing"
+        @click="$emit('choose')"
+      >
+        {{
+          placing ? "Setting…" : gameTarget ? "Set in game" : "Set destination"
+        }}</button><button @click="$emit('cancel')">Cancel</button>
     </div>
   </div>
 </template>

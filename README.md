@@ -15,7 +15,7 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 - **Map** · Tilted driving view, speed-based zoom, 2D exploration and full-route overview.
 - **Places** · Search, grouped icons, category filters and dropped pins.
 - **Cargo** · Find pickup and delivery points by exports, accepted goods and estimated storage type.
-- **One Windows executable** · Embedded vector map and web app. No game mods or pairing.
+- **One Windows executable** · Windows x64 with an embedded map, web app and UE4SS + MTGPS integration.
 
 | Lane guidance | Delivery details | Pickup filter |
 | :---: | :---: | :---: |
@@ -25,16 +25,18 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 
 ## Quick start
 
-1. Run `MotorTownCompanion.exe` and keep it open.
+1. Run `MotorTownCompanion.exe` on your Windows gaming PC. For in-game markers, click **Install** with the game closed. Start Motor Town yourself. Keep the launcher open or minimized.
 2. In Motor Town, enable **Telemetry Output → Motor Town v1**. Use UDP port `33330` and the receiver’s IPv4 address (`127.0.0.1` on the same PC).
-3. Take the driver’s seat. For a phone, open **Connection** beside search and scan the QR code on the same LAN.
+3. Take the driver’s seat. For a phone, join the same LAN and scan the QR code on the launcher home screen.
 4. Search or tap the map → **Set destination**. Drag or pinch to explore. Tap **Drive** to resume guidance.
 
-**Trusted LAN only.** HTTP listens on all IPv4 interfaces on port `33331`. Anyone with access can see your position and change the route or receiver settings. HTTP and UDP are unencrypted. Use `-http 127.0.0.1:33331` for local access only.
+**Trusted LAN only.** HTTP listens on all IPv4 interfaces on port `33331`. Anyone with access can see your position and change the route. HTTP and UDP are unencrypted. Keep ports 33330 and 33331 private.
 
 ## Scope
 
-- Destinations stay in Companion. Routes can differ from the in-game GPS.
+- Local routing is the default. **Settings → Connection → Follow game GPS** reads your local navigation from the running game on Steam build 27589408. The autopilot target takes priority while it drives.
+- **Set in game** requires singleplayer and a local connection. In multiplayer, Companion reads the local route only.
+- Toggle the overlay from the launcher. **Uninstall** removes integration. Closing the window exits Companion. [Integration and signed updates](docs/phone-integration.md).
 - Lane recommendations follow the route. Vehicle lane detection is unavailable.
 - Cargo filters use recipes and demand. Check live jobs and vehicle capacity in the game.
 
@@ -43,63 +45,32 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 <details>
 <summary>Development and data</summary>
 
-- Requires Go 1.27.5+, Node 24 and npm on macOS or Linux.
+- Requires Go 1.27.5+, Node 24, npm, uv, Python 3, a C++ compiler, Bash and sha256sum.
 - `./dev.sh` starts Vite on port 5180 with a synthetic 60 Hz driver on UDP 33340. The mock follows a fixed path and updates navigation fields in the official v1.2 sample.
 - `cd frontend && npm run storybook` opens component examples on port 6006.
-- `./build.sh` builds the frontend, runs Go tests and creates `dist/MotorTownCompanion.exe` for Windows x64. Run `./build.sh --all` with jq and sha256sum to also build macOS and Linux archives (ARM64 and x64), checksums and a local telemetry mock in `dist/`.
+- `./build.sh` compiles MTNav and the frontend, verifies UE4SS, runs tests and builds `dist/MotorTownCompanion.exe` for Windows x64.
 - For the smoke test, build the frontend first, then run `go build -o dist/companion ./cmd/companion`, `go build -o dist/mock ./cmd/mock` and `uv run --with playwright python tests/smoke.py` with Chrome installed.
-- **Connection** configures the UDP interface, port and sender filter. Settings persist under `MotorTownCompanion` in the user config directory.
+- In the Windows launcher, use **Settings → Connection → Save settings** for UDP and game GPS. Use **Settings → Shortcuts** for controller, keyboard and wheel bindings. Settings persist under `MotorTownCompanion` in the user config directory.
 - Jeju roads and game POIs come from Steam build 27589408. Terrain and additional places derive from AMC 721a.
 
 </details>
 
-## macOS and Linux
-
-- Download the archive matching your CPU and OS from [Releases](https://github.com/rafal-zelek/motortown-companion/releases). Verify it against `SHA256SUMS`, then extract it.
-- Run `./motortown-companion -open=false` on a trusted LAN. Send telemetry to that host on UDP 33330 and open its HTTP port 33331.
-- The map shows **Waiting for telemetry** before the first packet. With a destination selected it shows **Waiting for GPS** until telemetry arrives.
-
-## Homebrew
-
-Available after the first successful release. This repository doubles as the tap.
-
-```sh
-brew tap rafal-zelek/companion https://github.com/rafal-zelek/motortown-companion.git
-brew install rafal-zelek/companion/motortown-companion
-motortown-companion -open=false
-```
-
-## Docker
-
-After the first public GHCR release, run on Linux x64 or ARM64:
-
-```sh
-docker run --rm --name motortown-companion \
-  -p 33330:33330/udp -p 33331:33331/tcp \
-  --tmpfs /data:uid=65532,gid=65532 \
-  ghcr.io/rafal-zelek/motortown-companion:latest
-```
-
-Use the **host LAN IP** for game telemetry and open `http://<host-ip>:33331` on your phone. The QR code may show an internal Docker address. Keep UDP bound to `0.0.0.0:33330` inside the container. Settings reset on restart. For persistence, replace the tmpfs with a writable directory mounted at `/data` for UID 65532.
-
 ## Manual E2E
 
-1. Open **Actions → Build and release → Run workflow** on `main`. Choose **Build** for a seven-day test artifact or **Pre-release** with a new tag such as `v1.0.0-rc.1` for public testing.
-2. Download the EXE or the archive for your platform. Archive names use the base version so the same files can be promoted unchanged.
-3. For the Homebrew candidate, use the tap above and run `brew install rafal-zelek/companion/motortown-companion-rc`, then `motortown-companion-rc -open=false`. For Docker, replace `:latest` with `:rc` or the exact tag, e.g. `:1.0.0-rc.1`.
-4. Run one server at a time. Open port 33331 on the host from a phone. Check **Waiting for telemetry**, then start the game or run `go run ./cmd/mock -target 127.0.0.1:33330` from the checkout. For a remote server, substitute its LAN IP.
-5. Check movement, search, destination, rerouting and reconnect after stopping and restarting the sender. Record the tested RC tag.
+1. Run **Build and release** on main. Choose **Build** for a test artifact or **Pre-release** for a public RC.
+2. On Windows x64 verify the EXE checksum. Start Companion before Motor Town and check the integration status.
+3. Check telemetry, reconnect, controller focus, local routing and singleplayer marker placement. Check read-only GPS in multiplayer.
+4. Close the game, choose **Uninstall**, restart Companion and confirm installation stays disabled. Use **Install** to restore it.
 
 ## Maintainer release
 
-- Set `CI_RUNNER` and `VT_API_KEY`. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
+- Set `CI_RUNNER`, `VT_API_KEY` and the Ed25519 PEM secret `COMPANION_UPDATE_KEY`. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
+- Set the separate Ed25519 PEM secret `COMPANION_POLICY_KEY` for [automatic renewal and revocation](updates/README.md). The renewal job requires OpenSSL 3.
 - Update the base version in the frontend package and lockfile, and add its heading in `RELEASE_NOTES.md`.
 - **Build** submits the Windows EXE to standard VirusTotal for reporting. Artifacts remain downloadable if scanning fails, with a warning. Treat the upload as shared.
-- **Pre-release** requires a passing scan. It publishes a GitHub prerelease, GHCR version and `rc` tags, and the RC formula in this repository. Check GHCR visibility on first publication.
-- **Release** requires the tested RC tag. It verifies all five binaries or archives against the manifest pinned in that Git tag, rescans the EXE, then publishes the same files to stable, GHCR and Homebrew. It never recompiles Companion.
+- **Pre-release** requires a passing scan and publishes a Windows release candidate on GitHub.
+- **Release** verifies the EXE against the manifest pinned to the tested RC tag, rescans the file, signs its version and checksum and promotes it without rebuilding.
 - **Release with known issue** only accepts the reviewed Bkav `W32.Malware.91728103` finding for the pinned 1.0.0 EXE hash. Select it separately for each publication. Other findings block publication.
-- For 1.0.0, CI keeps source revision `412e55e` when only packaging, licensing and documentation changed. Local builds can have a different hash.
-- If distribution fails after GitHub publication, rerun the failed job for the newest release in that channel.
 
 ## License
 

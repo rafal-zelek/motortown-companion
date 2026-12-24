@@ -10,6 +10,7 @@ export interface Packet {
   points_cm: number[][] | null;
   node_ids?: number[];
   speed_kmh: number;
+  time_of_day_h?: number;
   road_speed_limit_kmh?: number;
 }
 // Use the first directed road segment, never the bearing to the destination.
