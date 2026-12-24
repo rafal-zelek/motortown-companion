@@ -1,5 +1,5 @@
 {
-  "revision": 1,
+  "revision": 2,
   "keys": [
     {
       "kid": "release-1",
@@ -10,5 +10,5 @@
     }
   ],
   "revoked_sha256": [],
-  "expires": "2027-03-24T00:41:45Z"
+  "expires": "2027-03-24T00:51:56Z"
 }
