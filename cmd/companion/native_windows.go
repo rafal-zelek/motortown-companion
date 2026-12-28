@@ -10,13 +10,13 @@ import (
 	"unsafe"
 )
 
-// Jeju local player, Motor Town Steam 27589408 only. All offsets are
+// Jeju local player, Motor Town Steam 27623177 only. All offsets are
 // relative to the live module or to a validated parent object.
 const (
 	motorTownImage = "MotorTown-Win64-Shipping.exe"
-	engineRVA      = 0xa4201e8
-	imageStamp     = 0x28164b43
-	imageSize      = 0xb045000
+	engineRVA      = 0xa4221e8
+	imageStamp     = 0x80c3b4db
+	imageSize      = 0xb047000
 	slotCount      = 90
 	slotSize       = 184
 	pointSize      = 128

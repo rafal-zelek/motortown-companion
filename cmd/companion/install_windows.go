@@ -21,7 +21,7 @@ import (
 	"github.com/rafal-zelek/motortown-companion/internal/gameinstall"
 )
 
-const gameDigest = "692521dc247bbfe3a18f2a4ba285a4879b65f37e141e98120769f48937eaa478"
+const gameDigest = "61874400cacab743400d21cdc7f20afc8f8161a3ebff1a76e75550a14680acb6"
 
 var findGame = func() string {
 	found := ""
@@ -72,7 +72,7 @@ func (m *integration) run(store, action string) (err error) {
 	dir := findGame()
 	m.Supported = dir != ""
 	if dir == "" {
-		return errors.New("Expected one Motor Town Steam build 27589408.")
+		return errors.New("Expected one Motor Town Steam build 27623177.")
 	}
 	i := gameinstall.Installer{Dir: dir, Store: store, Bundle: companion.GameBundle}
 	if action == "" {
@@ -115,7 +115,7 @@ func init() {
 				state.Supported = false
 				if state.Pending {
 					state.Status = "Pending · Close Motor Town and leave Companion running."
-				} else if errors.Is(err, gameinstall.ErrConflict) || err.Error() == "Expected one Motor Town Steam build 27589408." {
+				} else if errors.Is(err, gameinstall.ErrConflict) || err.Error() == "Expected one Motor Town Steam build 27623177." {
 					state.Status = err.Error()
 				}
 			}
