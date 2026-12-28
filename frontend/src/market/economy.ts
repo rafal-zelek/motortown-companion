@@ -1,3 +1,5 @@
+import {companyRoadAccess} from "./companyRoads";
+import cargoBeds from "./cargoBeds.json";
 import { cargoAllowlist } from "./cargoChain";
 import catalog from "./catalog.json";
 type Bin = Record<string, number>;
@@ -12,6 +14,7 @@ export const label = (key: string) =>
   (catalog.names as Record<string, string>)[key] ?? key;
 export interface EntityConfig {
   slot: number;
+  speedMultiplier?: number;
   seconds: number;
   inputs: Bin;
   inputTypes: Bin;
@@ -25,6 +28,7 @@ export interface EntityStatus {
   flags: number;
 }
 export interface EntityProduction {
+  tightSpace?: boolean;
   configs: EntityConfig[];
   statuses: EntityStatus[];
 }
@@ -96,6 +100,8 @@ export interface Snapshot {
     Qty: number;
     Contract?: { available: number; total: number; basePayment?: number };
     CargoKey?: string;
+    companyAiLoaded?: true;
+    ClimbCm?: number;
     TariffPerKm?: number;
     Weight?: number;
     Distance: number;
@@ -119,7 +125,15 @@ export function baseQuote(min?:number, max = min) {
   if (min === undefined || max === undefined) return "Base unavailable";
   return (min === max ? credits.format(min) : credits.format(min)+"–"+credits.format(max)) + " cr base";
 }
+const requiredBeds: Record<string,string[]> = cargoBeds;
+export function aiLabel(from:string,to:string,key:string,observed?:boolean) {
+  const access = companyRoadAccess(from,to);
+  const road = {connected:"AI road ✓",blocked:"AI road blocked",disconnected:"No AI round trip",unmapped:"AI road unmapped"}[access];
+  const bed = requiredBeds[key.toLowerCase()]?.join("/");
+  return road+(bed ? " · "+bed : "")+(observed ? " · AI pickup observed" : "");
+}
 export interface Flow {
+  companyAiLoaded?: true;
   minBase?: number;
   maxBase?: number;
   missingBase?: boolean;
@@ -224,6 +238,7 @@ export function network(s: Snapshot, useReference = true) {
       flow.minBase = Math.min(flow.minBase ?? quote, quote);
       flow.maxBase = Math.max(flow.maxBase ?? quote, quote);
     } else flow.missingBase = true;
+    if (o.companyAiLoaded) flow.companyAiLoaded = true;
     flow.qty += o.Qty;
     flow.n++;
     if ((o.Weight ?? 0) > 0) {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { baseQuote } from "./economy";
+import { aiLabel, baseQuote } from "./economy";
 import { computed } from "vue";
 import places from "../pois.json";
 import { kinds } from "../map/poi";
@@ -17,6 +17,7 @@ const props = defineProps<{
   stockedOnly: boolean; mini: boolean; selected: string; active: string[]; inboundColor: string; outboundColor: string;
   sites: Node[];
   flows: Flow[];
+  regionLabel?: (from:string,to:string)=>string;
   showBase?: boolean;
   matrix: DOMMatrix;
   bounds: { left: number; top: number; right: number; bottom: number };
@@ -76,10 +77,11 @@ const edges = computed(() => {
     const parts = e.cargo.map(flow => ({
       text: label(flow.key) + " × " + flow.qty + (props.showBase
         ? " · " + baseQuote(flow.minBase, flow.maxBase) + (flow.missingBase && flow.minBase !== undefined ? " (partial)" : "")
-        : ""),
+        : "") + (props.showBase ? " · "+aiLabel(flow.from.id,flow.to.id,flow.key,flow.companyAiLoaded) : ""),
+      region: props.regionLabel?.(flow.from.id,flow.to.id),
       dim: props.stockedOnly && (flow.pickupStock ?? 0) <= 0,
     })).sort((a,b) => a.text.localeCompare(b.text));
-    const text = parts.map(part => part.text).join(" / ");
+    const text = parts.map(part => part.text).join(" / ") + (parts[0]?.region ? " · "+parts[0].region : "");
     const position = (t: number) => {
       const bend = 0.24 * t * (1 - t);
       return {x: a.x + t * dx - bend * dy, y: a.y + t * dy + bend * dx};
@@ -129,13 +131,36 @@ const markers = computed(() => {
 });
 const cards = computed(() => {
   const bounds = props.bounds;
-  const occupied = edges.value.map((e) => ({
+  type Rect = {x:number; y:number; w:number; h:number};
+  const occupied: Rect[] = edges.value.map((e) => ({
     x: e.x - e.halfWidth,
     y: e.y - 9,
     w: 2 * e.halfWidth,
     h: 18,
   }));
   for (const m of markers.value) occupied.push({x:m.px-19,y:m.py-19,w:38,h:38});
+  const cellSize = 220;
+  const occupiedGrid = new Map<string, Rect[]>();
+  const gridKey = (x:number,y:number) => Math.floor(x/cellSize)+"/"+Math.floor(y/cellSize);
+  const addOccupied = (rect:Rect) => {
+    const minX=Math.floor(rect.x/cellSize), maxX=Math.floor((rect.x+rect.w)/cellSize);
+    const minY=Math.floor(rect.y/cellSize), maxY=Math.floor((rect.y+rect.h)/cellSize);
+    for(let gx=minX;gx<=maxX;gx++) for(let gy=minY;gy<=maxY;gy++) {
+      const key=gx+"/"+gy, bucket=occupiedGrid.get(key) ?? [];
+      bucket.push(rect); occupiedGrid.set(key,bucket);
+    }
+  };
+  const overlaps = (rect:Rect) => {
+    const seen = new Set<Rect>();
+    const minX=Math.floor(rect.x/cellSize), maxX=Math.floor((rect.x+rect.w)/cellSize);
+    const minY=Math.floor(rect.y/cellSize), maxY=Math.floor((rect.y+rect.h)/cellSize);
+    for(let gx=minX;gx<=maxX;gx++) for(let gy=minY;gy<=maxY;gy++) {
+      for(const r of occupiedGrid.get(gx+"/"+gy) ?? []) seen.add(r);
+    }
+    return [...seen].some(r => rect.x < r.x+r.w+5 && rect.x+rect.w+5 > r.x &&
+      rect.y < r.y+r.h+4 && rect.y+rect.h+4 > r.y);
+  };
+  for (const rect of occupied) addOccupied(rect);
   return props.sites.flatMap((site) => {
     const pin = props.matrix.transformPoint(site);
     if (
@@ -160,19 +185,7 @@ const cards = computed(() => {
         bounds.top + 2,
         Math.min(bounds.bottom - height - 2, top),
       );
-      const overlap = occupied.reduce(
-        (sum, r) =>
-          sum +
-          Math.max(
-            0,
-            Math.min(x + width + 2, r.x + r.w) - Math.max(x - 2, r.x),
-          ) *
-            Math.max(
-              0,
-              Math.min(y + height + 2, r.y + r.h) - Math.max(y - 2, r.y),
-            ),
-        0,
-      );
+      const overlap = overlaps({x:x-2,y:y-2,w:width+4,h:height+4}) ? 1 : 0;
       const distance = Math.hypot(
         pin.x - (x + width / 2),
         pin.y - (y + height / 2),
@@ -210,7 +223,7 @@ const cards = computed(() => {
           consider(x, y);
     }
     const { x, y } = best;
-    occupied.push({ x, y, w: width, h: height });
+    addOccupied({ x, y, w: width, h: height });
     return [
       {
         site,
@@ -252,7 +265,7 @@ const cards = computed(() => {
     </template>
     <g v-for="e in edges" :key="e.id" :opacity="active.length && !e.ids.some(id=>active.includes(id)) ? 0.25 : 1" :transform="`translate(${e.x},${e.y})`">
       <path d="M-5,-3L3,0L-5,3Z" :fill="e.color" :opacity="e.dim ? 0.25 : 1" :transform="`rotate(${e.angle})`" />
-      <text class="cargo" :data-route-group="JSON.stringify(e.ids)" :style="{fill:e.color}" text-anchor="middle" dy="-6"><tspan v-for="(part,i) in e.parts" :key="part.text" :opacity="part.dim ? 0.25 : 1">{{ (i ? " / " : "") + part.text }}</tspan></text>
+      <text class="cargo" :data-route-group="JSON.stringify(e.ids)" :style="{fill:e.color}" text-anchor="middle" dy="-6"><tspan v-for="(part,i) in e.parts" :key="part.text" :opacity="part.dim ? 0.25 : 1">{{ (i ? " / " : "") + part.text }}</tspan><tspan v-if="e.parts[0]?.region"> · {{ e.parts[0].region }}</tspan></text>
     </g>
     <template v-if="!mini">
     <g

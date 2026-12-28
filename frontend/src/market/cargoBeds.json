@@ -1,0 +1,313 @@
+{
+  "airlinemealpallet": [
+    "Flatbed",
+    "Box"
+  ],
+  "applebox": [
+    "Flatbed",
+    "Box"
+  ],
+  "beanpallet": [
+    "Flatbed",
+    "Box"
+  ],
+  "bed_01": [
+    "Flatbed",
+    "Box"
+  ],
+  "bed_02": [
+    "Flatbed",
+    "Box"
+  ],
+  "bed_03": [
+    "Flatbed",
+    "Box"
+  ],
+  "bottlepallete": [
+    "Flatbed",
+    "Box"
+  ],
+  "boxpallete_01": [
+    "Flatbed",
+    "Box"
+  ],
+  "boxpallete_02": [
+    "Flatbed",
+    "Box"
+  ],
+  "boxpallete_03": [
+    "Flatbed",
+    "Box"
+  ],
+  "breadbox": [
+    "Flatbed",
+    "Box"
+  ],
+  "breadpallet": [
+    "Flatbed",
+    "Box"
+  ],
+  "burger_01": [
+    "Flatbed",
+    "Box"
+  ],
+  "burger_01_signature": [
+    "Flatbed",
+    "Box"
+  ],
+  "cabbagepallet": [
+    "Flatbed",
+    "Box"
+  ],
+  "carrotbox": [
+    "Flatbed",
+    "Box"
+  ],
+  "cement": [
+    "DryBulk"
+  ],
+  "cheesebox": [
+    "Flatbed",
+    "Box"
+  ],
+  "cheesepallet": [
+    "Flatbed",
+    "Box"
+  ],
+  "chillipallet": [
+    "Flatbed",
+    "Box"
+  ],
+  "circuitboardpallet": [
+    "Flatbed",
+    "Box"
+  ],
+  "coal": [
+    "Dump"
+  ],
+  "concrete": [
+    "ConcreteMixer"
+  ],
+  "container_20ft_01": [
+    "Container"
+  ],
+  "container_40ft_01": [
+    "Container"
+  ],
+  "copperconcentrate": [
+    "Dump"
+  ],
+  "copperore": [
+    "Dump"
+  ],
+  "copperrodcoil_2t": [
+    "Flatbed",
+    "Box"
+  ],
+  "cornbox": [
+    "Flatbed",
+    "Box"
+  ],
+  "cornpallet": [
+    "Flatbed",
+    "Box"
+  ],
+  "crudeoil": [
+    "Tanker"
+  ],
+  "finesand": [
+    "Dump"
+  ],
+  "fuel": [
+    "Tanker"
+  ],
+  "giftbox_01": [
+    "Flatbed",
+    "Box"
+  ],
+  "glassbottlebox": [
+    "Flatbed",
+    "Box"
+  ],
+  "grocerybag": [
+    "Flatbed",
+    "Box"
+  ],
+  "hemppallet": [
+    "Flatbed",
+    "Box"
+  ],
+  "ironore": [
+    "Dump"
+  ],
+  "lhbeam_6m": [
+    "Flatbed",
+    "Box"
+  ],
+  "limestone": [
+    "Dump"
+  ],
+  "limestonerock": [
+    "Dump"
+  ],
+  "livefish_01": [
+    "LiveFishTanker"
+  ],
+  "log_20ft": [
+    "Log"
+  ],
+  "log_30ft_30t": [
+    "Log"
+  ],
+  "log_oak_12ft": [
+    "Log"
+  ],
+  "log_oak_24ft": [
+    "Log"
+  ],
+  "meatbox": [
+    "Flatbed",
+    "Box"
+  ],
+  "militarysupplybox_01": [
+    "Flatbed",
+    "Box"
+  ],
+  "militarysupplybox_01_empty": [
+    "Flatbed",
+    "Box"
+  ],
+  "milk": [
+    "Tanker"
+  ],
+  "oil": [
+    "Tanker"
+  ],
+  "orangebox": [
+    "Flatbed",
+    "Box"
+  ],
+  "orangeboxes": [
+    "Flatbed",
+    "Box"
+  ],
+  "pizza_01": [
+    "Flatbed",
+    "Box"
+  ],
+  "pizza_01_premium": [
+    "Flatbed",
+    "Box"
+  ],
+  "pizza_02": [
+    "Flatbed",
+    "Box"
+  ],
+  "pizza_03": [
+    "Flatbed",
+    "Box"
+  ],
+  "pizza_04": [
+    "Flatbed",
+    "Box"
+  ],
+  "pizza_05": [
+    "Flatbed",
+    "Box"
+  ],
+  "plasticpallete": [
+    "Flatbed",
+    "Box"
+  ],
+  "plasticpipes_6m": [
+    "Flatbed",
+    "Box"
+  ],
+  "potatopallet": [
+    "Flatbed",
+    "Box"
+  ],
+  "powerbox": [
+    "Flatbed",
+    "Box"
+  ],
+  "pumpkinbox": [
+    "Flatbed",
+    "Box"
+  ],
+  "pumpkinpallet": [
+    "Flatbed",
+    "Box"
+  ],
+  "quicklimepallet": [
+    "Flatbed",
+    "Box"
+  ],
+  "rice": [
+    "Flatbed",
+    "Box"
+  ],
+  "ricepallet": [
+    "Flatbed",
+    "Box"
+  ],
+  "sand": [
+    "Dump"
+  ],
+  "smallbox": [
+    "Flatbed",
+    "Box"
+  ],
+  "snackbox": [
+    "Flatbed",
+    "Box"
+  ],
+  "sofa_01": [
+    "Flatbed",
+    "Box"
+  ],
+  "sofa_02": [
+    "Flatbed",
+    "Box"
+  ],
+  "sofa_03": [
+    "Flatbed",
+    "Box"
+  ],
+  "sofa_04": [
+    "Flatbed",
+    "Box"
+  ],
+  "steelcoil_10t": [
+    "Flatbed",
+    "Box"
+  ],
+  "sunflowerseed": [
+    "DryBulk",
+    "Dump",
+    "Grain"
+  ],
+  "tank_250kl": [
+    "Flatbed"
+  ],
+  "toyboxes": [
+    "Flatbed",
+    "Box"
+  ],
+  "transformer_20mva": [
+    "Flatbed"
+  ],
+  "transformer_50mva": [
+    "Flatbed"
+  ],
+  "trash_big": [
+    "Garbage"
+  ],
+  "trashbag": [
+    "Garbage"
+  ],
+  "woodplank_14ft_5t": [
+    "Flatbed",
+    "Box"
+  ]
+}

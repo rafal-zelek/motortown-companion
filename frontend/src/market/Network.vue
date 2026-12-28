@@ -3,6 +3,7 @@ import { computed, nextTick, ref, shallowRef, onMounted, onUnmounted, watch } fr
 import {
   ArrowRight,
   Focus,
+  Layers,
   Plus,
   Minus,
   Search,
@@ -11,9 +12,11 @@ import {
 } from "@lucide/vue";
 import { Camera, gestures } from "../map/camera";
 import { renderer } from "../map/render";
+import {regions, regionAt, type Town} from "./regions";
 import DriverMarkers from "./DriverMarkers.vue";
 import TelemetryHistory from "./TelemetryHistory.vue";
 import type { Driver, DriverFrame } from "./drivers";
+import ProfitFinder from "./ProfitFinder.vue";
 import OrderBoard from "./OrderBoard.vue";
 import Opportunities from "./Opportunities.vue";
 import { opportunities } from "./opportunities";
@@ -21,10 +24,81 @@ import ChainAnnotations from "./ChainAnnotations.vue";
 import PlanLines from "./PlanLines.vue";
 import {supplyPlanner,type PlanFocus,type PlanLeg} from "./supplyPlan";
 import SiteChain from "./SiteChain.vue";
-import { network, orderFlowId, label, recipeItems, processReadings, type Snapshot, type Flow, type Node } from "./economy";
+import { aiLabel, network, orderFlowId, label, recipeItems, processReadings, type Snapshot, type Flow, type Node } from "./economy";
 import "../map.css";
+const panelTab = ref<"network"|"profit">("network");
+const openedFinder=ref(false);
+watch(panelTab, tab => { if(tab==="profit") openedFinder.value=true; });
+function locateFinderSite(id:string) {
+  const site=nodes.value.get(id);
+  if (!site) return;
+  panelTab.value="network";
+  select(site);
+  pickup(site);
+}
+function locateFinderRoute(order:Snapshot["Orders"][number]) {
+  if (!recipeRoutes.value.has(orderFlowId(order))) return;
+  panelTab.value="network";
+  inspectOrder(order);
+  fit();
+}
 const params = new URLSearchParams(location.search);
 const dedicated = params.has("dedicated");
+const showRegions = ref(false);
+const townStats = shallowRef(new Map<string,Town>());
+const townStatus = ref("");
+watch(showRegions,(enabled,_,cleanup) => {
+  if (!enabled) return;
+  const controller = new AbortController();
+  const refresh = async () => {
+    try {
+      const response = await fetch("/api/market/regions",{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(9000)])});
+      if (!response.ok) throw Error();
+      const towns: Town[] = await response.json();
+      if (controller.signal.aborted) return;
+      townStats.value = new Map(towns.map(t => [t.name.toLowerCase(),t]));
+      townStatus.value = towns.length ? "" : "No town readings";
+    } catch {
+      if (!controller.signal.aborted) { townStats.value = new Map(); townStatus.value = "Town readings unavailable"; }
+    }
+  };
+  townStats.value = new Map();
+  townStatus.value = "Loading town readings…";
+  void refresh();
+  const id = setInterval(refresh,15000);
+  cleanup(()=>{ clearInterval(id); controller.abort(); });
+});
+const pointRegions = computed(() => {
+  const regionsById = new Map<string,string>();
+  if (showRegions.value) for (const [id,p] of Object.entries(snapshot.value?.Points ?? {})) {
+    const name=regionAt(p.X,p.Y);
+    if (name) regionsById.set(id,name);
+  }
+  return regionsById;
+});
+function regionalPay(id:string) {
+  const name=pointRegions.value.get(id);
+  const rate=name && townStats.value.get(name.toLowerCase())?.payment_bonus;
+  return rate && Number.parseFloat(rate)>0 ? rate : undefined;
+}
+function routeRegionLabel(from:string,to:string) {
+  if (!showRegions.value) return "";
+  const pickup=regionalPay(from), drop=regionalPay(to);
+  if (pickup && pointRegions.value.get(from)===pointRegions.value.get(to)) return "Region +"+pickup;
+  return [pickup && "Pickup region +"+pickup,drop && "Drop-off region +"+drop].filter(Boolean).join(" / ");
+}
+const regionSummary = computed(() => {
+  if (townStatus.value) return townStatus.value;
+  const boosted=[...townStats.value.values()].filter(t=>Number.parseFloat(t.payment_bonus ?? "")>0);
+  if (boosted.length) return boosted.length+" regions with a pay bonus";
+  const complete=regions.every(r=>Number.parseFloat(townStats.value.get(r.name.toLowerCase())?.payment_bonus ?? "")===0);
+  return complete ? "Regional pay bonus · 0% in all 7 regions" : "Regional pay readings incomplete";
+});
+function townRate(name:string|undefined) {
+  if (!name) return "Outside mapped regions";
+  const rate = townStats.value.get(name.toLowerCase())?.payment_bonus;
+  return rate ? name+" · "+rate+" regional pay" : name+" · pay unavailable";
+}
 const replay = !dedicated && !params.has("live");
 const savedAt = computed(() =>
   snapshot.value
@@ -70,7 +144,7 @@ const selectedStep=ref<number>();
 const planner=computed(()=>dedicated && live.value && snapshot.value?.ProductionObservedAt && !expiredProduction.value ? supplyPlanner(snapshot.value) : undefined);
 const expandedPlan=computed(()=>planFocus.value && planner.value?.expand(planFocus.value));
 const planLegs=computed(()=>expandedPlan.value?.legs ?? (inspectChain.value && center.value && !route.value
-  ? planner.value?.direct(center.value).filter(l=>!filter.value || l.key===filter.value) ?? [] : []));
+  ? planner.value?.direct(center.value,filter.value) ?? [] : []));
 function openPlan(focus:PlanFocus) {
   pinRoutes([]);
   selectedDriver.value=undefined;
@@ -374,6 +448,10 @@ function drawNames(ctx: CanvasRenderingContext2D, selected: string) {
   }
   ctx.restore();
 }
+const stockBySite = computed(() => new Map([...balance.value].reverse().map(r => [r.site,r])));
+const important = (p:Node) => chosen.value?.from === p || chosen.value?.to === p ||
+  (inspectChain.value && p.id === hub.value?.id);
+const orderedSites = computed(() => [...mapSites.value].sort((a,b) => Number(important(b))-Number(important(a))));
 function draw() {
   if (raf) return;
   raf = requestAnimationFrame(() => {
@@ -381,15 +459,17 @@ function draw() {
     view.paint(undefined, undefined, new Set<string>(), [], false);
     const el = overlay.value!,
       dpr = Math.min(devicePixelRatio, 2);
-    el.width = innerWidth * dpr;
-    el.height = innerHeight * dpr;
+    const width = Math.round(innerWidth * dpr), height = Math.round(innerHeight * dpr);
+    if (el.width !== width) el.width = width;
+    if (el.height !== height) el.height = height;
     const ctx = el.getContext("2d")!;
-    ctx.scale(dpr, dpr);
-    const m = cam.matrix(),
-      xy = (p: Node) => m.transformPoint(p);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    const m = cam.matrix();
+    const xy = (p:Node) => ({x:m.a*p.x+m.c*p.y+m.e, y:m.b*p.x+m.d*p.y+m.f});
     mapZoom.value = cam.zoom;
-    chainView.value = {matrix: m, bounds: {left: mobile() ? 0 : 416, top: 0,
-        right: innerWidth, bottom: mapBottom()}};
+    const left=mobile() ? 0 : 416, bottom=mapBottom();
+    chainView.value = {matrix: m, bounds: {left, top: 0, right: innerWidth, bottom}};
     hits.length = 0;
     labelHits.length = 0;
     routePaths.clear();
@@ -400,6 +480,10 @@ function draw() {
         b = xy(l.to),
         dx = b.x - a.x,
         dy = b.y - a.y;
+      const cx=(a.x+b.x)/2-dy*0.12, cy=(a.y+b.y)/2+dx*0.12;
+      // A quadratic Bézier lies in the convex hull of its endpoints and control point.
+      if (Math.max(a.x,b.x,cx) < left-8 || Math.min(a.x,b.x,cx) > innerWidth+8 ||
+          Math.max(a.y,b.y,cy) < -8 || Math.min(a.y,b.y,cy) > bottom+8) return;
       const color = inspectChain.value ?
         (l.to.id === center.value || l.to.hub === center.value ? inboundColor : outboundColor) : "#5442bb";
       const highlighted = activeRoutes.value.includes(l.id);
@@ -410,12 +494,7 @@ function draw() {
       ctx.lineWidth = highlighted ? 5 : picked ? 4 : heavy ? 1.15 : 2.2;
       const path = new Path2D();
       path.moveTo(a.x, a.y);
-      path.quadraticCurveTo(
-        (a.x + b.x) / 2 - dy * 0.12,
-        (a.y + b.y) / 2 + dx * 0.12,
-        b.x,
-        b.y,
-      );
+      path.quadraticCurveTo(cx,cy,b.x,b.y);
       ctx.stroke(path);
       routePaths.set(l.id,path);
       if ((picked || !heavy) && Math.hypot(dx, dy) > 34) {
@@ -437,21 +516,10 @@ function draw() {
       if (chosen.value) edge(chosen.value, true);
     }
     ctx.globalAlpha = 1;
-    const stock = new Map(
-      balance.value
-        .slice()
-        .reverse()
-        .map((r) => [r.site, r]),
-    );
-    const pins = [...mapSites.value];
+    const stock = stockBySite.value;
+    const pins = orderedSites.value;
     const processNodes = new Set(chainSites.value);
-    const important = (p: Node) =>
-      chosen.value?.from === p ||
-      chosen.value?.to === p ||
-      (inspectChain.value && p.id === hub.value?.id);
-    for (const n of pins.sort(
-      (a, b) => Number(important(b)) - Number(important(a)),
-    )) {
+    for (const n of pins) {
       const { x, y } = xy(n);
       if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
       hits.push({ x, y, n });
@@ -687,24 +755,40 @@ onUnmounted(() => {
 </script>
 <template>
   <div ref="mapSurface" class="map-surface">
-  <canvas id="map" ref="canvas" aria-label="Jeju supply map" /><canvas
+  <canvas id="map" ref="canvas" aria-label="Jeju supply map" />
+  <svg v-if="showRegions && chainView" class="region-layer" aria-label="Regional development">
+    <g :transform="chainView.matrix.toString()">
+      <polygon v-for="(r,i) in regions" :key="r.name" :points="r.points"
+        :fill="['#157d76','#ae7635','#7f5696','#4564aa','#7b8036','#ae5b71','#398283'][i]"
+        fill-opacity=".19" stroke="#525762" stroke-opacity=".65" vector-effect="non-scaling-stroke"/>
+    </g>
+    <g v-for="r in regions" :key="r.name" :transform="'translate('+chainView.matrix.transformPoint(r.center).x+' '+chainView.matrix.transformPoint(r.center).y+')'">
+      <text>{{ r.name }}</text>
+      <text v-if="townStats.has(r.name.toLowerCase())" y="13" class="region-rate">Pop {{ townStats.get(r.name.toLowerCase())?.population_bonus ?? '—' }} · Prod {{ townStats.get(r.name.toLowerCase())?.production_bonus ?? '—' }}</text>
+      <text v-if="townStats.has(r.name.toLowerCase())" y="25" class="region-rate">Pay {{ townStats.get(r.name.toLowerCase())?.payment_bonus ?? '—' }}</text>
+    </g>
+  </svg>
+  <canvas
     ref="overlay"
     class="overlay"
   />
-  <ChainAnnotations v-if="chainView" :show-base="dedicated" :stocked-only="stockedOnly" :mini="mapZoom < detailZoom" :selected="center" :active="activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain && center && !planFocus ? chainFlows : []" v-bind="chainView" @select="select" />
-  <PlanLines v-if="chainView && snapshot && planLegs.length" v-bind="chainView" :expanded="!!planFocus" :frame="snapshot" :legs="planLegs" @inspect="inspectLeg"/>
+  <ChainAnnotations :region-label="routeRegionLabel" v-if="chainView" :show-base="dedicated" :stocked-only="stockedOnly" :mini="mapZoom < detailZoom" :selected="center" :active="activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain && center && !planFocus ? chainFlows : []" v-bind="chainView" @select="select" />
+  <PlanLines :region-label="routeRegionLabel" v-if="chainView && snapshot && planLegs.length" v-bind="chainView" :expanded="!!planFocus" :frame="snapshot" :legs="planLegs" @inspect="inspectLeg"/>
   <DriverMarkers v-if="dedicated && chainView" v-bind="chainView" :drivers="currentDrivers" :selected="selectedDriver?.id ?? ''" @select="inspectDriver"/>
   </div>
   <aside class="route-legend" aria-label="Map route legend">
+    <span v-if="showRegions">{{ regionSummary }}</span>
     <template v-if="inspectChain">
       <span><i :style="{color:inboundColor}"/>Inbound to POI</span>
       <span><i :style="{color:outboundColor}"/>Outbound from POI</span>
     </template>
     <span v-else><i style="color:#5442bb"/>Delivery route</span>
+    <span v-if="dedicated && inspectChain">AI road ✓ = two-way road access · blocked = restricted approach</span>
     <span v-if="planLegs.some(leg => leg.order)"><i style="color:#08765d"/>Ready for pickup</span>
     <span v-if="planLegs.some(leg => !leg.order)"><i class="waiting"/>Allowed · awaiting pickup</span>
   </aside>
   <div class="tools">
+    <button v-if="dedicated" aria-label="Regional development" title="Regional development" :aria-pressed="showRegions" @click="showRegions=!showRegions"><Layers/></button>
     <button
       aria-label="Fit network"
       @click="
@@ -735,7 +819,11 @@ onUnmounted(() => {
               : "Waiting for game"
       }}</span>
     </div>
-    <section v-if="selectedDriver" class="driver-info" aria-label="Driver details">
+    <div v-if="dedicated" class="sheet-tabs" role="navigation" aria-label="Supply views">
+      <button :aria-pressed="panelTab==='network'" @click="panelTab='network'">Supply network</button>
+      <button :aria-pressed="panelTab==='profit'" @click="panelTab='profit'; if (collapsed) snapSheet(false)">Profit Finder</button>
+    </div>
+    <section v-if="panelTab==='network' && selectedDriver" class="driver-info" aria-label="Driver details">
       <button class="unpin" aria-label="Close driver details" @click="selectedDriver=undefined"><X :size="15"/></button>
       <strong>{{ selectedDriver.kind==='ai' ? 'Company AI' : 'Player' }} · {{ driver?.name || selectedDriver.name }}</strong>
       <template v-if="driver">
@@ -744,10 +832,12 @@ onUnmounted(() => {
       </template>
       <div v-else>No current position</div>
     </section>
-    <section v-else-if="pinned" class="route-details" aria-label="Connection details"
+    <section v-else-if="panelTab==='network' && pinned" class="route-details" aria-label="Connection details"
       :style="{'--route-color':pinned.to.id===center || pinned.to.hub===center ? inboundColor : outboundColor}">
       <button class="unpin" aria-label="Close connection details" @click="pinRoutes([])"><X :size="15" /></button>
       <strong>{{ pinned.from.name }} → {{ pinned.to.name }}</strong>
+      <div v-if="showRegions">Pickup {{ townRate(regionAt(pinned.from.x,pinned.from.y)) }} → Drop-off {{ townRate(regionAt(pinned.to.x,pinned.to.y)) }}</div>
+      <div v-if="dedicated">{{ aiLabel(pinned.from.id,pinned.to.id,pinned.key,pinned.companyAiLoaded) }}</div>
       <div>{{ label(pinned.key) }} · {{ pinned.qty }} cargo available · {{ pinned.n }} {{ pinned.n===1 ? "contract" : "contracts" }}</div>
       <button v-if="dedicated" class="history-link" @click="openHistory('route')">Route history</button>
       <label v-if="pinOptions.length>1">Connections here
@@ -766,7 +856,7 @@ onUnmounted(() => {
       </details>
     </section>
     <div v-else class="collapsed-context">{{ hub?.name ?? "All sites" }}</div>
-    <div class="controls">
+    <div v-show="panelTab==='network'" class="controls">
       <div>
         <Search :size="16" /><input
           v-model="query"
@@ -796,7 +886,10 @@ onUnmounted(() => {
         </option>
       </select>
     </div>
-    <div ref="scroll" class="scroll">
+    <div v-if="dedicated" v-show="panelTab==='profit'" class="scroll">
+      <ProfitFinder v-if="openedFinder" :frame="snapshot" :live="!!live" :recipe-routes="recipeRoutes" @locate="locateFinderSite" @route="locateFinderRoute"/>
+    </div>
+    <div v-show="panelTab==='network'" ref="scroll" class="scroll">
       <section v-if="planFocus && snapshot" class="plan-panel" aria-label="Supply chain plan">
         <button class="unpin" aria-label="Close supply chain plan" @click="planFocus=undefined"><X :size="15"/></button>
         <strong>{{ snapshot.Points[planFocus.site]?.Name }} · slot {{ planFocus.slot }}</strong>
@@ -867,6 +960,8 @@ onUnmounted(() => {
   </div>
 </template>
 <style scoped>
+.sheet-tabs{display:flex;gap:4px;margin:4px 0;flex:none}.sheet-tabs button{border:0;border-bottom:2px solid transparent;background:none;padding:6px 8px;font:600 13px system-ui;color:#536978;cursor:pointer}.sheet-tabs button[aria-pressed=true]{border-color:#087568;color:#075c53}
+
 .plan-panel{padding:9px 0;font-size:13px}.plan-panel ol{padding-left:23px;margin:6px 0}.plan-panel li{padding:4px;color:#0c6957}.plan-panel li.waiting{color:#993332}.plan-panel li.focused{background:#e2eef0}.plan-panel small{display:block}
 .history-link{cursor:pointer;border:0;background:none;color:#075d6a;text-decoration:underline;font:inherit;padding:4px 0}
 .driver-info,.telemetry-panel{font-size:13px;padding:7px 8px}.driver-info{background:#edf4fa;border-left:4px solid #194c98}.telemetry-panel small{color:#496477}.telemetry-panel summary{cursor:pointer;font-weight:650;margin:5px 0}.telemetry-panel select{max-width:100%}
@@ -897,6 +992,10 @@ onUnmounted(() => {
 @media (max-width:740px) {
   .route-legend { left: max(10px, env(safe-area-inset-left)); max-width: calc(100vw - 88px); }
 }
+.region-layer {position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.region-layer text {text-anchor:middle;font:700 13px system-ui;fill:#25344a;stroke:#fff;stroke-width:3px;paint-order:stroke}
+.region-layer .region-rate {font-size:10px}
+.tools button[aria-pressed=true] {background:#146b63;color:white}
 .map-surface {position:fixed;inset:0;touch-action:none}
 .tools {touch-action:none}
 @media (pointer:coarse) {.tools button {min-width:44px;min-height:44px}}

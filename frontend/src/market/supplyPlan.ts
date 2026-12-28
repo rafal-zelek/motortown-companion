@@ -1,3 +1,4 @@
+import {companyRoadAccess} from "./companyRoads";
 import { cargoAllowlist } from "./cargoChain";
 import { recipeItems, type EntityConfig, type Snapshot } from "./economy";
 
@@ -61,7 +62,7 @@ export function supplyPlanner(frame:Snapshot) {
     }
     return edges;
   }
-  function direct(site:string) {
+  function direct(site:string, cargo?:string) {
     const rows = new Map<string,PlanLeg>();
     for (const [to,p] of sites) for (const recipe of p.Entity?.configs ?? []) {
       for (const edge of categoryLegs(to,recipe,site===to ? undefined : site))
@@ -70,17 +71,50 @@ export function supplyPlanner(frame:Snapshot) {
         for (const source of producers.get(key) ?? []) {
           if (!allowed.allows(source.site,to,key) || source.site===to || (site!==to && source.site!==site)) continue;
           const edge=leg(source.site,to,key,recipe.slot,qty);
-          if (!edge.order) rows.set([source.site,to,key].join("/"),edge);
+          rows.set([source.site,to,key].join("/"),edge);
         }
       }
     }
-    return [...rows.values()];
+    const selected = [...rows.values()].filter(edge=>!cargo || edge.key===cargo);
+    const visible = new Map(selected.map(edge=>[[edge.from,edge.to,edge.key].join("/"),edge]));
+    // Preview the inputs of each immediate supplier, one production step deep.
+    for (const edge of selected) {
+      if (edge.to!==site) continue;
+      const source=chooseSource(site,edge.key,new Set([site]),edge.from);
+      if (!source) continue;
+      for (const [key,qty] of Object.entries(source.recipe.inputs)) {
+        const upstream=chooseSource(source.site,key,new Set([site,source.site]));
+        if (!upstream) continue;
+        const dependency=leg(upstream.site,source.site,key,source.recipe.slot,qty);
+        visible.set([dependency.from,dependency.to,key].join("/"),dependency);
+        if (companyRoadAccess(dependency.from,dependency.to)!=="connected") {
+          const alternative=chooseSource(source.site,key,new Set([site,source.site]),undefined,true);
+          if (alternative) {
+            const edge=leg(alternative.site,source.site,key,source.recipe.slot,qty);
+            visible.set([edge.from,edge.to,key].join("/"),edge);
+          }
+        }
+      }
+    }
+    return [...visible.values()];
+  }
+  function chooseSource(to:string,key:string,path:Set<string>,forced?:string,requireAiRoad=false) {
+    const choices=(producers.get(key) ?? []).filter(source=>!path.has(source.site) &&
+      (!forced || source.site===forced) && (!requireAiRoad || companyRoadAccess(source.site,to)==="connected") && allowed.allows(source.site,to,key));
+    const orders=inputs(to,key);
+    function cost(source:typeof choices[number]) {
+      return Object.entries(source.recipe.inputs).reduce((sum,[item,qty])=>
+        sum+((frame.Points[source.site].In?.[item] ?? 0)>=qty ? 0 : inputs(source.site,item).length ? 1 : 3),0);
+    }
+    return choices.sort((a,b)=>Number(orders.some(o=>o.From===b.site))-Number(orders.some(o=>o.From===a.site))
+      || cost(a)-cost(b) || siteDistance(frame.Points[a.site],frame.Points[to])-siteDistance(frame.Points[b.site],frame.Points[to])
+      || a.recipe.slot-b.recipe.slot)[0];
   }
   function expand(focus:PlanFocus) {
     const legs:PlanLeg[]=[], notes=new Set<string>();
     const root=frame.Points[focus.site]?.Entity?.configs.find(c=>c.slot===focus.slot);
     if (!root) return {legs,notes:[] as string[]};
-    function trace(id:string,recipe:EntityConfig,cycles:number,path:Set<string>) {
+    function trace(id:string,recipe:EntityConfig,cycles:number,path:Set<string>,requiredNow=true) {
       const p=frame.Points[id];
       const categories=categoryLegs(id,recipe);
       for (const item of recipeItems({},recipe.inputTypes)) {
@@ -92,32 +126,27 @@ export function supplyPlanner(frame:Snapshot) {
       }
       for (const [key,perCycle] of Object.entries(recipe.inputs)) {
         const stock=p.In?.[key];
-        if (stock===undefined) {notes.add(p.Name + ': input stock unknown for '+key);continue;}
-        const qty=perCycle*cycles-stock;
-        if (qty<=0) continue;
+        const required=perCycle*cycles;
+        const deficit=!requiredNow ? 0 : stock===undefined ? undefined : Math.max(0,required-stock);
         const forced=id===focus.site && focus.key===key ? focus.from : undefined;
-        const options=(producers.get(key) ?? []).filter(x=>allowed.allows(x.site,id,key) && x.site!==id && (!forced || x.site===forced));
-        const active=inputs(id,key).find(o=>options.some(x=>x.site===o.From));
-        if (active) {
-          const amount=Math.min(active.Qty,frame.Points[active.From].Out![key]);
-          legs.push(leg(active.From,id,key,recipe.slot,Math.min(qty,amount)));
-          if (amount<qty) notes.add(p.Name+': this order covers '+amount+' of '+qty+' × '+key+'.');
-          continue;
-        }
-        const viable=options.filter(x=>!path.has(x.site));
-        const rank=(x:typeof viable[number])=>Object.entries(x.recipe.inputs).reduce((score,[k,n])=>{
-          const onHand=frame.Points[x.site].In?.[k];
-          return score+(onHand!==undefined && onHand>=n ? 0 : inputs(x.site,k).length ? 1 : 3);
-        },0);
-        viable.sort((a,b)=>rank(a)-rank(b) || siteDistance(frame.Points[a.site],p)-siteDistance(frame.Points[b.site],p) || a.recipe.slot-b.recipe.slot);
-        const source=viable[0];
+        const source=chooseSource(id,key,path,forced);
         if (!source) {notes.add(p.Name+': no verified upstream source for '+key);continue;}
+        const sourceCycles=Math.ceil(required/source.recipe.outputs[key]);
         const supply=frame.Points[source.site].Out?.[key];
-        if (supply!==undefined && supply<qty) {
-          trace(source.site,source.recipe,Math.ceil((qty-supply)/source.recipe.outputs[key]),new Set([...path,source.site]));
+        const needsProduction=deficit!==undefined && supply!==undefined && deficit>supply;
+        trace(source.site,source.recipe,sourceCycles,new Set([...path,source.site]),needsProduction);
+        const edge=leg(source.site,id,key,recipe.slot,deficit || required);
+        if (deficit===0 || deficit===undefined) {
+          edge.reason=!requiredNow ? 'Production dependency' : deficit===0 ? 'Recipe input · already stocked' : 'Recipe input · stock unknown';
+          edge.order=undefined;
+        } else if (edge.order) {
+          const available=Math.min(edge.order.Qty,frame.Points[source.site].Out![key]);
+          if (available<deficit) notes.add(p.Name+': this pickup covers '+available+' of '+deficit+' × '+key+'.');
+          edge.qty=Math.min(available,deficit);
         }
-        legs.push(leg(source.site,id,key,recipe.slot,qty));
+        legs.push(edge);
       }
+      if (!requiredNow) return;
       for (const [key,perCycle] of Object.entries(recipe.outputs)) {
         const cap=p.OutputCap[key], stock=p.Out?.[key];
         if (cap===undefined || stock===undefined) continue;
@@ -133,14 +162,6 @@ export function supplyPlanner(frame:Snapshot) {
       }
     }
     trace(focus.site,root,1,new Set([focus.site]));
-    // An explicitly inspected dependency may already have sufficient input at its receiver.
-    if (focus.from && focus.key && !legs.some(l=>l.from===focus.from && l.to===focus.site && l.key===focus.key)) {
-      const selected=direct(focus.site).find(l=>l.from===focus.from && l.to===focus.site && l.key===focus.key && l.slot===focus.slot);
-      if (selected) {
-        legs.push(selected);
-        notes.add('Input for the next cycle is already at the receiver.');
-      }
-    }
     return {legs,notes:[...notes]};
   }
   return {direct,expand};
