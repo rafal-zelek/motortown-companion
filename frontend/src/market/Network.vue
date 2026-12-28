@@ -364,8 +364,8 @@ function fit() {
     draw();
     return;
   }
-  const xs = spots.map((s) => s.x),
-    ys = spots.map((s) => s.y);
+  const cos=Math.cos(cam.angle), sin=Math.sin(cam.angle);
+  const xs=spots.map(s=>cos*s.x-sin*s.y), ys=spots.map(s=>sin*s.x+cos*s.y);
   const l = mobile() ? 0 : 414,
     h = mapBottom(),
     w = innerWidth - l;
@@ -382,7 +382,8 @@ function fit() {
         ),
     ),
   );
-  cam.lock([mid(xs), mid(ys)], l + w / 2, h / 2 + 12);
+  const mx=mid(xs), my=mid(ys);
+  cam.lock([cos*mx+sin*my,-sin*mx+cos*my], l + w / 2, h / 2 + 12);
   draw();
 }
 function drawNames(ctx: CanvasRenderingContext2D, selected: string) {
@@ -736,6 +737,7 @@ onMounted(() => {
     },
     (x,y) => highlight(routesAt(x,y),true),
     -2, // Fitting the full island on a phone can start below zoom 1.
+    true,
   );
   window.addEventListener("resize", fit);
   if (dedicated) { void pollDrivers(); driverTimer = window.setInterval(pollDrivers, 2500); }
@@ -755,7 +757,7 @@ onUnmounted(() => {
 </script>
 <template>
   <div ref="mapSurface" class="map-surface">
-  <canvas id="map" ref="canvas" aria-label="Jeju supply map" />
+  <canvas id="map" ref="canvas" aria-label="Jeju supply map" title="Twist two fingers or use Shift + scroll to rotate" />
   <svg v-if="showRegions && chainView" class="region-layer" aria-label="Regional development">
     <g :transform="chainView.matrix.toString()">
       <polygon v-for="(r,i) in regions" :key="r.name" :points="r.points"
