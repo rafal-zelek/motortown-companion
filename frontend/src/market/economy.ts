@@ -190,6 +190,7 @@ export function network(s: Snapshot, useReference = true) {
     }
     const key = o.CargoKey || o.Key;
     if (!useReference && (!s.ProductionObservedAt || !o.CargoKey ||
+        !((pickupStock(from.raw, o.CargoKey) ?? 0) > 0) ||
         !namedRecipeCargo(from.raw, o.CargoKey, "outputs") ||
         !namedRecipeCargo(to.raw, o.CargoKey, "inputs"))) {
       ignored++;

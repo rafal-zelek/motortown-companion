@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import RecipeBlockers from "./RecipeBlockers.vue";
 import {computed, nextTick, ref, watch} from "vue";
-import {processReadings, label, recipeItems, slotReading, type Flow, type Node} from "./economy";
+import {processReadings, label, recipeItems, slotReading, type Snapshot, type Flow, type Node} from "./economy";
 
-const props = defineProps<{site: Node; active: string[]; sides: Flow[][]; cargo: string; observedAt?: number}>();
+const props = defineProps<{site: Node; frame?:Snapshot; active: string[]; sides: Flow[][]; cargo: string; observedAt?: number}>();
 defineEmits<{select: [node: Node]; highlight: [ids: string[]]; pin: [ids: string[]]}>();
 const slots = computed(() => props.site.raw.Entity ? processReadings(props.site.raw.Entity) : []);
 const chain = ref<HTMLElement>();
@@ -54,6 +55,7 @@ watch(() => props.active, async ids => {
             {{ recipeItems(s.config.inputs,s.config.inputTypes).map(i=>i.qty + ' × ' + i.name).join(' + ') || '∅' }}
             → {{ recipeItems(s.config.outputs,s.config.outputTypes).map(i=>i.qty + ' × ' + i.name).join(' + ') || '∅' }} · {{ s.config.seconds }}s
           </div>
+          <RecipeBlockers v-if="frame && observedAt && s.config" :frame="frame" :site="site.id" :config="s.config"/>
         </div>
         <small v-if="site.raw.Entity && !slots.length">No production process</small>
         <template v-if="!site.raw.Entity">
