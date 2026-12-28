@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import {computed} from "vue";
+import {computed, nextTick, ref, watch} from "vue";
 import {processReadings, label, recipeItems, slotReading, type Flow, type Node} from "./economy";
 
 const props = defineProps<{site: Node; active: string[]; sides: Flow[][]; cargo: string; observedAt?: number}>();
 defineEmits<{select: [node: Node]; highlight: [ids: string[]]; pin: [ids: string[]]}>();
 const slots = computed(() => props.site.raw.Entity ? processReadings(props.site.raw.Entity) : []);
+const chain = ref<HTMLElement>();
 const columns = computed(() => props.sides.map((flows, side) => {
   const raw = props.site.raw;
   const stock = (side ? raw.Out : raw.In) ?? {};
@@ -20,14 +21,30 @@ const columns = computed(() => props.sides.map((flows, side) => {
     links: flows.filter(flow => flow.key === key).map(flow => ({flow, peer: side ? flow.to : flow.from})),
   })).sort((a,b) => a.name.localeCompare(b.name));
 }));
+const sections = computed(() => columns.value.map(rows => {
+  if (!slots.value.some(s => s.config)) return [{detail:false, rows}];
+  const recipe = rows.filter(r => r.recipes.length);
+  const other = rows.filter(r => !r.recipes.length);
+  return [{detail:false,rows:recipe},{detail:true,rows:other}].filter(group => group.rows.length);
+}));
+watch(() => props.active, async ids => {
+  if (!ids.length) return;
+  await nextTick();
+  for (const button of chain.value?.querySelectorAll<HTMLButtonElement>(".contract[data-flow-id]") ?? []) {
+    if (ids.includes(button.dataset.flowId!)) {
+      const group = button.closest("details");
+      if (group) group.open = true;
+    }
+  }
+});
 </script>
 <template>
-  <article class="site-chain" aria-label="Site supply chain">
+  <article ref="chain" class="site-chain" aria-label="Site supply chain">
     <strong class="name">{{ site.name }}</strong>
     <div class="legend" aria-label="Route directions"><b>← Inbound</b><b>Outbound →</b></div>
-    <div v-for="(rows, side) in columns" :key="side" class="stage" :class="side ? 'outbound' : 'inbound'">
-      <section v-if="side === 1" class="process-node" aria-label="Production telemetry">
-        <b>Production</b>
+    <div v-for="(groups, side) in sections" :key="side" class="stage" :class="side ? 'outbound' : 'inbound'">
+      <section v-if="side === 0" class="process-node" aria-label="Production telemetry">
+        <b>Production recipes</b>
         <small v-if="observedAt && site.raw.Entity">Game sample · {{ new Date(observedAt * 1000).toLocaleTimeString() }}</small>
         <div v-for="s in slots" :key="s.slot" class="slot">
           <strong>Slot {{ s.slot }}</strong> · {{ s.status ? slotReading(s.status) : "No status" }}
@@ -49,8 +66,10 @@ const columns = computed(() => props.sides.map((flows, side) => {
         </template>
       </section>
       <b>{{ side ? '↓ Outbound' : 'Inbound ↓' }}</b>
-      <small v-if="!rows.length">No reported cargo</small>
-      <div v-for="row in rows" :key="row.key" class="cargo-row">
+      <small v-if="!groups.length">No reported cargo</small>
+      <component v-for="group in groups" :key="String(group.detail)" :is="group.detail ? 'details' : 'div'" class="cargo-group">
+        <summary v-if="group.detail">Warehouse and delivery orders · {{ group.rows.length }} cargo entries</summary>
+      <div v-for="row in group.rows" :key="row.key" class="cargo-row">
         <div><strong>{{ row.name }}</strong>
           <span v-if="row.qty !== undefined || row.cap !== undefined" class="stock">
             Stock {{ row.qty ?? '—' }} / {{ row.cap ?? '—' }}
@@ -71,12 +90,13 @@ const columns = computed(() => props.sides.map((flows, side) => {
         <button class="peer" :aria-label="'Open '+peer.name" @click="$emit('select',peer)">→</button>
         </div>
       </div>
+      </component>
     </div>
   </article>
 </template>
 <style scoped>
 .site-chain{display:grid;gap:8px;color:#20334b;font:13px system-ui}
-.name{font-size:19px}
+.name{font-size:19px}.cargo-group summary{cursor:pointer;color:#486074;font-size:12px;padding:4px 0}
 .stage,.process-node,.cargo-row{display:grid;gap:5px}
 .stage{border-left:2px solid #90b8bb;padding-left:9px}
 .process-node{border:1px solid #aebccd;border-radius:8px;padding:8px;margin:6px 0}
