@@ -129,13 +129,36 @@ const markers = computed(() => {
 });
 const cards = computed(() => {
   const bounds = props.bounds;
-  const occupied = edges.value.map((e) => ({
+  type Rect = {x:number; y:number; w:number; h:number};
+  const occupied: Rect[] = edges.value.map((e) => ({
     x: e.x - e.halfWidth,
     y: e.y - 9,
     w: 2 * e.halfWidth,
     h: 18,
   }));
   for (const m of markers.value) occupied.push({x:m.px-19,y:m.py-19,w:38,h:38});
+  const cellSize = 220;
+  const occupiedGrid = new Map<string, Rect[]>();
+  const gridKey = (x:number,y:number) => Math.floor(x/cellSize)+"/"+Math.floor(y/cellSize);
+  const addOccupied = (rect:Rect) => {
+    const minX=Math.floor(rect.x/cellSize), maxX=Math.floor((rect.x+rect.w)/cellSize);
+    const minY=Math.floor(rect.y/cellSize), maxY=Math.floor((rect.y+rect.h)/cellSize);
+    for(let gx=minX;gx<=maxX;gx++) for(let gy=minY;gy<=maxY;gy++) {
+      const key=gx+"/"+gy, bucket=occupiedGrid.get(key) ?? [];
+      bucket.push(rect); occupiedGrid.set(key,bucket);
+    }
+  };
+  const overlaps = (rect:Rect) => {
+    const seen = new Set<Rect>();
+    const minX=Math.floor(rect.x/cellSize), maxX=Math.floor((rect.x+rect.w)/cellSize);
+    const minY=Math.floor(rect.y/cellSize), maxY=Math.floor((rect.y+rect.h)/cellSize);
+    for(let gx=minX;gx<=maxX;gx++) for(let gy=minY;gy<=maxY;gy++) {
+      for(const r of occupiedGrid.get(gx+"/"+gy) ?? []) seen.add(r);
+    }
+    return [...seen].some(r => rect.x < r.x+r.w+5 && rect.x+rect.w+5 > r.x &&
+      rect.y < r.y+r.h+4 && rect.y+rect.h+4 > r.y);
+  };
+  for (const rect of occupied) addOccupied(rect);
   return props.sites.flatMap((site) => {
     const pin = props.matrix.transformPoint(site);
     if (
@@ -160,19 +183,7 @@ const cards = computed(() => {
         bounds.top + 2,
         Math.min(bounds.bottom - height - 2, top),
       );
-      const overlap = occupied.reduce(
-        (sum, r) =>
-          sum +
-          Math.max(
-            0,
-            Math.min(x + width + 2, r.x + r.w) - Math.max(x - 2, r.x),
-          ) *
-            Math.max(
-              0,
-              Math.min(y + height + 2, r.y + r.h) - Math.max(y - 2, r.y),
-            ),
-        0,
-      );
+      const overlap = overlaps({x:x-2,y:y-2,w:width+4,h:height+4}) ? 1 : 0;
       const distance = Math.hypot(
         pin.x - (x + width / 2),
         pin.y - (y + height / 2),
@@ -210,7 +221,7 @@ const cards = computed(() => {
           consider(x, y);
     }
     const { x, y } = best;
-    occupied.push({ x, y, w: width, h: height });
+    addOccupied({ x, y, w: width, h: height });
     return [
       {
         site,

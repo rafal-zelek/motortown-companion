@@ -112,9 +112,13 @@ export function supplyPlanner(frame:Snapshot) {
         viable.sort((a,b)=>rank(a)-rank(b) || siteDistance(frame.Points[a.site],p)-siteDistance(frame.Points[b.site],p) || a.recipe.slot-b.recipe.slot);
         const source=viable[0];
         if (!source) {notes.add(p.Name+': no verified upstream source for '+key);continue;}
-        const supply=frame.Points[source.site].Out?.[key];
-        if (supply!==undefined && supply<qty) {
-          trace(source.site,source.recipe,Math.ceil((qty-supply)/source.recipe.outputs[key]),new Set([...path,source.site]));
+        const supply=frame.Points[source.site].Out?.[key] ?? 0;
+        const outputPerCycle=source.recipe.outputs[key] ?? 0;
+        if (outputPerCycle > 0) {
+          // Keep the complete production dependency visible. Current output stock
+          // changes the leg status, but it does not erase the upstream recipe.
+          const cycles=Math.max(1,Math.ceil(Math.max(qty-supply,qty)/outputPerCycle));
+          trace(source.site,source.recipe,cycles,new Set([...path,source.site]));
         }
         legs.push(leg(source.site,id,key,recipe.slot,qty));
       }
