@@ -1,4 +1,6 @@
 import { readFile } from "node:fs/promises";
+import { driverFeed } from "./market-drivers";
+import { installMarketHistory } from "./market-history";
 import type { Plugin } from "vite";
 import type { DeliveryLedger, EntityProduction, Snapshot } from "./src/market/economy";
 
@@ -167,11 +169,30 @@ async function sample(): Promise<Snapshot> {
 export function dedicatedFeed(): Plugin {
   let cached: Snapshot | undefined;
   let pending: Promise<Snapshot> | undefined;
+  const drivers = driverFeed();
+  async function currentSnapshot() {
+    if (cached && Date.now() - cached.timestamp < 5000 &&
+        (!cached.ProductionObservedAt || Date.now()/1000 - cached.ProductionObservedAt <= 40)) return cached;
+    pending ??= sample().then(frame => cached = frame).finally(() => { pending = undefined; });
+    return pending;
+  }
   return {
     name: "market-dedicated",
     apply: "serve",
     configureServer(server) {
       if (process.env.MOTORTOWN_API_URL) {
+        installMarketHistory(server, currentSnapshot, drivers);
+        server.middlewares.use("/api/market/drivers", async (req,res) => {
+          res.setHeader("Cache-Control", "no-store");
+          if (req.method !== "GET") { res.writeHead(405).end(); return; }
+          try {
+            const frame = await drivers();
+            res.setHeader("Content-Type","application/json");
+            res.end(JSON.stringify(frame));
+          } catch {
+            res.writeHead(503).end("Driver telemetry unavailable");
+          }
+        });
         server.middlewares.use(async (req, res, next) => {
           if (req.method === "GET" && req.url === "/") {
             res.writeHead(302, { Location: "/?market&dedicated" }).end();
@@ -199,15 +220,9 @@ export function dedicatedFeed(): Plugin {
           return;
         }
         try {
-          if (!cached || Date.now() - cached.timestamp >= 5000 ||
-              (cached.ProductionObservedAt && Date.now() / 1000 - cached.ProductionObservedAt > 40)) {
-            pending ??= sample().finally(() => {
-              pending = undefined;
-            });
-            cached = await pending;
-          }
+          const frame = await currentSnapshot();
           res.setHeader("Content-Type", "application/json");
-          res.end(JSON.stringify(cached));
+          res.end(JSON.stringify(frame));
         } catch {
           res.writeHead(502).end("Game API unavailable");
         }

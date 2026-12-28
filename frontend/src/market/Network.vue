@@ -11,6 +11,9 @@ import {
 } from "@lucide/vue";
 import { Camera, gestures } from "../map/camera";
 import { renderer } from "../map/render";
+import DriverMarkers from "./DriverMarkers.vue";
+import TelemetryHistory from "./TelemetryHistory.vue";
+import type { Driver, DriverFrame } from "./drivers";
 import OrderBoard from "./OrderBoard.vue";
 import Opportunities from "./Opportunities.vue";
 import { opportunities } from "./opportunities";
@@ -188,6 +191,8 @@ const pinnedContracts = computed(() => {
 const selectedOrder = computed(() => pinnedContracts.value.find(o => o.ID === inspectedOrderId.value));
 const activeRoutes = computed(() => hoveredRoutes.value.length ? hoveredRoutes.value : pinned.value ? [pinned.value.id] : []);
 function pinRoutes(ids:string[]) {
+  if (ids.length) selectedDriver.value = undefined;
+  historyOrder.value = undefined;
   inspectedOrderId.value = undefined;
   pinnedRoutes.value = ids;
   pinnedId.value = ids[0] ?? "";
@@ -456,6 +461,8 @@ function clear() {
   scroll.value?.scrollTo(0, 0);
 }
 function select(n: Node) {
+  selectedDriver.value = undefined;
+  historyOrder.value = undefined;
   colocated.value = [...nodes.value.values()].filter(site => Math.hypot(n.x-site.x,n.y-site.y) < 1).map(site=>site.id);
   inspectChain.value = true;
   center.value = dedicated ? n.id : n.hub;
@@ -474,6 +481,8 @@ function inspectOrder(order: Snapshot["Orders"][number]) {
   void nextTick(() => scroll.value?.scrollTo(0, 0));
 }
 function deselect() {
+  selectedDriver.value = undefined;
+  historyOrder.value = undefined;
   center.value = "";
   colocated.value = [];
   inspectChain.value = false;
@@ -542,6 +551,49 @@ async function poll() {
     loading = false;
   }
 }
+const driverFrame = shallowRef<DriverFrame>();
+const selectedDriver = shallowRef<Driver>();
+const historyOrder = ref<number>();
+const historyOpen = ref(false);
+const historyKind = ref("overview");
+const currentDrivers = computed(() => driverFrame.value && now.value / 1000 - driverFrame.value.observedAt <= 20 ? driverFrame.value.drivers : []);
+const driver = computed(() => currentDrivers.value.find(d => d.id === selectedDriver.value?.id));
+const historyOptions = computed(() => [
+  ...(selectedDriver.value ? [{kind:"driver",id:selectedDriver.value.id,name:selectedDriver.value.name}] : []),
+  ...(historyOrder.value !== undefined ? [{kind:"order",id:String(historyOrder.value),name:"Order #" + historyOrder.value}] : []),
+  ...(pinned.value ? [{kind:"route",id:pinned.value.id,name:"Route · " + label(pinned.value.key)}] : []),
+  ...(hub.value ? [{kind:"poi",id:hub.value.id,name:hub.value.name}] : []),
+  {kind:"overview",id:"server",name:"Server"},
+]);
+const historyTarget = computed(() => historyOptions.value.find(t => t.kind === historyKind.value) ?? historyOptions.value[0]);
+watch(() => historyOptions.value.map(t=>t.id).join("|"), () => { historyKind.value = historyOptions.value[0].kind; }, {flush:"sync"});
+function inspectDriver(d:Driver) {
+  selectedDriver.value = d;
+  openHistory("driver");
+}
+function openHistory(kind:string) {
+  historyKind.value = kind;
+  historyOpen.value = true;
+  void nextTick(() => scroll.value?.scrollTo(0,0));
+}
+function inspectHistory(id:number) {
+  selectedDriver.value = undefined;
+  historyOrder.value = id;
+  openHistory("order");
+}
+let driverRequest: AbortController | undefined;
+let driverTimer = 0;
+async function pollDrivers() {
+  if (driverRequest) return;
+  const controller = new AbortController();
+  driverRequest = controller;
+  try {
+    const res = await fetch("/api/market/drivers", {cache:"no-store",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(9000)])});
+    if (res.ok) driverFrame.value = await res.json();
+  } catch {
+    // Drop old markers as their sample expires.
+  } finally { driverRequest = undefined; }
+}
 onMounted(() => {
   view = renderer(canvas.value!, cam, draw);
   input = gestures(
@@ -582,12 +634,15 @@ onMounted(() => {
     (x,y) => highlight(routesAt(x,y),true),
   );
   window.addEventListener("resize", fit);
+  if (dedicated) { void pollDrivers(); driverTimer = window.setInterval(pollDrivers, 2500); }
   void view.load();
   void poll();
   if (!replay) timer = window.setInterval(poll, 2500);
 });
 onUnmounted(() => {
   clearInterval(timer);
+  clearInterval(driverTimer);
+  driverRequest?.abort();
   cancelAnimationFrame(raf);
   window.removeEventListener("resize", fit);
   view.destroy();
@@ -600,6 +655,7 @@ onUnmounted(() => {
     class="overlay"
   />
   <ChainAnnotations v-if="chainView" :stocked-only="stockedOnly" :mini="mapZoom < detailZoom" :selected="center" :active="activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain && center ? chainFlows : []" v-bind="chainView" @select="select" />
+  <DriverMarkers v-if="dedicated && chainView" v-bind="chainView" :drivers="currentDrivers" :selected="selectedDriver?.id ?? ''" @select="inspectDriver"/>
   <div class="tools">
     <button
       aria-label="Fit network"
@@ -631,11 +687,21 @@ onUnmounted(() => {
               : "Waiting for game"
       }}</span>
     </div>
-    <section v-if="pinned" class="route-details" aria-label="Connection details"
+    <section v-if="selectedDriver" class="driver-info" aria-label="Driver details">
+      <button class="unpin" aria-label="Close driver details" @click="selectedDriver=undefined"><X :size="15"/></button>
+      <strong>{{ selectedDriver.kind==='ai' ? 'AI driver' : 'Player' }} · {{ driver?.name || selectedDriver.name }}</strong>
+      <template v-if="driver">
+        <div>{{ driver.vehicle || (driver.kind==='player' ? 'On foot' : 'Vehicle unreported') }}<template v-if="driver.speedKmh !== undefined"> · {{ Math.round(driver.speedKmh) }} km/h</template></div>
+        <div>{{ driver.cargo?.length ? driver.cargo.map(c=>label(c.key) + ' × ' + c.qty).join(', ') : driver.cargo ? 'No cargo' : 'Cargo unreported' }}</div>
+      </template>
+      <div v-else>No current position</div>
+    </section>
+    <section v-else-if="pinned" class="route-details" aria-label="Connection details"
       :style="{'--route-color':pinned.to.id===center || pinned.to.hub===center ? inboundColor : outboundColor}">
       <button class="unpin" aria-label="Close connection details" @click="pinRoutes([])"><X :size="15" /></button>
       <strong>{{ pinned.from.name }} → {{ pinned.to.name }}</strong>
       <div>{{ label(pinned.key) }} · {{ pinned.qty }} cargo available · {{ pinned.n }} {{ pinned.n===1 ? "contract" : "contracts" }}</div>
+      <button v-if="dedicated" class="history-link" @click="openHistory('route')">Route history</button>
       <label v-if="pinOptions.length>1">Connections here
         <select aria-label="Connections here" :value="pinned.id" @change="pinnedId=($event.target as HTMLSelectElement).value; highlight([])">
           <option v-for="l in pinOptions" :key="l.id" :value="l.id">{{ l.from.name }} → {{ l.to.name }} · {{ label(l.key) }}</option>
@@ -683,6 +749,15 @@ onUnmounted(() => {
       </select>
     </div>
     <div ref="scroll" class="scroll">
+      <div v-if="dedicated" class="telemetry-panel">
+        <small v-if="!driverFrame || now / 1000 - driverFrame.observedAt > 20">Driver telemetry unavailable</small>
+        <small v-else>{{ currentDrivers.filter(d=>d.kind==='player').length }} players · {{ driverFrame.coverage==='players' ? 'AI telemetry unavailable' : currentDrivers.filter(d=>d.kind==='ai').length + ' AI drivers' }}</small>
+        <details :open="historyOpen" @toggle="historyOpen = ($event.currentTarget as HTMLDetailsElement).open">
+          <summary>Telemetry history</summary>
+          <select v-if="historyOptions.length>1" v-model="historyKind" aria-label="History entity"><option v-for="t in historyOptions" :key="t.kind" :value="t.kind">{{ t.name }}</option></select>
+          <TelemetryHistory v-if="historyOpen" :kind="historyTarget.kind" :id="historyTarget.id"/>
+        </details>
+      </div>
       <div v-if="!snapshot" class="hint">
         {{ error || "Loading snapshot…" }}.
         <a href="/?market&demo">Open simulation</a>
@@ -703,9 +778,10 @@ onUnmounted(() => {
             ><button @click="select(chosen.to)">Next hub →</button>
           </div>
         </div>
-        <OrderBoard v-if="dedicated" v-model:stocked-only="stockedOnly" :frame="snapshot" :site="center" :cargo="filter" :search="query" :now="now" @inspect="inspectOrder" />
+        <OrderBoard v-if="dedicated" v-model:stocked-only="stockedOnly" :frame="snapshot" :site="center" :cargo="filter" :search="query" :now="now" @inspect="inspectOrder" @history="inspectHistory" />
         <section id="panel-site" aria-label="Site and supply chain">
           <div v-if="hub && hubs.length">
+            <button v-if="dedicated" class="history-link" @click="openHistory('poi')">Site history</button>
             <label v-if="colocated.length > 1" class="location-picker">Sites at this location
               <select aria-label="Sites at this location" :value="hub.id" @change="select(nodes.get(($event.target as HTMLSelectElement).value)!)">
                 <option v-for="id in colocated" :key="id" :value="id">{{ nodes.get(id)?.name }} · {{ id.slice(-6) }}</option>
@@ -733,6 +809,8 @@ onUnmounted(() => {
   </div>
 </template>
 <style scoped>
+.history-link{cursor:pointer;border:0;background:none;color:#075d6a;text-decoration:underline;font:inherit;padding:4px 0}
+.driver-info,.telemetry-panel{font-size:13px;padding:7px 8px}.driver-info{background:#edf4fa;border-left:4px solid #194c98}.telemetry-panel small{color:#496477}.telemetry-panel summary{cursor:pointer;font-weight:650;margin:5px 0}.telemetry-panel select{max-width:100%}
 .sheet-handle,.collapsed-context{display:none}.route-hint{color:#496477;font-size:12px}.route-details{flex:none;padding:7px 8px;border-left:4px solid var(--route-color);background:#f1f5f6;font-size:12px;line-height:1.35}.route-details strong{display:block}.route-details select{max-width:100%;font-size:12px}.contract-list{max-height:90px;overflow:auto}.contract-list .inspected{background:#dcefeb;font-weight:650}.contract-list summary{cursor:pointer}.unpin{float:right;padding:3px;background:none;border:0;cursor:pointer}
 .overlay {
   position: fixed;
