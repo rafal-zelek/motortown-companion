@@ -19,7 +19,7 @@ import Opportunities from "./Opportunities.vue";
 import { opportunities } from "./opportunities";
 import ChainAnnotations from "./ChainAnnotations.vue";
 import SiteChain from "./SiteChain.vue";
-import { network, label, recipeItems, processReadings, type Snapshot, type Flow, type Node } from "./economy";
+import { network, orderFlowId, label, recipeItems, processReadings, type Snapshot, type Flow, type Node } from "./economy";
 import "../map.css";
 const params = new URLSearchParams(location.search);
 const dedicated = params.has("dedicated");
@@ -63,6 +63,7 @@ const data = computed(() => {
     [id, {...point, Entity: undefined}]));
   return network({...frame, Points: points}, !dedicated);
 });
+const recipeRoutes = computed(() => new Set(data.value?.links.map(flow => flow.id)));
 const nodes = computed(() => data.value?.nodes ?? new Map<string, Node>());
 const ideas = computed(() => (data.value ? opportunities(data.value, dedicated) : []));
 const cards = computed(() =>
@@ -472,9 +473,9 @@ function select(n: Node) {
 }
 function inspectOrder(order: Snapshot["Orders"][number]) {
   const source = nodes.value.get(order.From);
-  if (!source) return;
+  if (!source || !recipeRoutes.value.has(orderFlowId(order))) return;
   select(source);
-  const routeId = [order.From, order.To, order.CargoKey || order.Key].join("/");
+  const routeId = orderFlowId(order);
   route.value = routeId;
   pinRoutes([routeId]);
   inspectedOrderId.value = order.ID;
@@ -778,7 +779,7 @@ onUnmounted(() => {
             ><button @click="select(chosen.to)">Next hub →</button>
           </div>
         </div>
-        <OrderBoard v-if="dedicated" v-model:stocked-only="stockedOnly" :frame="snapshot" :site="center" :cargo="filter" :search="query" :now="now" @inspect="inspectOrder" @history="inspectHistory" />
+        <OrderBoard v-if="dedicated" :recipe-routes="recipeRoutes" v-model:stocked-only="stockedOnly" :frame="snapshot" :site="center" :cargo="filter" :search="query" :now="now" @inspect="inspectOrder" @history="inspectHistory" />
         <section id="panel-site" aria-label="Site and supply chain">
           <div v-if="hub && hubs.length">
             <button v-if="dedicated" class="history-link" @click="openHistory('poi')">Site history</button>
@@ -787,7 +788,7 @@ onUnmounted(() => {
                 <option v-for="id in colocated" :key="id" :value="id">{{ nodes.get(id)?.name }} · {{ id.slice(-6) }}</option>
               </select>
             </label>
-            <p class="route-hint">Arrows show delivery orders. Select a route for details.</p>
+            <p class="route-hint">Arrows link named recipe outputs to matching recipe inputs for current orders.</p>
             <SiteChain @pin="pinRoutes" :site="hub" :active="activeRoutes" :style="{'--inbound':inboundColor,'--outbound':outboundColor}" @highlight="highlight" :sides="sides" :cargo="filter" :observed-at="snapshot.ProductionObservedAt" @select="select" />
           </div>
           <p v-else-if="dedicated && hubs.length" class="hint">Select a site to inspect its supply chain. Click or tap a route for details.</p>
@@ -800,8 +801,7 @@ onUnmounted(() => {
         <p class="hint">
           {{ replay ? "Saved snapshot" : dedicated ? "Dedicated server Web API" : "Client snapshot" }} ·
           {{ snapshot.PointCount }} sites · {{ snapshot.OrderCount }} records ·
-          {{ data?.ignored }} excluded (zero or incomplete). Lines show
-          connections between sites.
+          {{ data?.ignored }} excluded from the map.
           <a href="/?market&demo">Compare simulation</a>
         </p>
       </template>

@@ -133,6 +133,14 @@ export interface Balance {
   output: boolean;
   gap: number;
 }
+export function orderFlowId(o: Snapshot["Orders"][number]) {
+  return [o.From, o.To, o.CargoKey || o.Key].join("/");
+}
+
+function namedRecipeCargo(point: Point, key: string, side: "inputs" | "outputs") {
+  return point.Entity?.configs.some(config => config[side][key] > 0) ?? false;
+}
+
 export function network(s: Snapshot, useReference = true) {
   const nodes = new Map<string, Node>(),
     flows = new Map<string, Flow>(),
@@ -181,7 +189,13 @@ export function network(s: Snapshot, useReference = true) {
       continue;
     }
     const key = o.CargoKey || o.Key;
-    const id = [o.From, o.To, key].join("/");
+    if (!useReference && (!s.ProductionObservedAt || !o.CargoKey ||
+        !namedRecipeCargo(from.raw, o.CargoKey, "outputs") ||
+        !namedRecipeCargo(to.raw, o.CargoKey, "inputs"))) {
+      ignored++;
+      continue;
+    }
+    const id = orderFlowId(o);
     const flow = flows.get(id) ?? {
       id,
       key,
