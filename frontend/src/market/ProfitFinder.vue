@@ -13,8 +13,8 @@ const roads:Record<string,Road>={};
 for(const [id,[surface,width,distance]] of Object.entries(siteAccess)) {
   if(typeof surface==="string" && typeof width==="number" && typeof distance==="number") roads[id]=[surface,width,distance];
 }
-const props = defineProps<{frame?: Snapshot; live:boolean; recipeRoutes:Set<string>}>();
-defineEmits<{locate:[id:string]; route:[order:Order]}>();
+const props = defineProps<{frame?: Snapshot; live:boolean; recipeRoutes:Set<string>; previewId?:number}>();
+defineEmits<{locate:[id:string]; route:[order:Order]; preview:[order:Order]}>();
 const aiRoadOnly = ref(false);
 const metric = ref<"base"|"rate"|"distance">("base");
 const direction = ref("desc");
@@ -119,7 +119,7 @@ const groups=computed(()=>{
         <details><summary>Road access details</summary><small>Pickup · {{ roadLabel(roads[r.order.From]) }}</small><small>Drop-off · {{ roadLabel(roads[r.order.To]) }}</small>
           <small v-for="[where,tight] in [['Pickup',r.tightPickup],['Drop-off',r.tightDrop]]" :key="String(where)">{{where}} maneuver · {{ tight===undefined ? 'unreported' : tight ? 'tight' : 'no tight-space flag' }}</small>
         </details>
-        <div class="finder-actions"><button @click="$emit('locate',r.order.From)">Locate pickup</button><button @click="$emit('locate',r.order.To)">Locate drop-off</button><button v-if="recipeRoutes.has(orderFlowId(r.order))" @click="$emit('route',r.order)">Show route</button></div>
+        <div class="finder-actions"><button class="preview" :aria-pressed="previewId===r.order.ID" @click="$emit('preview',r.order)">Show connection</button><button @click="$emit('locate',r.order.From)">Locate pickup</button><button @click="$emit('locate',r.order.To)">Locate drop-off</button><button v-if="recipeRoutes.has(orderFlowId(r.order))" @click="$emit('route',r.order)">Open in Supply network</button></div>
       </article>
     </section>
     <button v-if="ranked.length>cap" @click="cap+=25">Show more · {{ ranked.length-cap }} remaining</button>
@@ -132,5 +132,5 @@ select,input:not([type=checkbox]){min-width:0;width:100%;font:inherit;border:1px
 .filters[open]{display:grid;gap:7px}.count,h3{font-weight:700;margin:3px 0}
 article{border-top:1px solid #d6e0e5;padding:8px 0;display:grid;gap:4px}.order-heading{display:flex;align-items:baseline;justify-content:space-between;gap:5px}.order-heading b{color:#17665a;white-space:nowrap}small{color:#4b6170;display:block}
 .access{display:flex;flex-wrap:wrap;gap:4px}.access span{display:inline-flex;align-items:center;gap:3px;padding:3px 4px;border:1px solid #ccd7dc;border-radius:4px;font-size:10px;color:#425a68}.access [data-surface=dirt],.access [data-surface=gravel],.access [data-surface=offroad]{background:#f8ecd8;color:#704d22}
-.finder-actions{display:flex;gap:4px;flex-wrap:wrap}button,summary{cursor:pointer}button{border:1px solid #b1c8cc;border-radius:6px;background:#f4faf9;color:#175956;padding:5px 8px;font:inherit}.status{color:#884813}
+.preview[aria-pressed=true]{background:#075e74;color:white}.finder-actions{display:flex;gap:4px;flex-wrap:wrap}button,summary{cursor:pointer}button{border:1px solid #b1c8cc;border-radius:6px;background:#f4faf9;color:#175956;padding:5px 8px;font:inherit}.status{color:#884813}
 </style>

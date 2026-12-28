@@ -28,7 +28,20 @@ import { aiLabel, network, orderFlowId, label, recipeItems, processReadings, typ
 import "../map.css";
 const panelTab = ref<"network"|"profit">("network");
 const openedFinder=ref(false);
-watch(panelTab, tab => { if(tab==="profit") openedFinder.value=true; });
+watch(panelTab, tab => { if(tab==="profit") openedFinder.value=true; else previewId.value=undefined; });
+const previewId=ref<number>();
+const previewStops=computed(()=>{
+  if (panelTab.value!=="profit" || previewId.value===undefined) return;
+  const frame=snapshot.value;
+  const order=frame?.Orders.find(o=>o.ID===previewId.value && o.Qty>0);
+  if (!frame || !order) return;
+  const from=frame.Points[order.From], to=frame.Points[order.To];
+  if (from && to) return [from,to].map(p=>({x:p.X,y:p.Y}));
+});
+function previewConnection(order:Snapshot["Orders"][number]) {
+  previewId.value=order.ID;
+  fit();
+}
 function locateFinderSite(id:string) {
   const site=nodes.value.get(id);
   if (!site) return;
@@ -302,6 +315,13 @@ const routeChoices=computed(()=>{
   }
   return choices;
 });
+const previewLine=computed(()=>{
+  const matrix=chainView.value?.matrix;
+  if (!matrix || !previewStops.value) return;
+  const [a,b]=previewStops.value.map(point=>matrix.transformPoint(point));
+  const dx=b.x-a.x,dy=b.y-a.y;
+  return {a,b,path:`M${a.x} ${a.y} Q${(a.x+b.x)/2-.12*dy} ${(a.y+b.y)/2+.12*dx} ${b.x} ${b.y}`};
+});
 const compactRoutes=computed(()=>!!chainView.value && chainView.value.bounds.right<=740 && routeChoices.value.size>3);
 const selectedChoice=computed(()=>pinned.value?.id ?? selectedLegId.value);
 const selectedLeg=computed(()=>planLegs.value[selectedStep.value]);
@@ -383,9 +403,9 @@ function fit() {
   input.stop();
   const planSites = planFocus.value ? [...new Set([planFocus.value.site,...planLegs.value.flatMap(l=>[l.from,l.to])])].flatMap(id=>nodes.value.get(id) ?? []) : [];
   const directSites = planLegs.value.flatMap(l=>[l.from,l.to]).flatMap(id=>nodes.value.get(id) ?? []);
-  const spots = planSites.length ? planSites : chosen.value
+  const spots = previewStops.value ?? (planSites.length ? planSites : chosen.value
     ? [chosen.value.from, chosen.value.to]
-    : chainSites.value.length ? [...chainSites.value,...directSites] : mapSites.value;
+    : chainSites.value.length ? [...chainSites.value,...directSites] : mapSites.value);
   if (!spots.length) {
     draw();
     return;
@@ -803,6 +823,12 @@ onUnmounted(() => {
   <ChainAnnotations :compact="compactRoutes" :region-label="routeRegionLabel" v-if="chainView" :show-base="dedicated" :stocked-only="stockedOnly" :mini="mapZoom < detailZoom" :selected="center" :active="compactRoutes ? (pinned ? [pinned.id] : []) : activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain && center && !planFocus ? chainFlows : []" v-bind="chainView" @select="select" />
   <PlanLines :compact="compactRoutes" :selected-step="selectedStep" :flow-selected="!!pinned" :region-label="routeRegionLabel" v-if="chainView && snapshot && planLegs.length" v-bind="chainView" :expanded="!!planFocus" :frame="snapshot" :legs="planLegs" @inspect="inspectLeg"/>
   <DriverMarkers v-if="dedicated && chainView" v-bind="chainView" :drivers="currentDrivers" :selected="selectedDriver?.id ?? ''" @select="inspectDriver"/>
+  <svg v-if="previewLine" class="finder-preview" aria-label="Selected contract connection">
+    <defs><marker id="finder-arrow" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="14" refX="10" refY="7" orient="auto"><path d="M1 1L14 7L1 13Z" fill="#075e74" stroke="white"/></marker></defs>
+    <path :d="previewLine.path" fill="none" stroke="white" stroke-width="8"/>
+    <path :d="previewLine.path" fill="none" stroke="#075e74" stroke-width="4" marker-end="url(#finder-arrow)"/>
+    <circle :cx="previewLine.a.x" :cy="previewLine.a.y" r="5" fill="#075e74" stroke="white" stroke-width="2"/>
+  </svg>
   </div>
   <aside class="route-legend" aria-label="Map route legend">
     <span v-if="showRegions">{{ regionSummary }}</span>
@@ -915,7 +941,7 @@ onUnmounted(() => {
       </select>
     </div>
     <div v-if="dedicated" v-show="panelTab==='profit'" class="scroll">
-      <ProfitFinder v-if="openedFinder" :frame="snapshot" :live="!!live" :recipe-routes="recipeRoutes" @locate="locateFinderSite" @route="locateFinderRoute"/>
+      <ProfitFinder v-if="openedFinder" :frame="snapshot" :live="!!live" :preview-id="previewLine ? previewId : undefined" @preview="previewConnection" :recipe-routes="recipeRoutes" @locate="locateFinderSite" @route="locateFinderRoute"/>
     </div>
     <div v-show="panelTab==='network'" ref="scroll" class="scroll">
       <div v-if="compactRoutes && routeChoices.size" class="route-picker">
@@ -966,7 +992,7 @@ onUnmounted(() => {
             ><button @click="select(chosen.to)">Next hub →</button>
           </div>
         </div>
-        <OrderBoard v-if="dedicated" :recipe-routes="recipeRoutes" v-model:stocked-only="stockedOnly" :frame="snapshot" :site="center" :cargo="filter" :search="query" :now="now" @inspect="inspectOrder" @history="inspectHistory" />
+        <OrderBoard v-if="dedicated" :preview-id="previewLine ? previewId : undefined" @preview="previewConnection" :recipe-routes="recipeRoutes" v-model:stocked-only="stockedOnly" :frame="snapshot" :site="center" :cargo="filter" :search="query" :now="now" @inspect="inspectOrder" @history="inspectHistory" />
         <section id="panel-site" aria-label="Site and supply chain">
           <div v-if="hub && hubs.length">
             <button v-if="dedicated" class="history-link" @click="openHistory('poi')">Site history</button>
@@ -996,6 +1022,7 @@ onUnmounted(() => {
   </div>
 </template>
 <style scoped>
+.finder-preview{position:fixed;inset:0;width:100%;height:100dvh;pointer-events:none}
 .sheet-tabs{display:flex;gap:4px;margin:4px 0;flex:none}.sheet-tabs button{border:0;border-bottom:2px solid transparent;background:none;padding:6px 8px;font:600 13px system-ui;color:#536978;cursor:pointer}.sheet-tabs button[aria-pressed=true]{border-color:#087568;color:#075c53}
 
 .route-picker{display:grid;gap:4px;margin:6px 0}.route-picker select,.route-picker button{max-width:100%;min-width:0;padding:7px;font:inherit}.plan-panel{padding:9px 0;font-size:13px}.plan-panel ol{padding-left:23px;margin:6px 0}.plan-panel li{padding:4px;color:#0c6957}.plan-panel li.waiting{color:#993332}.plan-panel li.focused{background:#e2eef0}.plan-panel small{display:block}
