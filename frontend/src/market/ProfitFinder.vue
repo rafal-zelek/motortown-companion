@@ -98,14 +98,14 @@ const groups=computed(()=>{
       <small>Access uses the nearest mapped road within 30 m of each POI. Map width is a drawing attribute. Truck clearance is unverified.</small>
     </details>
     <div class="count">{{ ranked.length }} available contracts</div>
-    <small>Ranked by the server’s base quote for each contract. Bonuses and operating costs affect actual earnings.</small>
+    <small>Base quotes exclude bonuses and operating costs.</small>
     <p v-if="frame && !ranked.length">No available contracts match these filters.</p>
     <section v-for="[key,rows] in groups" :key="key">
       <h3 v-if="key">{{ key }}</h3>
       <article v-for="r in rows" :key="r.order.ID" :data-order="r.order.ID">
         <div class="order-heading"><strong>{{ r.name }}</strong><b>{{ format(r.base) }} cr base</b></div>
         <div>{{ r.origin }} → {{ r.destination }}</div>
-        <small>#{{ r.order.ID }} · {{ format(r.distance) }} km · {{ format(r.rate) }} base cr/km</small>
+        <small>#{{ r.order.ID }} · {{ r.distance===undefined ? 'Distance unknown' : r.distance<1 ? format(r.distance*1000)+' m' : format(r.distance)+' km' }} · {{ format(r.rate) }} base cr/km</small>
         <small>{{ r.order.Qty }} on contract · {{ r.stock===undefined ? "Pickup stock unreported" : r.stock+" in stock · "+r.ready+" ready to load" }}</small>
         <div class="access" aria-label="Mapped road access">
           <span v-for="[where,id] in [['Pickup',r.order.From],['Drop-off',r.order.To]]" :key="where" :data-surface="roads[id]?.[0]" :title="where+' · '+roadLabel(roads[id])">
