@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed} from "vue";
-import {label,type Snapshot} from "./economy";
+import {baseQuote,label,type Snapshot} from "./economy";
 import type {PlanLeg} from "./supplyPlan";
 const props=defineProps<{legs:PlanLeg[];frame:Snapshot;matrix:DOMMatrix;expanded:boolean;bounds:{left:number;right:number;top:number;bottom:number}}>();
 defineEmits<{inspect:[leg:PlanLeg]}>();
@@ -30,7 +30,7 @@ const lines=computed(()=>props.legs.map((leg,i)=>{
       <title>{{ frame.Points[l.leg.from].Name }} → {{ frame.Points[l.leg.to].Name }} · {{ label(l.leg.key) }} · {{ l.leg.reason }}</title>
       <path :d="l.d" class="hit"/><path :d="l.d" class="stroke"/>
       <g :transform="`translate(${l.x},${l.y})`"><path d="M-5,-4L5,0L-5,4Z" :transform="`rotate(${l.angle})`" fill="currentColor"/>
-        <text y="-7" text-anchor="middle">{{ expanded ? (l.i+1)+'. ' : '' }}{{ label(l.leg.key) }}</text></g>
+        <text y="-7" text-anchor="middle">{{ expanded ? (l.i+1)+'. ' : '' }}{{ label(l.leg.key) }}<tspan v-if="l.leg.order"> · {{ baseQuote(l.leg.order.Contract?.basePayment) }}</tspan></text></g>
     </g>
   </svg>
 </template>
