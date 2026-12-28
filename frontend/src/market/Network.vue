@@ -140,7 +140,9 @@ const data = computed(() => {
   return network({...frame, Points: points}, !dedicated);
 });
 const planFocus=ref<PlanFocus>();
-const selectedStep=ref<number>();
+const selectedLegId=ref("");
+const legId=(leg:PlanLeg)=>JSON.stringify([leg.from,leg.to,leg.key,leg.slot,!!leg.clearance]);
+const selectedStep=computed(()=>planLegs.value.findIndex(l=>legId(l)===selectedLegId.value));
 const planner=computed(()=>dedicated && live.value && snapshot.value?.ProductionObservedAt && !expiredProduction.value ? supplyPlanner(snapshot.value) : undefined);
 const expandedPlan=computed(()=>planFocus.value && planner.value?.expand(planFocus.value));
 const planLegs=computed(()=>expandedPlan.value?.legs ?? (inspectChain.value && center.value && !route.value
@@ -148,12 +150,15 @@ const planLegs=computed(()=>expandedPlan.value?.legs ?? (inspectChain.value && c
 function openPlan(focus:PlanFocus) {
   pinRoutes([]);
   selectedDriver.value=undefined;
-  selectedStep.value=undefined;
+  selectedLegId.value="";
   planFocus.value=focus;
   void nextTick(()=>{fit();scroll.value?.scrollTo(0,0);});
 }
 function inspectLeg(leg:PlanLeg) {
-  if (expandedPlan.value) selectedStep.value=planLegs.value.indexOf(leg);
+  if (expandedPlan.value || compactRoutes.value) {
+    pinRoutes([]);
+    selectedLegId.value=legId(leg);
+  }
   else openPlan({site:leg.to,slot:leg.slot,key:leg.key,from:leg.from});
 }
 const recipeRoutes = computed(() => new Set(data.value?.links.map(flow => flow.id)));
@@ -285,7 +290,28 @@ const pinnedContracts = computed(() => {
 });
 const selectedOrder = computed(() => pinnedContracts.value.find(o => o.ID === inspectedOrderId.value));
 const activeRoutes = computed(() => hoveredRoutes.value.length ? hoveredRoutes.value : pinned.value ? [pinned.value.id] : []);
+const routeChoices=computed(()=>{
+  const choices=new Map<string,{name:string;flow?:Flow;leg?:PlanLeg}>();
+  if (!inspectChain.value) return choices;
+  if (!planFocus.value) for (const flow of chainFlows.value) {
+    choices.set(flow.id,{name:label(flow.key)+" · "+flow.from.name+" → "+flow.to.name,flow});
+  }
+  for (const leg of planLegs.value) {
+    const name=label(leg.key)+" · "+snapshot.value?.Points[leg.from]?.Name+" → "+snapshot.value?.Points[leg.to]?.Name;
+    choices.set(legId(leg),{name:name+" · slot "+leg.slot,leg});
+  }
+  return choices;
+});
+const compactRoutes=computed(()=>!!chainView.value && chainView.value.bounds.right<=740 && routeChoices.value.size>3);
+const selectedChoice=computed(()=>pinned.value?.id ?? selectedLegId.value);
+const selectedLeg=computed(()=>planLegs.value[selectedStep.value]);
+function chooseRoute(id:string) {
+  const choice=routeChoices.value.get(id);
+  pinRoutes(choice?.flow ? [choice.flow.id] : []);
+  if (choice?.leg) selectedLegId.value=legId(choice.leg);
+}
 function pinRoutes(ids:string[]) {
+  selectedLegId.value="";
   if (ids.length) selectedDriver.value = undefined;
   historyOrder.value = undefined;
   inspectedOrderId.value = undefined;
@@ -548,7 +574,7 @@ function draw() {
 }
 function clear() {
   planFocus.value=undefined;
-  selectedStep.value=undefined;
+  selectedLegId.value="";
   pinRoutes([]);
   route.value = "";
   cap.value = 80;
@@ -774,8 +800,8 @@ onUnmounted(() => {
     ref="overlay"
     class="overlay"
   />
-  <ChainAnnotations :region-label="routeRegionLabel" v-if="chainView" :show-base="dedicated" :stocked-only="stockedOnly" :mini="mapZoom < detailZoom" :selected="center" :active="activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain && center && !planFocus ? chainFlows : []" v-bind="chainView" @select="select" />
-  <PlanLines :region-label="routeRegionLabel" v-if="chainView && snapshot && planLegs.length" v-bind="chainView" :expanded="!!planFocus" :frame="snapshot" :legs="planLegs" @inspect="inspectLeg"/>
+  <ChainAnnotations :compact="compactRoutes" :region-label="routeRegionLabel" v-if="chainView" :show-base="dedicated" :stocked-only="stockedOnly" :mini="mapZoom < detailZoom" :selected="center" :active="compactRoutes ? (pinned ? [pinned.id] : []) : activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain && center && !planFocus ? chainFlows : []" v-bind="chainView" @select="select" />
+  <PlanLines :compact="compactRoutes" :selected-step="selectedStep" :flow-selected="!!pinned" :region-label="routeRegionLabel" v-if="chainView && snapshot && planLegs.length" v-bind="chainView" :expanded="!!planFocus" :frame="snapshot" :legs="planLegs" @inspect="inspectLeg"/>
   <DriverMarkers v-if="dedicated && chainView" v-bind="chainView" :drivers="currentDrivers" :selected="selectedDriver?.id ?? ''" @select="inspectDriver"/>
   </div>
   <aside class="route-legend" aria-label="Map route legend">
@@ -892,6 +918,14 @@ onUnmounted(() => {
       <ProfitFinder v-if="openedFinder" :frame="snapshot" :live="!!live" :recipe-routes="recipeRoutes" @locate="locateFinderSite" @route="locateFinderRoute"/>
     </div>
     <div v-show="panelTab==='network'" ref="scroll" class="scroll">
+      <div v-if="compactRoutes && routeChoices.size" class="route-picker">
+        <select aria-label="Inspect map connection" :value="selectedChoice" @change="chooseRoute(($event.target as HTMLSelectElement).value)">
+          <option value="">Inspect a connection ({{ routeChoices.size }})</option>
+          <option v-for="[id,choice] in routeChoices" :key="id" :value="id">{{ choice.name }}</option>
+        </select>
+        <small v-if="selectedLeg">{{ selectedLeg.reason }} · {{ selectedLeg.qty }} × {{ label(selectedLeg.key) }} · {{ aiLabel(selectedLeg.from,selectedLeg.to,selectedLeg.order?.CargoKey || selectedLeg.key,selectedLeg.order?.companyAiLoaded) }}<template v-if="selectedLeg.order?.Contract?.basePayment != null"> · {{ selectedLeg.order.Contract.basePayment.toLocaleString() }} cr base</template></small>
+        <button v-if="!planFocus && selectedLeg" @click="openPlan({site:selectedLeg.to,slot:selectedLeg.slot,key:selectedLeg.key,from:selectedLeg.from})">Open supply chain →</button>
+      </div>
       <section v-if="planFocus && snapshot" class="plan-panel" aria-label="Supply chain plan">
         <button class="unpin" aria-label="Close supply chain plan" @click="planFocus=undefined"><X :size="15"/></button>
         <strong>{{ snapshot.Points[planFocus.site]?.Name }} · slot {{ planFocus.slot }}</strong>
@@ -941,7 +975,7 @@ onUnmounted(() => {
                 <option v-for="id in colocated" :key="id" :value="id">{{ nodes.get(id)?.name }} · {{ id.slice(-6) }}</option>
               </select>
             </label>
-            <p class="route-hint">Solid routes have orders and pickup stock. Click a dashed red dependency to plan the chain.</p>
+            <p class="route-hint">Solid routes have orders and pickup stock. {{ compactRoutes ? 'Tap a line or pick a connection above to see its details.' : 'Click a dashed red dependency to plan the chain.' }}</p>
             <SiteChain @plan="openPlan" :frame="dedicated && live ? snapshot : undefined" @pin="pinRoutes" :site="hub" :active="activeRoutes" :style="{'--inbound':inboundColor,'--outbound':outboundColor}" @highlight="highlight" :sides="sides" :cargo="filter" :observed-at="snapshot.ProductionObservedAt" @select="select" />
           </div>
           <p v-else-if="dedicated && hubs.length" class="hint">Select a site to inspect its supply chain. Click or tap a route for details.</p>
@@ -964,7 +998,7 @@ onUnmounted(() => {
 <style scoped>
 .sheet-tabs{display:flex;gap:4px;margin:4px 0;flex:none}.sheet-tabs button{border:0;border-bottom:2px solid transparent;background:none;padding:6px 8px;font:600 13px system-ui;color:#536978;cursor:pointer}.sheet-tabs button[aria-pressed=true]{border-color:#087568;color:#075c53}
 
-.plan-panel{padding:9px 0;font-size:13px}.plan-panel ol{padding-left:23px;margin:6px 0}.plan-panel li{padding:4px;color:#0c6957}.plan-panel li.waiting{color:#993332}.plan-panel li.focused{background:#e2eef0}.plan-panel small{display:block}
+.route-picker{display:grid;gap:4px;margin:6px 0}.route-picker select,.route-picker button{max-width:100%;min-width:0;padding:7px;font:inherit}.plan-panel{padding:9px 0;font-size:13px}.plan-panel ol{padding-left:23px;margin:6px 0}.plan-panel li{padding:4px;color:#0c6957}.plan-panel li.waiting{color:#993332}.plan-panel li.focused{background:#e2eef0}.plan-panel small{display:block}
 .history-link{cursor:pointer;border:0;background:none;color:#075d6a;text-decoration:underline;font:inherit;padding:4px 0}
 .driver-info,.telemetry-panel{font-size:13px;padding:7px 8px}.driver-info{background:#edf4fa;border-left:4px solid #194c98}.telemetry-panel small{color:#496477}.telemetry-panel summary{cursor:pointer;font-weight:650;margin:5px 0}.telemetry-panel select{max-width:100%}
 .sheet-handle,.collapsed-context{display:none}.route-hint{color:#496477;font-size:12px}.route-details{flex:none;padding:7px 8px;border-left:4px solid var(--route-color);background:#f1f5f6;font-size:12px;line-height:1.35}.route-details strong{display:block}.route-details select{max-width:100%;font-size:12px}.contract-list{max-height:90px;overflow:auto}.contract-list .inspected{background:#dcefeb;font-weight:650}.contract-list summary{cursor:pointer}.unpin{float:right;padding:3px;background:none;border:0;cursor:pointer}
