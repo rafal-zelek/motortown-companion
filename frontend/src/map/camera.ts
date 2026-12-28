@@ -42,13 +42,14 @@ export class Camera {
   }
 }
 export function gestures(
-  el: HTMLCanvasElement,
+  el: HTMLElement,
   c: Camera,
   draw: () => void,
   free: () => void,
   dismiss: () => boolean,
   selection: (x: number, y: number) => () => void,
   hover: (x: number, y: number) => void,
+  minZoom = 1,
 ) {
   const pts = new Map<number, Pair>();
   let span = 0,
@@ -132,7 +133,7 @@ export function gestures(
     free();
     c.focus = [x, y];
     if (span)
-      c.zoom = Math.min(9, Math.max(1, zoom + Math.log2(distance() / span)));
+      c.zoom = Math.min(9, Math.max(minZoom, zoom + Math.log2(distance() / span)));
     c.lock(anchor, x, y);
     draw();
   };
@@ -182,7 +183,7 @@ export function gestures(
     cancelTap();
     const point = c.at(x, y);
     if (!raf) zoom = c.zoom;
-    zoom = Math.max(1, Math.min(9, zoom + delta));
+    zoom = Math.max(minZoom, Math.min(9, zoom + delta));
     cancelAnimationFrame(raf);
     function step() {
       c.zoom += 0.32 * (zoom - c.zoom);
