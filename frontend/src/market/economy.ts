@@ -27,8 +27,8 @@ export interface EntityProduction {
   configs: EntityConfig[];
   statuses: EntityStatus[];
 }
-// MotorTown SDK: EDeliveryCargoType.
-const cargoTypes = ["None","CourierPackage","SmallPackage","LargePackage","FinalProduct","Sand","Stone","Coal","Concrete","Container","Log","Wood","Garbage","Furniture","Food","MilitarySupply"];
+// EDeliveryCargoType values in game order, using the in-game cargo type names.
+const cargoTypes = ["None","Courier Package","Box","Pallet","Final Product","Sand","Stone","Coal","Concrete","Container","Log","Wood","Garbage","Furniture","Food","Military Supply"];
 export function recipeItems(items: Bin, types: Bin) {
   return [
     ...Object.entries(items).map(([key, qty]) => ({key, qty, name: label(key)})),
@@ -133,12 +133,12 @@ export interface Balance {
   output: boolean;
   gap: number;
 }
-export function network(s: Snapshot) {
+export function network(s: Snapshot, useReference = true) {
   const nodes = new Map<string, Node>(),
     flows = new Map<string, Flow>(),
     balances: Balance[] = [];
   for (const [id, p] of Object.entries(s.Points)) {
-    const ref = known[id];
+    const ref = useReference ? known[id] : undefined;
     const site = {
       id,
       ref,

@@ -58,10 +58,10 @@ const expiredProduction = computed(() => dedicated && !!snapshot.value?.Producti
 const data = computed(() => {
   const frame = snapshot.value;
   if (!frame) return;
-  if (!expiredProduction.value) return network(frame);
+  if (!expiredProduction.value) return network(frame, !dedicated);
   const points = Object.fromEntries(Object.entries(frame.Points).map(([id, point]) =>
     [id, {...point, Entity: undefined}]));
-  return network({...frame, Points: points});
+  return network({...frame, Points: points}, !dedicated);
 });
 const nodes = computed(() => data.value?.nodes ?? new Map<string, Node>());
 const ideas = computed(() => (data.value ? opportunities(data.value, dedicated) : []));
@@ -787,7 +787,7 @@ onUnmounted(() => {
                 <option v-for="id in colocated" :key="id" :value="id">{{ nodes.get(id)?.name }} · {{ id.slice(-6) }}</option>
               </select>
             </label>
-            <p class="route-hint">Click or tap a route for connection details.</p>
+            <p class="route-hint">Arrows show delivery orders. Select a route for details.</p>
             <SiteChain @pin="pinRoutes" :site="hub" :active="activeRoutes" :style="{'--inbound':inboundColor,'--outbound':outboundColor}" @highlight="highlight" :sides="sides" :cargo="filter" :observed-at="snapshot.ProductionObservedAt" @select="select" />
           </div>
           <p v-else-if="dedicated && hubs.length" class="hint">Select a site to inspect its supply chain. Click or tap a route for details.</p>
