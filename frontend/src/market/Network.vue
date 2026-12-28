@@ -359,10 +359,8 @@ function draw() {
     const m = cam.matrix(),
       xy = (p: Node) => m.transformPoint(p);
     mapZoom.value = cam.zoom;
-    if (annotatedSites.value.length) {
-      chainView.value = {matrix: m, bounds: {left: mobile() ? 0 : 416, top: 0,
+    chainView.value = {matrix: m, bounds: {left: mobile() ? 0 : 416, top: 0,
         right: innerWidth, bottom: mapBottom()}};
-    }
     hits.length = 0;
     labelHits.length = 0;
     routePaths.clear();
@@ -598,7 +596,7 @@ onUnmounted(() => {
     ref="overlay"
     class="overlay"
   />
-  <ChainAnnotations v-if="annotatedSites.length && chainView" :mini="mapZoom < detailZoom" :selected="center" :active="activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain ? chainFlows : filtered" v-bind="chainView" @select="select" />
+  <ChainAnnotations v-if="chainView" :mini="mapZoom < detailZoom" :selected="center" :active="activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain && center ? chainFlows : []" v-bind="chainView" @select="select" />
   <div class="tools">
     <button
       aria-label="Fit network"

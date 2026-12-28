@@ -43,6 +43,8 @@ function fill(
   }
   return total ? Math.round((100 * used) / total) : undefined;
 }
+const measure = document.createElement("canvas").getContext("2d")!;
+measure.font = "700 11px system-ui";
 const edges = computed(() => {
   const groups = new Map<
     string,
@@ -61,7 +63,10 @@ const edges = computed(() => {
   }
   const { left, top, right, bottom } = props.bounds;
   const occupied: {x:number; y:number; halfWidth:number}[] = [];
-  return [...groups.entries()].flatMap(([id, e]) => {
+  const active = new Set(props.active);
+  const priority = (ids: string[]) => Number(ids.some(id => active.has(id)));
+  const sorted = [...groups.entries()].sort((a,b) => priority(b[1].ids) - priority(a[1].ids));
+  return sorted.flatMap(([id, e]) => {
     const a = props.matrix.transformPoint(e.from),
       b = props.matrix.transformPoint(e.to);
     const dx = b.x - a.x,
@@ -71,7 +76,7 @@ const edges = computed(() => {
       const bend = 0.24 * t * (1 - t);
       return {x: a.x + t * dx - bend * dy, y: a.y + t * dy + bend * dx};
     };
-    const inset = Math.min(115, text.length * 3.2 + 5);
+    const inset = Math.ceil(measure.measureText(text).width / 2) + 4;
     const inside = (p: {x:number; y:number}) => p.x >= left + inset && p.x <= right - inset &&
       p.y >= top + 12 && p.y <= bottom - 12;
     // Keep a direction arrow on the visible section even when its destination is offscreen.
@@ -82,15 +87,14 @@ const edges = computed(() => {
       const pos=position(t);
       if (!inside(pos)) continue;
       const distance = Math.abs(t-0.62);
-      const collisions = occupied.filter(r => Math.abs(r.x-pos.x) < r.halfWidth+inset && Math.abs(r.y-pos.y) < 16).length;
-      const score = collisions + distance;
-      if (score < cost) { best=t; cost=score; }
+      if (distance >= cost || occupied.some(r => Math.abs(r.x-pos.x) < r.halfWidth+inset && Math.abs(r.y-pos.y) < 16)) continue;
+      best=t; cost=distance;
     }
     if (best === undefined) return [];
     const angle = Math.atan2(dy + 0.24 * (1 - 2*best)*dx, dx - 0.24 * (1 - 2*best)*dy) * 180/Math.PI;
     const pos = position(best);
     occupied.push({...pos,halfWidth:inset});
-    return [{id, ...pos, text, angle, ids:e.ids, color:props.selected ? (e.to.id===props.selected || e.to.hub===props.selected ? props.inboundColor : props.outboundColor) : "#49399b"}];
+    return [{id, ...pos, halfWidth:inset, text, angle, ids:e.ids, color:props.selected ? (e.to.id===props.selected || e.to.hub===props.selected ? props.inboundColor : props.outboundColor) : "#49399b"}];
   });
 });
 const markers = computed(() => {
@@ -118,9 +122,9 @@ const markers = computed(() => {
 const cards = computed(() => {
   const bounds = props.bounds;
   const occupied = edges.value.map((e) => ({
-    x: e.x - Math.min(115, e.text.length * 3.2 + 5),
+    x: e.x - e.halfWidth,
     y: e.y - 9,
-    w: Math.min(230, e.text.length * 6.4 + 10),
+    w: 2 * e.halfWidth,
     h: 18,
   }));
   for (const m of markers.value) occupied.push({x:m.px-19,y:m.py-19,w:38,h:38});
@@ -237,10 +241,12 @@ const cards = computed(() => {
         stroke-width="1"
       />
     </g>
+    </template>
     <g v-for="e in edges" :key="e.id" :opacity="active.length && !e.ids.some(id=>active.includes(id)) ? 0.25 : 1" :transform="`translate(${e.x},${e.y})`">
       <path d="M-5,-3L3,0L-5,3Z" :fill="e.color" :transform="`rotate(${e.angle})`" />
       <text class="cargo" :data-route-group="JSON.stringify(e.ids)" :style="{fill:e.color}" text-anchor="middle" dy="-6">{{ e.text }}</text>
     </g>
+    <template v-if="!mini">
     <g
       v-for="c in cards"
       :key="'card' + c.site.id"
