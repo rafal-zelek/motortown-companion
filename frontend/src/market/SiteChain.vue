@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {PlanFocus} from "./supplyPlan";
+import PoiThroughput from "./PoiThroughput.vue";
 import RecipeBlockers from "./RecipeBlockers.vue";
 import {computed, nextTick, ref, watch} from "vue";
 import {processReadings, label, recipeItems, slotReading, type Snapshot, type Flow, type Node} from "./economy";
@@ -107,6 +108,7 @@ watch(() => props.active, async ids => {
 <template>
   <article ref="chain" class="site-chain" aria-label="Site supply chain">
     <strong class="name">{{ site.name }}</strong>
+    <PoiThroughput v-if="frame" :key="site.id" :history="stockHistory" :site="site"/>
     <div class="legend" aria-label="Route directions"><b>← Inbound</b><b>Outbound →</b></div>
     <div v-for="(groups, side) in sections" :key="side" class="stage" :class="side ? 'outbound' : 'inbound'">
       <section v-if="side === 0" class="process-node" aria-label="Production telemetry">
@@ -116,6 +118,7 @@ watch(() => props.active, async ids => {
           <strong>Slot {{ s.slot }}</strong> · {{ s.status ? slotReading(s.status) : "No status" }}
           <div v-if="s.percent !== undefined" class="progress"><progress :value="s.percent" max="100" :aria-label="'Slot '+s.slot+' progress'"/> {{ s.percent }}%</div>
           <small v-if="s.config?.speedMultiplier !== undefined">{{ rateText(undefined, s.config.speedMultiplier) }}</small>
+          <small v-if="s.baseCycles">Base recipe · {{ s.baseOutput || Number(s.baseCycles.toFixed(1)) + " cycles/h" }} at 1×</small>
           <small v-if="s.status">Flags {{ s.status.flags }}</small>
           <div v-if="s.config">
             {{ recipeItems(s.config.inputs,s.config.inputTypes).map(i=>i.qty + ' × ' + i.name).join(' + ') || '∅' }}

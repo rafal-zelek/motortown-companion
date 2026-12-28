@@ -57,7 +57,10 @@ export function processReadings(entity?: EntityProduction) {
     const progress = status?.progress;
     const percent = progress !== undefined && Number.isFinite(progress) && progress >= 0 && progress <= 1
       ? Math.round(progress * 100) : undefined;
-    return {...slot, ingredient, product, recipe: config ? (ingredient || "∅") + " → " + (product || "∅") : "No recipe",
+    const baseCycles = config && config.seconds > 0 ? 3600 / config.seconds : undefined;
+    const baseOutput = config && baseCycles ? recipeItems(config.outputs,config.outputTypes)
+      .map(item => Number((item.qty * baseCycles).toFixed(1)) + " " + item.name + "/h").join(" + ") : "";
+    return {...slot, ingredient, product, baseCycles, baseOutput, recipe: config ? (ingredient || "∅") + " → " + (product || "∅") : "No recipe",
       percent};
   }).sort((a,b) => (b.status?.progress ?? -1) - (a.status?.progress ?? -1) || a.slot - b.slot);
 }
