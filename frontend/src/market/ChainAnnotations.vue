@@ -15,7 +15,7 @@ for (const p of places) {
 import { label, recipeItems, processReadings, entitySlots, slotReading, type Flow, type Node } from "./economy";
 
 const props = defineProps<{
-  stockedOnly: boolean; mini: boolean; selected: string; active: string[]; inboundColor: string; outboundColor: string;
+  compact:boolean; stockedOnly: boolean; mini: boolean; selected: string; active: string[]; inboundColor: string; outboundColor: string;
   sites: Node[];
   flows: Flow[];
   regionLabel?: (from:string,to:string)=>string;
@@ -72,7 +72,9 @@ const edges = computed(() => {
       b = props.matrix.transformPoint(e.to);
     const dx = b.x - a.x,
       dy = b.y - a.y;
-    const parts = e.cargo.map(flow => ({
+    const selected=props.compact ? e.cargo.find(flow=>flow.id===props.active[0]) : undefined;
+    const showCaption=!props.compact || !!selected;
+    const parts = (selected ? [selected] : e.cargo).map(flow => ({
       text: label(flow.key) + " × " + flow.qty + (props.showBase
         ? " · " + baseQuote(flow.minBase, flow.maxBase) + (flow.missingBase && flow.minBase !== undefined ? " (partial)" : "")
         : "") + (props.showBase ? " · "+aiLabel(flow.from.id,flow.to.id,flow.key,flow.companyAiLoaded) : ""),
@@ -80,8 +82,8 @@ const edges = computed(() => {
       dim: props.stockedOnly && (flow.pickupStock ?? 0) <= 0,
     })).sort((a,b) => a.text.localeCompare(b.text));
     if (parts[0]?.region) parts[parts.length-1].text+=" · "+parts[0].region;
-    const layout=routeLabel(a,{x:(a.x+b.x)/2-.12*dy,y:(a.y+b.y)/2+.12*dx},b,props.bounds,parts,occupied);
-    return layout ? [{id,...layout,dim:parts.every(p=>p.dim),ids:e.ids,color:props.selected ?
+    const layout=routeLabel(a,{x:(a.x+b.x)/2-.12*dy,y:(a.y+b.y)/2+.12*dx},b,props.bounds,showCaption ? parts : [{text:"·"}],showCaption ? occupied : []);
+    return layout ? [{id,...layout,showCaption,dim:parts.every(p=>p.dim),ids:e.ids,color:props.selected ?
       (e.to.id===props.selected || e.to.hub===props.selected ? props.inboundColor : props.outboundColor) : "#49399b"}] : [];
   });
 });
@@ -110,7 +112,7 @@ const markers = computed(() => {
 const cards = computed(() => {
   const bounds = props.bounds;
   type Rect = {x:number; y:number; w:number; h:number};
-  const occupied: Rect[] = edges.value.map(e=>e.box);
+  const occupied: Rect[] = edges.value.filter(e=>e.showCaption).map(e=>e.box);
   for (const m of markers.value) occupied.push({x:m.px-19,y:m.py-19,w:38,h:38});
   const cellSize = 220;
   const occupiedGrid = new Map<string, Rect[]>();
@@ -238,7 +240,7 @@ const cards = computed(() => {
     </template>
     <g v-for="e in edges" :key="e.id" :opacity="active.length && !e.ids.some(id=>active.includes(id)) ? 0.25 : 1">
       <path d="M-5,-3L3,0L-5,3Z" :fill="e.color" :opacity="e.dim ? 0.25 : 1" :transform="`translate(${e.anchor.x} ${e.anchor.y}) rotate(${e.angle})`" />
-      <text class="cargo" :data-route-group="JSON.stringify(e.ids)" :style="{fill:e.color}" text-anchor="middle">
+      <text v-if="e.showCaption" class="cargo" :data-route-group="JSON.stringify(e.ids)" :style="{fill:e.color}" text-anchor="middle">
         <tspan v-for="(line,i) in e.lines" :key="i" :x="e.box.x+e.box.w/2" :y="e.box.y+12+i*14" :opacity="line.dim ? .25 : 1">{{line.text}}</tspan>
       </text>
     </g>
