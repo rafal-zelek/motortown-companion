@@ -543,6 +543,9 @@ async function poll() {
     error.value = "";
     if (initial) {
       center.value = hub.value?.id ?? "";
+      const requested = params.get("poi");
+      const site = requested && nodes.value.get(requested);
+      if (site) select(site);
       fit();
       if (location.hash === "#opportunities") navigatePanel("opportunities");
     }
@@ -789,7 +792,7 @@ onUnmounted(() => {
               </select>
             </label>
             <p class="route-hint">Arrows link named recipe outputs to matching recipe inputs for current orders.</p>
-            <SiteChain @pin="pinRoutes" :site="hub" :active="activeRoutes" :style="{'--inbound':inboundColor,'--outbound':outboundColor}" @highlight="highlight" :sides="sides" :cargo="filter" :observed-at="snapshot.ProductionObservedAt" @select="select" />
+            <SiteChain :frame="dedicated && live ? snapshot : undefined" @pin="pinRoutes" :site="hub" :active="activeRoutes" :style="{'--inbound':inboundColor,'--outbound':outboundColor}" @highlight="highlight" :sides="sides" :cargo="filter" :observed-at="snapshot.ProductionObservedAt" @select="select" />
           </div>
           <p v-else-if="dedicated && hubs.length" class="hint">Select a site to inspect its supply chain. Click or tap a route for details.</p>
           <p v-else>No matching hubs</p>
