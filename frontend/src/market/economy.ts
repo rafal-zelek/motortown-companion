@@ -114,7 +114,15 @@ export interface Node {
   raw: Point;
   hub: string;
 }
+const credits = new Intl.NumberFormat("en-GB");
+export function baseQuote(min?:number, max = min) {
+  if (min === undefined || max === undefined) return "Base unavailable";
+  return (min === max ? credits.format(min) : credits.format(min)+"–"+credits.format(max)) + " cr base";
+}
 export interface Flow {
+  minBase?: number;
+  maxBase?: number;
+  missingBase?: boolean;
   id: string;
   from: Node;
   to: Node;
@@ -199,7 +207,7 @@ export function network(s: Snapshot, useReference = true) {
       continue;
     }
     const id = orderFlowId(o);
-    const flow = flows.get(id) ?? {
+    const flow: Flow = flows.get(id) ?? {
       id,
       key,
       from,
@@ -211,6 +219,11 @@ export function network(s: Snapshot, useReference = true) {
       weightKnown: false,
       pickupStock: pickupStock(from.raw, o.CargoKey),
     };
+    const quote = o.Contract?.basePayment;
+    if (quote !== undefined && Number.isFinite(quote)) {
+      flow.minBase = Math.min(flow.minBase ?? quote, quote);
+      flow.maxBase = Math.max(flow.maxBase ?? quote, quote);
+    } else flow.missingBase = true;
     flow.qty += o.Qty;
     flow.n++;
     if ((o.Weight ?? 0) > 0) {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { baseQuote } from "./economy";
 import { computed } from "vue";
 import places from "../pois.json";
 import { kinds } from "../map/poi";
@@ -16,6 +17,7 @@ const props = defineProps<{
   stockedOnly: boolean; mini: boolean; selected: string; active: string[]; inboundColor: string; outboundColor: string;
   sites: Node[];
   flows: Flow[];
+  showBase?: boolean;
   matrix: DOMMatrix;
   bounds: { left: number; top: number; right: number; bottom: number };
 }>();
@@ -72,7 +74,9 @@ const edges = computed(() => {
     const dx = b.x - a.x,
       dy = b.y - a.y;
     const parts = e.cargo.map(flow => ({
-      text: label(flow.key) + " × " + flow.qty,
+      text: label(flow.key) + " × " + flow.qty + (props.showBase
+        ? " · " + baseQuote(flow.minBase, flow.maxBase) + (flow.missingBase && flow.minBase !== undefined ? " (partial)" : "")
+        : ""),
       dim: props.stockedOnly && (flow.pickupStock ?? 0) <= 0,
     })).sort((a,b) => a.text.localeCompare(b.text));
     const text = parts.map(part => part.text).join(" / ");

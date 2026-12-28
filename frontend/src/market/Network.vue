@@ -691,7 +691,7 @@ onUnmounted(() => {
     ref="overlay"
     class="overlay"
   />
-  <ChainAnnotations v-if="chainView" :stocked-only="stockedOnly" :mini="mapZoom < detailZoom" :selected="center" :active="activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain && center && !planFocus ? chainFlows : []" v-bind="chainView" @select="select" />
+  <ChainAnnotations v-if="chainView" :show-base="dedicated" :stocked-only="stockedOnly" :mini="mapZoom < detailZoom" :selected="center" :active="activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain && center && !planFocus ? chainFlows : []" v-bind="chainView" @select="select" />
   <PlanLines v-if="chainView && snapshot && planLegs.length" v-bind="chainView" :expanded="!!planFocus" :frame="snapshot" :legs="planLegs" @inspect="inspectLeg"/>
   <DriverMarkers v-if="dedicated && chainView" v-bind="chainView" :drivers="currentDrivers" :selected="selectedDriver?.id ?? ''" @select="inspectDriver"/>
   </div>
