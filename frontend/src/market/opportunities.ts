@@ -26,7 +26,7 @@ export function opportunities(data: ReturnType<typeof network>, dedicated: boole
             ? []
             : sites.filter(
                 (s) =>
-                  s.id !== site.id && bySite.get(s.id)?.some((r) => r.b[key] > 0),
+                  s.id !== site.id && (!dedicated || data.allowed?.allows(s.id,site.id,key)) && bySite.get(s.id)?.some((r) => r.b[key] > 0),
               );
           return [
             {

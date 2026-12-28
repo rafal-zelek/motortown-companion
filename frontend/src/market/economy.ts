@@ -1,3 +1,4 @@
+import { cargoAllowlist } from "./cargoChain";
 import catalog from "./catalog.json";
 type Bin = Record<string, number>;
 interface RefSite {
@@ -142,6 +143,7 @@ function namedRecipeCargo(point: Point, key: string, side: "inputs" | "outputs")
 }
 
 export function network(s: Snapshot, useReference = true) {
+  const allowed = useReference ? undefined : cargoAllowlist(s.Points);
   const nodes = new Map<string, Node>(),
     flows = new Map<string, Flow>(),
     balances: Balance[] = [];
@@ -189,7 +191,7 @@ export function network(s: Snapshot, useReference = true) {
       continue;
     }
     const key = o.CargoKey || o.Key;
-    if (!useReference && (!s.ProductionObservedAt || !o.CargoKey ||
+    if (!useReference && (!s.ProductionObservedAt || !o.CargoKey || !allowed?.allows(o.From,o.To,o.CargoKey) ||
         !((pickupStock(from.raw, o.CargoKey) ?? 0) > 0) ||
         !namedRecipeCargo(from.raw, o.CargoKey, "outputs") ||
         !namedRecipeCargo(to.raw, o.CargoKey, "inputs"))) {
@@ -227,6 +229,7 @@ export function network(s: Snapshot, useReference = true) {
     balances: balances.sort(
       (a, b) => b.gap / b.cap - a.gap / a.cap || b.gap - a.gap,
     ),
+    allowed,
     ignored,
     hubs,
   };

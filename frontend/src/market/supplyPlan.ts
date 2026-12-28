@@ -1,3 +1,4 @@
+import { cargoAllowlist } from "./cargoChain";
 import { recipeItems, type EntityConfig, type Snapshot } from "./economy";
 
 type Order = Snapshot["Orders"][number];
@@ -11,7 +12,9 @@ const distance = (o:Order) => o.Distance > 0 ? o.Distance : Infinity;
 const siteDistance = (a:Point,b:Point) => Math.hypot(a.X-b.X,a.Y-b.Y);
 
 export function supplyPlanner(frame:Snapshot) {
+  const allowed = cargoAllowlist(frame.Points);
   const sites = Object.entries(frame.Points);
+  const siteIds = sites.map(([id]) => id);
   const producers = new Map<string,{site:string; recipe:EntityConfig}[]>();
   for (const [site,p] of sites) for (const recipe of p.Entity?.configs ?? []) {
     for (const [key,qty] of Object.entries(recipe.outputs)) {
@@ -23,7 +26,7 @@ export function supplyPlanner(frame:Snapshot) {
   }
   const ready = frame.Orders.filter(o => {
     const k=o.CargoKey, a=frame.Points[o.From], b=frame.Points[o.To];
-    if (!k || !a || !b || !(o.Qty>0) || !((a.Out?.[k] ?? 0)>0)) return false;
+    if (!k || !a || !b || !allowed.allows(o.From,o.To,k) || !(o.Qty>0) || !((a.Out?.[k] ?? 0)>0)) return false;
     const stock=b.In?.[k], capacity=b.InputCap[k];
     return stock===undefined || capacity===undefined || stock<capacity;
   }).sort((a,b)=>distance(a)-distance(b) || a.ID-b.ID);
@@ -34,21 +37,26 @@ export function supplyPlanner(frame:Snapshot) {
     return {from,to,key,slot,qty,order,reason:order ? 'Ready' : stock===0 ? 'Awaiting production' : stock===undefined ? 'Pickup stock unknown' : 'Awaiting available order'};
   }
   // A category is one interchangeable recipe input. Keep the category on the edge;
-  // use the actual SKU only to validate stock for a current order.
+  // require an allowed concrete SKU for the pair before showing the category.
   function categoryLegs(to:string,recipe:EntityConfig,onlyFrom?:string) {
     const edges:PlanLeg[]=[];
     if (!Object.keys(recipe.inputTypes).length) return edges;
     for (const [type,count] of Object.entries(recipe.inputTypes)) {
       if (!(count>0)) continue;
       const key=recipeItems({}, {[type]:count})[0].key;
-      for (const [from,p] of onlyFrom ? [[onlyFrom,frame.Points[onlyFrom]] as const] : sites) {
+      for (const from of onlyFrom ? [onlyFrom] : siteIds) {
         if (to===from) continue;
-        const configs=p.Entity?.configs ?? [];
-        const typed=configs.some(c=>c.outputTypes[type]>0 && !(c.inputTypes[type]>0));
+        const skus=allowed.category(from,to,type);
+        if (!skus.length) continue;
         const matched=ready.find(o=>o.From===from && o.To===to && o.Key===key &&
-          (typed || configs.some(c=>o.CargoKey && c.outputs[o.CargoKey]>0 && !c.inputs[o.CargoKey])));
-        if (typed || matched) edges.push({from,to,key,slot:recipe.slot,qty:count,order:matched,
-          reason:matched ? 'Available category order' : 'Category dependency · no confirmed pickup'});
+          o.CargoKey && skus.includes(o.CargoKey.toLowerCase()));
+        const exportsCategory=frame.Points[from].Entity?.configs.some(c=>
+          c.outputTypes[type]>0 && !(c.inputTypes[type]>0));
+        const exportsOrder=matched?.CargoKey && frame.Points[from].Entity?.configs.some(c=>
+          c.outputs[matched.CargoKey!]>0 && !c.inputs[matched.CargoKey!]);
+        if (!exportsCategory && !exportsOrder) continue;
+        edges.push({from,to,key,slot:recipe.slot,qty:count,order:matched,
+          reason:matched ? 'Available category order' : 'Allowed cargo dependency · awaiting order'});
       }
     }
     return edges;
@@ -60,7 +68,7 @@ export function supplyPlanner(frame:Snapshot) {
         rows.set([edge.from,to,edge.key].join("/"),edge);
       for (const [key,qty] of Object.entries(recipe.inputs)) {
         for (const source of producers.get(key) ?? []) {
-          if (source.site===to || (site!==to && source.site!==site)) continue;
+          if (!allowed.allows(source.site,to,key) || source.site===to || (site!==to && source.site!==site)) continue;
           const edge=leg(source.site,to,key,recipe.slot,qty);
           if (!edge.order) rows.set([source.site,to,key].join("/"),edge);
         }
@@ -88,7 +96,7 @@ export function supplyPlanner(frame:Snapshot) {
         const qty=perCycle*cycles-stock;
         if (qty<=0) continue;
         const forced=id===focus.site && focus.key===key ? focus.from : undefined;
-        const options=(producers.get(key) ?? []).filter(x=>x.site!==id && (!forced || x.site===forced));
+        const options=(producers.get(key) ?? []).filter(x=>allowed.allows(x.site,id,key) && x.site!==id && (!forced || x.site===forced));
         const active=inputs(id,key).find(o=>options.some(x=>x.site===o.From));
         if (active) {
           const amount=Math.min(active.Qty,frame.Points[active.From].Out![key]);
@@ -127,8 +135,11 @@ export function supplyPlanner(frame:Snapshot) {
     trace(focus.site,root,1,new Set([focus.site]));
     // An explicitly inspected dependency may already have sufficient input at its receiver.
     if (focus.from && focus.key && !legs.some(l=>l.from===focus.from && l.to===focus.site && l.key===focus.key)) {
-      legs.push(leg(focus.from,focus.site,focus.key,root.slot,root.inputs[focus.key]));
-      notes.add('Input for the next cycle is already at the receiver.');
+      const selected=direct(focus.site).find(l=>l.from===focus.from && l.to===focus.site && l.key===focus.key && l.slot===focus.slot);
+      if (selected) {
+        legs.push(selected);
+        notes.add('Input for the next cycle is already at the receiver.');
+      }
     }
     return {legs,notes:[...notes]};
   }
