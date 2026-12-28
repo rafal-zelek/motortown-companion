@@ -147,7 +147,7 @@ const cards = computed(() => {
       return [];
     const readings = production(site);
     const processes = processReadings(site.raw.Entity);
-    const height = processes.length ? 54 + 40 * processes.length : 64 + 13 * Math.min(3, readings.length);
+    const height = processes.length ? 54 + 52 * processes.length : 64 + 13 * Math.min(3, readings.length);
     let best = { x: pin.x, y: pin.y },
       leastOverlap = Infinity,
       shortest = Infinity;
@@ -289,15 +289,16 @@ const cards = computed(() => {
           {{ row.value === undefined ? "No data" : row.value + "%" }}
         </text>
       </g>
-      <g v-for="(s,i) in c.processes" :key="s.slot" :transform="`translate(5,${50+40*i})`" class="process-slot">
+      <g v-for="(s,i) in c.processes" :key="s.slot" :transform="`translate(5,${50+52*i})`" class="process-slot">
         <title>Slot {{ s.slot }} · {{ s.recipe }} · {{ s.status ? slotReading(s.status) : "No status" }}</title>
         <svg :width="width-10" height="25">
           <text y="10">S{{ s.slot }} · {{ s.config ? s.ingredient || "∅" : "No recipe" }}</text>
           <text v-if="s.config" y="22">→ {{ s.product || "∅" }}</text>
         </svg>
-        <rect y="27" :width="width-48" height="5" rx="2" fill="#cfddde"/>
-        <rect v-if="s.percent !== undefined" y="27" :width="(width-48)*s.percent/100" height="5" rx="2" fill="#087d70"/>
-        <text :x="width-12" y="33" text-anchor="end">{{ s.percent === undefined ? "—" : s.percent+"%" }}</text>
+        <text v-if="s.baseCycles" y="34">Base · {{ Number(s.baseCycles.toFixed(1)) }} cycles/h</text>
+        <rect y="39" :width="width-48" height="5" rx="2" fill="#cfddde"/>
+        <rect v-if="s.percent !== undefined" y="39" :width="(width-48)*s.percent/100" height="5" rx="2" fill="#087d70"/>
+        <text :x="width-12" y="45" text-anchor="end">{{ s.percent === undefined ? "—" : s.percent+"%" }}</text>
       </g>
       <template v-if="!c.processes.length">
       <svg v-for="(reading,i) in c.readings.slice(0,3)" :key="i" x="5" :y="49+13*i" :width="width - 10" height="14">
