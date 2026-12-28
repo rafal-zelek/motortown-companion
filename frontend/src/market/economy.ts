@@ -176,10 +176,11 @@ export function network(s: Snapshot) {
       ignored++;
       continue;
     }
-    const id = [o.From, o.To, o.Key].join("/");
+    const key = o.CargoKey || o.Key;
+    const id = [o.From, o.To, key].join("/");
     const flow = flows.get(id) ?? {
       id,
-      key: o.Key,
+      key,
       from,
       to,
       n: 0,

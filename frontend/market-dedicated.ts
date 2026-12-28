@@ -29,7 +29,7 @@ interface Site {
 async function sampleProduction() {
   const url = process.env.MOTORTOWN_PRODUCTION_URL || "http://127.0.0.1:12784/cargo/production";
   try {
-    const response = await fetch(url, {redirect: "error", signal: AbortSignal.timeout(2500)});
+    const response = await fetch(url, {redirect: "error", signal: AbortSignal.timeout(6500)});
     if (!response.ok) return;
     const frame = await response.json() as {source: string; observedAt: number; sites: Record<string, EntityProduction>};
     const age = Date.now() / 1000 - frame.observedAt;
@@ -47,7 +47,7 @@ async function sampleShipping(): Promise<Shipping | undefined> {
   const origin = process.env.MOTORTOWN_PRODUCTION_URL || "http://127.0.0.1:12784";
   try {
     const response = await fetch(new URL("/cargo/shipping", origin), {
-      redirect: "error", signal: AbortSignal.timeout(2500),
+      redirect: "error", signal: AbortSignal.timeout(6500),
     });
     if (!response.ok) return;
     const frame = await response.json() as Shipping;
@@ -58,11 +58,23 @@ async function sampleShipping(): Promise<Shipping | undefined> {
   }
 }
 
+// Retain a supplemental frame only inside the same freshness window as the exporter.
+function recent<T extends { observedAt: number }>(load: () => Promise<T | undefined>) {
+  let previous: T | undefined;
+  return async () => {
+    previous = await load() ?? previous;
+    if (previous && Date.now() / 1000 - previous.observedAt <= 40) return previous;
+    previous = undefined;
+  };
+}
+const currentProduction = recent(sampleProduction);
+const currentShipping = recent(sampleShipping);
+
 async function sample(): Promise<Snapshot> {
   const key = process.env.MOTORTOWN_API_KEY;
   if (!key || !process.env.MOTORTOWN_API_URL)
     throw Error("Game API unconfigured");
-  const [production, shipping, res] = await Promise.all([sampleProduction(), sampleShipping(), fetch(
+  const [production, shipping, res] = await Promise.all([currentProduction(), currentShipping(), fetch(
     new URL("/delivery/sites", process.env.MOTORTOWN_API_URL),
     {
       headers: { "X-API-Key": key },

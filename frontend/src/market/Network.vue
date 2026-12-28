@@ -182,8 +182,9 @@ const inspectedOrderId = ref<number>();
 const pinnedContracts = computed(() => {
   const flow = pinned.value;
   return flow ? (snapshot.value?.Orders ?? []).filter(o =>
-    o.From===flow.from.id && o.To===flow.to.id && o.Key===flow.key && o.Qty>0) : [];
+    o.From===flow.from.id && o.To===flow.to.id && (o.CargoKey || o.Key)===flow.key && o.Qty>0) : [];
 });
+const selectedOrder = computed(() => pinnedContracts.value.find(o => o.ID === inspectedOrderId.value));
 const activeRoutes = computed(() => hoveredRoutes.value.length ? hoveredRoutes.value : pinned.value ? [pinned.value.id] : []);
 function pinRoutes(ids:string[]) {
   inspectedOrderId.value = undefined;
@@ -465,10 +466,11 @@ function inspectOrder(order: Snapshot["Orders"][number]) {
   const source = nodes.value.get(order.From);
   if (!source) return;
   select(source);
-  const routeId = [order.From, order.To, order.Key].join("/");
+  const routeId = [order.From, order.To, order.CargoKey || order.Key].join("/");
   route.value = routeId;
   pinRoutes([routeId]);
   inspectedOrderId.value = order.ID;
+  void nextTick(() => scroll.value?.scrollTo(0, 0));
 }
 function deselect() {
   center.value = "";
@@ -496,6 +498,12 @@ function zoomMap(delta: number) {
   input.scale(delta, x, y);
 }
 function pickup(n: Node) {
+  if (dedicated) {
+    const x = mobile() ? innerWidth / 2 : (innerWidth + 416) / 2;
+    cam.lock([n.x, n.y], x, mapBottom() / 2);
+    draw();
+    return;
+  }
   location.assign("/?pickup=" + n.x + "," + n.y);
 }
 watch([filter, query], () => {
@@ -685,11 +693,12 @@ onUnmounted(() => {
         <div v-if="chosen" class="chosen">
           <button aria-label="Clear selection" @click="show(chosen)">
             <X :size="16" /></button
-          ><strong>{{ chosen.qty }} × {{ label(chosen.key) }}</strong>
+          ><strong v-if="selectedOrder && pinned?.id === chosen.id">#{{ selectedOrder.ID }} · {{ selectedOrder.Qty }} × {{ label(chosen.key) }}</strong>
+          <strong v-else>{{ chosen.qty }} × {{ label(chosen.key) }}</strong>
           <p>{{ chosen.from.name }} → {{ chosen.to.name }}</p>
           <div class="actions">
             <button @click="pickup(chosen.from)">
-              <MapPin :size="14" />Pickup</button
+              <MapPin :size="14" />{{ dedicated ? "Locate pickup" : "Pickup" }}</button
             ><button @click="select(chosen.to)">Next hub →</button>
           </div>
         </div>

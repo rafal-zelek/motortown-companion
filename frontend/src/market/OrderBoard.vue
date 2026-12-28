@@ -8,7 +8,9 @@ defineEmits<{ inspect: [order: Order] }>();
 const sort = ref("pay");
 const availability = ref("available");
 const limit = ref(15);
-watch(() => [props.site, props.cargo, props.search, sort.value, availability.value], () => { limit.value = 15; });
+const stockedOnly = ref(false);
+const stock = (order: Order) => order.CargoKey ? props.frame.Points[order.From]?.Out?.[order.CargoKey] : undefined;
+watch(() => [props.site, props.cargo, props.search, sort.value, availability.value, stockedOnly.value], () => { limit.value = 15; });
 const fmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 const money = (value: number | undefined) => value === undefined ? "Unreported" : fmt.format(value) + " cr";
 const siteName = (id: string) => props.frame.Points[id]?.Name || id;
@@ -17,6 +19,7 @@ const rows = computed(() => {
   const result = props.frame.Orders.filter(o =>
     (!props.site || props.site === o.From || props.site === o.To) &&
     (!props.cargo || props.cargo === o.Key || props.cargo === o.CargoKey) &&
+    (!stockedOnly.value || (stock(o) ?? 0) > 0) &&
     (availability.value === "all" || o.Qty > 0) &&
     (!search || [String(o.ID), "#" + o.ID, siteName(o.From), siteName(o.To), o.Key,
       o.CargoKey && label(o.CargoKey)].some(value => value?.toLowerCase().includes(search)))
@@ -46,16 +49,17 @@ const ledger = computed(() => props.frame.Ledger && props.now / 1000 - props.fra
       </label>
       <label>Show <select v-model="availability"><option value="available">Available</option><option value="all">All orders</option></select></label>
     </div>
+    <label class="stock-filter"><input v-model="stockedOnly" type="checkbox"> Only with stock at pickup</label>
     <p>Base payment is the server’s quote. Bonuses and operating costs can change what you earn.</p>
     <p v-if="!rows.length">No orders match the current filters.</p>
     <article v-for="{order, base, km, perKm} in rows.slice(0,limit)" :key="order.ID">
       <div class="line"><strong>#{{ order.ID }} · {{ order.CargoKey ? label(order.CargoKey) : label(order.Key) }}</strong>
         <span>{{ money(base) }} base</span></div>
       <div>{{ siteName(order.From) }} → {{ siteName(order.To) }}</div>
-      <small>{{ order.Qty }} available<template v-if="order.Contract"> of {{ order.Contract.total }}</template>
+      <small>{{ order.Qty >= 0 ? order.Qty + " available" : "Availability unreported" }}<template v-if="order.Contract"> of {{ order.Contract.total }}</template>
         · {{ km ? (km < 1 ? fmt.format(km * 1000) + ' m' : fmt.format(km) + ' km') + ' route' : 'Route distance unreported' }}
         <template v-if="perKm !== undefined"> · {{ fmt.format(perKm) }} base cr/km</template></small>
-      <small v-if="order.CargoKey">{{ label(order.Key) }}<template v-if="order.TariffPerKm !== undefined"> · Cargo tariff {{ fmt.format(order.TariffPerKm) }} cr/km</template></small>
+      <small v-if="order.CargoKey">Pickup stock: {{ stock(order) ?? "unreported" }} · {{ label(order.Key) }}<template v-if="order.TariffPerKm !== undefined"> · Cargo tariff {{ fmt.format(order.TariffPerKm) }} cr/km</template></small>
       <button v-if="order.Qty > 0 && frame.Points[order.From] && frame.Points[order.To]" @click="$emit('inspect',order)">Show route</button>
     </article>
     <button v-if="rows.length > limit" @click="limit += 30">Show more · {{ rows.length - limit }} remaining</button>
@@ -86,6 +90,7 @@ h4{margin:8px 0 2px}
 summary{cursor:pointer;font-size:14px;font-weight:700}
 .choices,.line{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .choices{margin-top:10px;flex-wrap:wrap}
+.stock-filter{display:flex;align-items:center;margin-top:8px}
 label,small,p{font-size:12px;color:#496077}
 label{display:grid;gap:3px}
 select,button{font:inherit;border:1px solid #bdcdd5;border-radius:6px;padding:4px 7px;background:white;color:#174e59}
