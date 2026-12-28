@@ -2,8 +2,8 @@
 import {computed} from "vue";
 import {processReadings, label, recipeItems, slotReading, type Flow, type Node} from "./economy";
 
-const props = defineProps<{site: Node; sides: Flow[][]; cargo: string; observedAt?: number}>();
-defineEmits<{select: [node: Node]}>();
+const props = defineProps<{site: Node; active: string[]; sides: Flow[][]; cargo: string; observedAt?: number}>();
+defineEmits<{select: [node: Node]; highlight: [ids: string[]]}>();
 const slots = computed(() => props.site.raw.Entity ? processReadings(props.site.raw.Entity) : []);
 const columns = computed(() => props.sides.map((flows, side) => {
   const raw = props.site.raw;
@@ -24,7 +24,8 @@ const columns = computed(() => props.sides.map((flows, side) => {
 <template>
   <article class="site-chain" aria-label="Site supply chain">
     <strong class="name">{{ site.name }}</strong>
-    <div v-for="(rows, side) in columns" :key="side" class="stage">
+    <div class="legend" aria-label="Route directions"><b>← Inbound</b><b>Outbound →</b></div>
+    <div v-for="(rows, side) in columns" :key="side" class="stage" :class="side ? 'outbound' : 'inbound'">
       <section v-if="side === 1" class="process-node" aria-label="Production telemetry">
         <b>Production</b>
         <small v-if="observedAt && site.raw.Entity">Game sample · {{ new Date(observedAt * 1000).toLocaleTimeString() }}</small>
@@ -54,9 +55,15 @@ const columns = computed(() => props.sides.map((flows, side) => {
           <span v-if="row.qty !== undefined || row.cap !== undefined">Stock {{ row.qty ?? '—' }} / {{ row.cap ?? '—' }}</span>
         </div>
         <small v-for="r in row.recipes" :key="r.slot">Slot {{ r.slot }} · {{ side ? 'produces' : 'uses' }} {{ r.qty }} per cycle</small>
-        <button v-for="{flow,peer} in row.links" :key="flow.id" @click="$emit('select',peer)">
+        <div v-for="{flow,peer} in row.links" :key="flow.id" class="contract-line">
+        <button class="contract" :data-flow-id="flow.id"
+          :class="{highlighted:active.includes(flow.id), muted:active.length && !active.includes(flow.id)}"
+          @pointerenter="($event.pointerType === 'mouse') && $emit('highlight',[flow.id])" @pointerleave="$emit('highlight',[])"
+          @focus="$emit('highlight',[flow.id])" @blur="$emit('highlight',[])" @click="$emit('highlight',[flow.id])">
           {{ side ? 'To' : 'From' }} {{ peer.name }} · {{ flow.qty }} cargo available · {{ flow.n }} {{ flow.n === 1 ? 'contract' : 'contracts' }}
         </button>
+        <button class="peer" :aria-label="'Open '+peer.name" @click="$emit('select',peer)">→</button>
+        </div>
       </div>
     </div>
   </article>
@@ -70,6 +77,9 @@ const columns = computed(() => props.sides.map((flows, side) => {
 .cargo-row{padding:4px 0;border-bottom:1px solid #dae2e7}
 .cargo-row>div{display:flex;justify-content:space-between;gap:6px}
 .cargo-row button{font:inherit;text-align:left;color:#185263;background:#eef5f5;border:0;border-radius:4px;padding:4px}
+.legend{display:flex;gap:14px}.legend b:first-child{color:var(--inbound)}.legend b:last-child{color:var(--outbound)}
+.stage.inbound{--direction:var(--inbound)}.stage.outbound{--direction:var(--outbound)}
+.stage{border-left-color:var(--direction)}.cargo-row .contract{border-left:4px solid var(--direction);color:var(--direction)}.cargo-row .contract-line{display:grid;grid-template-columns:1fr 30px;gap:4px}.contract-line .peer{text-align:center}.contract.highlighted{outline:2px solid var(--direction);background:white}.contract.muted{opacity:.68}
 .progress{display:flex;align-items:center;gap:6px;color:#175e56}.progress progress{height:8px;accent-color:#087d70}
 small{display:block;color:#54687a}
 </style>
