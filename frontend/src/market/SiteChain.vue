@@ -3,7 +3,7 @@ import {computed} from "vue";
 import {processReadings, label, recipeItems, slotReading, type Flow, type Node} from "./economy";
 
 const props = defineProps<{site: Node; active: string[]; sides: Flow[][]; cargo: string; observedAt?: number}>();
-defineEmits<{select: [node: Node]; highlight: [ids: string[]]}>();
+defineEmits<{select: [node: Node]; highlight: [ids: string[]]; pin: [ids: string[]]}>();
 const slots = computed(() => props.site.raw.Entity ? processReadings(props.site.raw.Entity) : []);
 const columns = computed(() => props.sides.map((flows, side) => {
   const raw = props.site.raw;
@@ -59,7 +59,7 @@ const columns = computed(() => props.sides.map((flows, side) => {
         <button class="contract" :data-flow-id="flow.id"
           :class="{highlighted:active.includes(flow.id), muted:active.length && !active.includes(flow.id)}"
           @pointerenter="($event.pointerType === 'mouse') && $emit('highlight',[flow.id])" @pointerleave="$emit('highlight',[])"
-          @focus="$emit('highlight',[flow.id])" @blur="$emit('highlight',[])" @click="$emit('highlight',[flow.id])">
+          @focus="$emit('highlight',[flow.id])" @blur="$emit('highlight',[])" @click="$emit('pin',[flow.id])">
           {{ side ? 'To' : 'From' }} {{ peer.name }} · {{ flow.qty }} cargo available · {{ flow.n }} {{ flow.n === 1 ? 'contract' : 'contracts' }}
         </button>
         <button class="peer" :aria-label="'Open '+peer.name" @click="$emit('select',peer)">→</button>
