@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { label, type Snapshot } from "./economy";
+import { label, pickupStock, type Snapshot } from "./economy";
 
 type Order = Snapshot["Orders"][number];
 const props = defineProps<{ frame: Snapshot; site: string; cargo: string; search: string; now: number }>();
@@ -8,8 +8,8 @@ defineEmits<{ inspect: [order: Order] }>();
 const sort = ref("pay");
 const availability = ref("available");
 const limit = ref(15);
-const stockedOnly = ref(false);
-const stock = (order: Order) => order.CargoKey ? props.frame.Points[order.From]?.Out?.[order.CargoKey] : undefined;
+const stockedOnly = defineModel<boolean>("stockedOnly", { required: true });
+const stock = (order: Order) => pickupStock(props.frame.Points[order.From], order.CargoKey);
 watch(() => [props.site, props.cargo, props.search, sort.value, availability.value, stockedOnly.value], () => { limit.value = 15; });
 const fmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 const money = (value: number | undefined) => value === undefined ? "Unreported" : fmt.format(value) + " cr";
