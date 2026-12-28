@@ -1,0 +1,187 @@
+import catalog from "./catalog.json";
+type Bin = Record<string, number>;
+interface RefSite {
+  name: string;
+  inputs: Bin;
+  outputs: Bin;
+  recipes: { a: Bin; b: Bin; sec: number }[];
+}
+const known = catalog.sites as unknown as Record<string, RefSite>;
+export const label = (key: string) =>
+  (catalog.names as Record<string, string>)[key] ?? key;
+export interface EntityConfig {
+  slot: number;
+  seconds: number;
+  inputs: Bin;
+  inputTypes: Bin;
+  outputs: Bin;
+  outputTypes: Bin;
+}
+export interface EntityStatus {
+  slot: number;
+  progress: number;
+  speed: number;
+  flags: number;
+}
+export interface EntityProduction {
+  configs: EntityConfig[];
+  statuses: EntityStatus[];
+}
+// MotorTown SDK: EDeliveryCargoType.
+const cargoTypes = ["None","CourierPackage","SmallPackage","LargePackage","FinalProduct","Sand","Stone","Coal","Concrete","Container","Log","Wood","Garbage","Furniture","Food","MilitarySupply"];
+export function recipeItems(items: Bin, types: Bin) {
+  return [
+    ...Object.entries(items).map(([key, qty]) => ({key, qty, name: label(key)})),
+    ...Object.entries(types).map(([key, qty]) => ({key: "Cargo type · " + (cargoTypes[Number(key)] ?? key), qty, name: "Cargo type · " + (cargoTypes[Number(key)] ?? key)})),
+  ];
+}
+export function entitySlots(entity: EntityProduction) {
+  const statuses = new Map(entity.statuses.map(status => [status.slot, status]));
+  const configs = new Map(entity.configs.map(config => [config.slot, config]));
+  return [...new Set([...configs.keys(), ...statuses.keys()])].sort((a,b) => a-b).map(slot => ({
+    slot, config: configs.get(slot), status: statuses.get(slot),
+  }));
+}
+export function slotReading(status: EntityStatus) {
+  return "Progress " + Number(status.progress.toFixed(3)) + " · " + Number(status.speed.toFixed(3)) + "×";
+}
+interface Point {
+  X: number;
+  Y: number;
+  Class: string;
+  Name?: string;
+  Share: string[] | null;
+  In: Bin | null;
+  Out: Bin | null;
+  InputCap: Bin;
+  OutputCap: Bin;
+  Production: number[] | null;
+  Entity?: EntityProduction;
+}
+export interface Snapshot {
+  timestamp: number;
+  State: string;
+  OrderCount: number;
+  PointCount: number;
+  ProductionObservedAt?: number;
+  Points: Record<string, Point>;
+  Orders: {
+    ID: number;
+    Key: string;
+    From: string;
+    To: string;
+    Qty: number;
+    Weight?: number;
+    Distance: number;
+    Flags: number;
+  }[];
+}
+export interface Node {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  ref?: RefSite;
+  raw: Point;
+  hub: string;
+}
+export interface Flow {
+  id: string;
+  from: Node;
+  to: Node;
+  key: string;
+  qty: number;
+  n: number;
+  km: number;
+  weightKg: number;
+  weightKnown: boolean;
+}
+export interface Balance {
+  site: Node;
+  key: string;
+  qty: number;
+  cap: number;
+  output: boolean;
+  gap: number;
+}
+export function network(s: Snapshot) {
+  const nodes = new Map<string, Node>(),
+    flows = new Map<string, Flow>(),
+    balances: Balance[] = [];
+  for (const [id, p] of Object.entries(s.Points)) {
+    const ref = known[id];
+    const site = {
+      id,
+      ref,
+      name:
+        p.Name ?? ref?.name ??
+        p.Class.replace(/_C$/, "")
+          .replace(/_DeliveryPoint/, " Depot")
+          .replace(/^Store_/, "")
+          .replace(/([a-z])([A-Z])/g, "$1 $2") +
+          " · " +
+          id.slice(0, 4),
+      x: p.X,
+      y: p.Y,
+      raw: p,
+      hub: p.Share?.length === 1 && s.Points[p.Share[0]] ? p.Share[0] : id,
+    };
+    nodes.set(id, site);
+    for (const output of [false, true])
+      for (const [key, qty] of Object.entries((output ? p.Out : p.In) ?? {})) {
+        const cap = output
+          ? p.OutputCap[key] || ref?.outputs[key]
+          : p.InputCap[key] || ref?.inputs[key];
+        if (cap && cap > 0)
+          balances.push({
+            site,
+            key,
+            qty,
+            cap,
+            output,
+            gap: output ? qty - Math.floor(cap / 2) : Math.ceil(cap / 2) - qty,
+          });
+      }
+  }
+  let ignored = 0;
+  for (const o of s.Orders) {
+    const from = nodes.get(o.From),
+      to = nodes.get(o.To);
+    if (!from || !to || !o.Key || o.Qty <= 0) {
+      ignored++;
+      continue;
+    }
+    const id = [o.From, o.To, o.Key].join("/");
+    const flow = flows.get(id) ?? {
+      id,
+      key: o.Key,
+      from,
+      to,
+      n: 0,
+      qty: 0,
+      km: o.Distance / 100000,
+      weightKg: 0,
+      weightKnown: false,
+    };
+    flow.qty += o.Qty;
+    flow.n++;
+    if ((o.Weight ?? 0) > 0) {
+      flow.weightKg += o.Weight ?? 0;
+      flow.weightKnown = true;
+    }
+    flows.set(id, flow);
+  }
+  const links = [...flows.values()].sort((a, b) => b.n - a.n || a.km - b.km);
+  const hubs = new Map<string, number>();
+  for (const l of links)
+    for (const d of [l.from.hub, l.to.hub]) hubs.set(d, (hubs.get(d) || 0) + 1);
+  return {
+    nodes,
+    links,
+    balances: balances.sort(
+      (a, b) => b.gap / b.cap - a.gap / a.cap || b.gap - a.gap,
+    ),
+    ignored,
+    hubs,
+  };
+}
