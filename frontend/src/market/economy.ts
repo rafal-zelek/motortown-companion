@@ -42,6 +42,20 @@ export function entitySlots(entity: EntityProduction) {
     slot, config: configs.get(slot), status: statuses.get(slot),
   }));
 }
+export function processReadings(entity?: EntityProduction) {
+  if (!entity) return [];
+  return entitySlots(entity).map(slot => {
+    const {config,status} = slot;
+    const items = (out:boolean) => config ? recipeItems(out ? config.outputs : config.inputs,
+      out ? config.outputTypes : config.inputTypes).map(i => i.qty + " × " + i.name.replace(/^Cargo type · /,"")).join(" + ") : "";
+    const ingredient = items(false), product = items(true);
+    const progress = status?.progress;
+    const percent = progress !== undefined && Number.isFinite(progress) && progress >= 0 && progress <= 1
+      ? Math.round(progress * 100) : undefined;
+    return {...slot, ingredient, product, recipe: config ? (ingredient || "∅") + " → " + (product || "∅") : "No recipe",
+      percent};
+  }).sort((a,b) => (b.status?.progress ?? -1) - (a.status?.progress ?? -1) || a.slot - b.slot);
+}
 export function slotReading(status: EntityStatus) {
   return "Progress " + Number(status.progress.toFixed(3)) + " · " + Number(status.speed.toFixed(3)) + "×";
 }

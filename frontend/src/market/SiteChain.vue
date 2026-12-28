@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import {computed} from "vue";
-import {entitySlots, label, recipeItems, slotReading, type Flow, type Node} from "./economy";
+import {processReadings, label, recipeItems, slotReading, type Flow, type Node} from "./economy";
 
 const props = defineProps<{site: Node; sides: Flow[][]; cargo: string; observedAt?: number}>();
 defineEmits<{select: [node: Node]}>();
-const slots = computed(() => props.site.raw.Entity ? entitySlots(props.site.raw.Entity) : []);
+const slots = computed(() => props.site.raw.Entity ? processReadings(props.site.raw.Entity) : []);
 const columns = computed(() => props.sides.map((flows, side) => {
   const raw = props.site.raw;
   const stock = (side ? raw.Out : raw.In) ?? {};
@@ -30,6 +30,7 @@ const columns = computed(() => props.sides.map((flows, side) => {
         <small v-if="observedAt && site.raw.Entity">Game sample · {{ new Date(observedAt * 1000).toLocaleTimeString() }}</small>
         <div v-for="s in slots" :key="s.slot" class="slot">
           <strong>Slot {{ s.slot }}</strong> · {{ s.status ? slotReading(s.status) : "No status" }}
+          <div v-if="s.percent !== undefined" class="progress"><progress :value="s.percent" max="100" :aria-label="'Slot '+s.slot+' progress'"/> {{ s.percent }}%</div>
           <small v-if="s.status">Flags {{ s.status.flags }}</small>
           <div v-if="s.config">
             {{ recipeItems(s.config.inputs,s.config.inputTypes).map(i=>i.qty + ' × ' + i.name).join(' + ') || '∅' }}
@@ -69,5 +70,6 @@ const columns = computed(() => props.sides.map((flows, side) => {
 .cargo-row{padding:4px 0;border-bottom:1px solid #dae2e7}
 .cargo-row>div{display:flex;justify-content:space-between;gap:6px}
 .cargo-row button{font:inherit;text-align:left;color:#185263;background:#eef5f5;border:0;border-radius:4px;padding:4px}
+.progress{display:flex;align-items:center;gap:6px;color:#175e56}.progress progress{height:8px;accent-color:#087d70}
 small{display:block;color:#54687a}
 </style>
