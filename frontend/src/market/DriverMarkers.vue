@@ -33,7 +33,7 @@ const markers = computed(() => {
     return {...m,tag:undefined,summary};
   }).reverse();
 });
-const description = (d:Driver) => [d.kind === "ai" ? "AI driver" : "Player", d.name, d.vehicle,
+const description = (d:Driver) => [d.kind === "ai" ? "Company AI" : "Player", d.name, d.vehicle,
   d.cargo?.map(c => label(c.key) + " × " + c.qty).join(", ") || (d.cargo ? "No cargo" : "Cargo unreported")].filter(Boolean).join(" · ");
 </script>
 <template>

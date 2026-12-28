@@ -21,7 +21,7 @@ const metricInfo: Record<string, [string, string]> = {
   sites: ["Sites", "sites"], orders: ["Orders", "orders"],
   availableOrders: ["Orders with cargo available", "orders"],
   available: ["Available cargo", "units"], total: ["Contract quantity", "units"],
-  base: ["Base payment", "cr"], ai: ["AI drivers", "drivers"], players: ["Players", "players"],
+  base: ["Base payment", "cr"], companyAi: ["Player-company AI drivers", "drivers"], players: ["Players", "players"],
   speed: ["Speed", "km/h"], heading: ["Heading", "°"], cargo: ["Cargo on board", "units"],
   liquid: ["Liquid on board", "volume"], x: ["Position X", "cm"], y: ["Position Y", "cm"],
 };
@@ -111,7 +111,7 @@ export class MarketHistory {
       ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS frames_time ON frames(at);`);
     this.insert = this.db.prepare("INSERT OR REPLACE INTO frames VALUES (?, ?, ?, ?, ?)");
-    this.query = this.db.prepare("SELECT at,payload FROM frames WHERE kind=? AND shard=? AND at BETWEEN ? AND ? ORDER BY at");
+    this.query = this.db.prepare("SELECT at,source,payload FROM frames WHERE kind=? AND shard=? AND at BETWEEN ? AND ? ORDER BY at");
     this.purge = this.db.prepare("DELETE FROM frames WHERE at < ?");
   }
   private batch(write: () => void) {
@@ -156,7 +156,7 @@ export class MarketHistory {
   recordDrivers(frame: DriverFrame) {
     const drivers: Entities = new Map();
     const counts: Metrics = {players: frame.drivers.filter(d => d.kind === "player").length};
-    if (frame.coverage === "all") counts.ai = frame.drivers.filter(d => d.kind === "ai").length;
+    if (frame.coverage === "all") counts.companyAi = frame.drivers.filter(d => d.kind === "ai").length;
     for (const driver of frame.drivers) {
       const metrics: Metrics = {};
       add(metrics, "x", driver.x);
@@ -177,15 +177,17 @@ export class MarketHistory {
     }
     this.batch(() => {
       this.save("overview", "drivers", frame.observedAt, new Map([["server", counts]]));
-      this.save("driver", "drivers", frame.observedAt, drivers);
+      this.save("driver", "player-fleet", frame.observedAt, drivers);
     });
   }
   read(kind: Kind, id: string, seconds: number, to = Math.floor(Date.now()/1000)) {
     const from = to - seconds, series = new Map<string, Series>();
     for (const row of this.query.iterate(kind, shard(id), from, to)) {
+      if (kind === "driver" && id.startsWith("ai:") && row.source !== "player-fleet") continue;
       const entities = JSON.parse(inflateRawSync(row.payload as Uint8Array).toString()) as Record<string, Metrics>;
       if (!Object.hasOwn(entities, id)) continue;
       for (const [key, value] of Object.entries(entities[id])) {
+        if (kind === "overview" && key === "ai") continue; // Earlier samples counted street traffic.
         const [label, unit] = describe(key);
         const item = series.get(key) ?? {key, label, unit, points: []};
         item.points.push([row.at as number, value]);

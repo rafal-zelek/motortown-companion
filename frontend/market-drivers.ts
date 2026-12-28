@@ -28,6 +28,41 @@ async function officialPlayers(): Promise<DriverFrame> {
   return {observedAt: Date.now()/1000, coverage:"players", drivers};
 }
 
+interface Company {
+  name?: string;
+  owner?: string;
+  players?: unknown[];
+  vehicles?: {vehicle_id: string}[];
+}
+
+async function companyDrivers(frame: DriverFrame): Promise<DriverFrame> {
+  const people = frame.drivers.filter(d => d.kind === "player");
+  // The exporter uses actor names for traffic and positive vehicle IDs for registered vehicles.
+  const candidates = frame.drivers.filter(d => d.kind === "ai" && /^ai:[1-9]\d*$/.test(d.id));
+  if (!candidates.length) return {...frame, drivers:people, coverage:"all"};
+  try {
+    const response = await fetch(new URL("/company/list", process.env.MOTORTOWN_API_URL), {
+      headers: {"X-API-Key": process.env.MOTORTOWN_API_KEY ?? ""},
+      redirect: "error", signal: AbortSignal.timeout(4500),
+    });
+    if (!response.ok) throw Error("Company roster unavailable");
+    // Match int64 vehicle identifiers without converting them through a JS float.
+    const reply = JSON.parse(await response.text(), (key, value, context?: {source?:string}) =>
+      key === "vehicle_id" && typeof value === "number" ? context?.source : value
+    ) as {succeeded:boolean; data:{companies:Company[]}};
+    if (!reply.succeeded || !Array.isArray(reply.data?.companies)) throw Error("Invalid company roster");
+    const fleet = new Map<string,string>();
+    for (const company of reply.data.companies) {
+      if (!company.owner?.trim() && !company.players?.length) continue;
+      for (const vehicle of company.vehicles ?? []) fleet.set("ai:" + vehicle.vehicle_id, company.name || "Company");
+    }
+    const ai = candidates.filter(d => fleet.has(d.id)).map(d => ({...d, name:fleet.get(d.id)!}));
+    return {...frame, drivers:[...people, ...ai], coverage:"all"};
+  } catch {
+    return {...frame, drivers:people, coverage:"players"};
+  }
+}
+
 async function sampleDrivers(): Promise<DriverFrame> {
   const origin = process.env.MOTORTOWN_PRODUCTION_URL || "http://127.0.0.1:12784";
   try {
@@ -35,7 +70,7 @@ async function sampleDrivers(): Promise<DriverFrame> {
     if (response.ok) {
       const frame = await response.json() as DriverFrame;
       const age = Date.now()/1000 - frame.observedAt;
-      if (age >= -2 && age < 20 && Array.isArray(frame.drivers)) return {...frame, coverage:"all"};
+      if (age >= -2 && age < 20 && Array.isArray(frame.drivers)) return companyDrivers(frame);
     }
   } catch {
     // When the exporter is offline, the game's player list still supplies live positions.
@@ -55,7 +90,7 @@ export function driverFeed() {
         const previous = new Map(cached.drivers.map(d=>[d.id,d]));
         for (const d of frame.drivers) {
           const last = previous.get(d.id);
-          if (!last || elapsed < 1 || elapsed > 10 || last.vehicle !== d.vehicle) continue;
+          if (d.heading !== undefined || d.speedKmh !== undefined || !last || elapsed < 1 || elapsed > 10 || last.vehicle !== d.vehicle) continue;
           const dx = d.x-last.x, dy = d.y-last.y;
           const distance = Math.hypot(dx,dy);
           const kmh = distance * 0.036 / elapsed;

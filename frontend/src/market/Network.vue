@@ -689,7 +689,7 @@ onUnmounted(() => {
     </div>
     <section v-if="selectedDriver" class="driver-info" aria-label="Driver details">
       <button class="unpin" aria-label="Close driver details" @click="selectedDriver=undefined"><X :size="15"/></button>
-      <strong>{{ selectedDriver.kind==='ai' ? 'AI driver' : 'Player' }} · {{ driver?.name || selectedDriver.name }}</strong>
+      <strong>{{ selectedDriver.kind==='ai' ? 'Company AI' : 'Player' }} · {{ driver?.name || selectedDriver.name }}</strong>
       <template v-if="driver">
         <div>{{ driver.vehicle || (driver.kind==='player' ? 'On foot' : 'Vehicle unreported') }}<template v-if="driver.speedKmh !== undefined"> · {{ Math.round(driver.speedKmh) }} km/h</template></div>
         <div>{{ driver.cargo?.length ? driver.cargo.map(c=>label(c.key) + ' × ' + c.qty).join(', ') : driver.cargo ? 'No cargo' : 'Cargo unreported' }}</div>
@@ -751,7 +751,7 @@ onUnmounted(() => {
     <div ref="scroll" class="scroll">
       <div v-if="dedicated" class="telemetry-panel">
         <small v-if="!driverFrame || now / 1000 - driverFrame.observedAt > 20">Driver telemetry unavailable</small>
-        <small v-else>{{ currentDrivers.filter(d=>d.kind==='player').length }} players · {{ driverFrame.coverage==='players' ? 'AI telemetry unavailable' : currentDrivers.filter(d=>d.kind==='ai').length + ' AI drivers' }}</small>
+        <small v-else>{{ currentDrivers.filter(d=>d.kind==='player').length }} players · {{ driverFrame.coverage==='players' ? 'Company AI unavailable' : currentDrivers.filter(d=>d.kind==='ai').length + ' company AI' }}</small>
         <details :open="historyOpen" @toggle="historyOpen = ($event.currentTarget as HTMLDetailsElement).open">
           <summary>Telemetry history</summary>
           <select v-if="historyOptions.length>1" v-model="historyKind" aria-label="History entity"><option v-for="t in historyOptions" :key="t.kind" :value="t.kind">{{ t.name }}</option></select>
