@@ -695,6 +695,15 @@ onUnmounted(() => {
   <PlanLines v-if="chainView && snapshot && planLegs.length" v-bind="chainView" :expanded="!!planFocus" :frame="snapshot" :legs="planLegs" @inspect="inspectLeg"/>
   <DriverMarkers v-if="dedicated && chainView" v-bind="chainView" :drivers="currentDrivers" :selected="selectedDriver?.id ?? ''" @select="inspectDriver"/>
   </div>
+  <aside class="route-legend" aria-label="Map route legend">
+    <template v-if="inspectChain">
+      <span><i :style="{color:inboundColor}"/>Inbound to POI</span>
+      <span><i :style="{color:outboundColor}"/>Outbound from POI</span>
+    </template>
+    <span v-else><i style="color:#5442bb"/>Delivery route</span>
+    <span v-if="planLegs.some(leg => leg.order)"><i style="color:#08765d"/>Ready for pickup</span>
+    <span v-if="planLegs.some(leg => !leg.order)"><i class="waiting"/>Allowed · awaiting pickup</span>
+  </aside>
   <div class="tools">
     <button
       aria-label="Fit network"
@@ -862,6 +871,32 @@ onUnmounted(() => {
 .history-link{cursor:pointer;border:0;background:none;color:#075d6a;text-decoration:underline;font:inherit;padding:4px 0}
 .driver-info,.telemetry-panel{font-size:13px;padding:7px 8px}.driver-info{background:#edf4fa;border-left:4px solid #194c98}.telemetry-panel small{color:#496477}.telemetry-panel summary{cursor:pointer;font-weight:650;margin:5px 0}.telemetry-panel select{max-width:100%}
 .sheet-handle,.collapsed-context{display:none}.route-hint{color:#496477;font-size:12px}.route-details{flex:none;padding:7px 8px;border-left:4px solid var(--route-color);background:#f1f5f6;font-size:12px;line-height:1.35}.route-details strong{display:block}.route-details select{max-width:100%;font-size:12px}.contract-list{max-height:90px;overflow:auto}.contract-list .inspected{background:#dcefeb;font-weight:650}.contract-list summary{cursor:pointer}.unpin{float:right;padding:3px;background:none;border:0;cursor:pointer}
+.route-legend {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  left: 440px;
+  max-width: calc(100vw - 520px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: #fffffff2;
+  color: #233848;
+  box-shadow: 0 1px 5px #102f5133;
+  font: 600 11px/1.35 system-ui;
+  pointer-events: none;
+}
+.route-legend span { display: inline-flex; gap: 5px; align-items: center; }
+.route-legend i { position: relative; width: 18px; border-top: 2px solid; }
+.route-legend i::after {
+  content: ""; position: absolute; top: -4px; right: -1px;
+  border-block: 3px solid transparent; border-left: 5px solid currentColor;
+}
+.route-legend .waiting { color: #ae3d3c; border-top-style: dashed; }
+@media (max-width:740px) {
+  .route-legend { left: max(10px, env(safe-area-inset-left)); max-width: calc(100vw - 88px); }
+}
 .map-surface {position:fixed;inset:0;touch-action:none}
 .tools {touch-action:none}
 @media (pointer:coarse) {.tools button {min-width:44px;min-height:44px}}
