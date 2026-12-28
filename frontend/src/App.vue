@@ -305,7 +305,6 @@ const placing = ref(false);
 const gameTarget = computed(
   () =>
     !!frame.value?.gameGPS &&
-    !!frame.value.gameWritable &&
     ["127.0.0.1", "localhost"].includes(location.hostname),
 );
 async function destination(p?: Place) {

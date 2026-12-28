@@ -30,7 +30,7 @@ func TestGameFeed(t *testing.T) {
 	if s.state.GameRoute {
 		t.Fatal("enabled by default")
 	}
-	s.config.GameGPS = true
+	s.state.GameGPS = true
 	s.syncGame()
 	if !s.state.GameRoute || s.state.Target[0] != 5 || s.state.Points[1][2] != 6 || s.state.IDs[0] != -1 {
 		t.Fatal("import")

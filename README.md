@@ -48,8 +48,8 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 
 ## Scope
 
-- Local routing is the default. **Settings → Connection → Follow game GPS** reads your local navigation from the running game on Steam build 27589408. The autopilot target takes priority while it drives.
-- **Set in game** requires singleplayer and a local connection. In multiplayer, Companion reads the local route only.
+- Companion follows your local navigation automatically while Motor Town is running on the PC (Steam builds 27589408 and 27623177). The autopilot target takes priority while it drives.
+- **Set in game** replaces your personal waypoint from the game PC in singleplayer or multiplayer. Sit in the driver’s seat with telemetry enabled.
 - Toggle the overlay from the launcher. **Uninstall** removes integration. Closing the window exits Companion. [Integration and signed updates](docs/phone-integration.md).
 - Lane recommendations follow the route. Vehicle lane detection is unavailable.
 - Cargo filters use recipes and demand. Check live jobs and vehicle capacity in the game.
@@ -73,7 +73,7 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 
 1. Run **Build and release** on main. Choose **Build** for a test artifact or **Pre-release** for a public RC.
 2. On Windows x64 verify the EXE checksum. Start Companion before Motor Town and check the integration status.
-3. Check telemetry, reconnect, controller focus, local routing and singleplayer marker placement. Check read-only GPS in multiplayer.
+3. Check telemetry, reconnect, controller focus, local routing and waypoint replacement in singleplayer and multiplayer.
 4. Close the game, choose **Uninstall**, restart Companion and confirm installation stays disabled. Use **Install** to restore it.
 
 ## Maintainer release

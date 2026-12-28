@@ -3,27 +3,39 @@
 #include <stddef.h>
 #include <string.h>
 
-// Motor Town, Steam 27623177, UE 5.5.4, Win64. All offsets are in bytes.
+// Motor Town, Steam 27589408 and 27623177, UE 5.5.4, Win64. All offsets are in bytes.
 // RVAs are relative to the loaded EXE. Validate the entire profile together.
 namespace mt {
 using Byte = unsigned char;
-constexpr uint32_t peTimestamp=0x80c3b4db, imageSize=0x0b047000;
-struct Entry { uintptr_t rva; char signature[13]; };
-constexpr Entry addEntry{0x5dc8fa0,"\x48\x89\x74\x24\x10\x57\x48\x81\xec\x80\x00\x00"};
-constexpr Entry clearEntry{0x5dd03e0,"\x40\x55\x53\x56\x57\x41\x54\x41\x56\x41\x57\x48"};
-constexpr Entry initEntry{0x18fe860,"\x40\x53\x48\x83\xec\x20\x48\x8b\xd9\xe8\xb2\x71"};
-constexpr Entry setEntry{0x5deaf60,"\x48\x89\x6c\x24\x18\x48\x89\x74\x24\x20\x57\x48"};
+struct Profile {
+    uint32_t timestamp, size;
+    uintptr_t add, clear, init, set;
+};
+constexpr Profile profiles[] = {
+    {0x28164b43, 0x0b045000, 0x5dc7df0, 0x5dcf230, 0x18fd820, 0x5de9d90}, // 27589408
+    {0x80c3b4db, 0x0b047000, 0x5dc8fa0, 0x5dd03e0, 0x18fe860, 0x5deaf60}, // 27623177
+};
+struct Entry { uintptr_t Profile::*rva; char signature[13]; };
+constexpr Entry entries[] = {
+    {&Profile::add,"\x48\x89\x74\x24\x10\x57\x48\x81\xec\x80\x00\x00"},
+    {&Profile::clear,"\x40\x55\x53\x56\x57\x41\x54\x41\x56\x41\x57\x48"},
+    {&Profile::init,"\x40\x53\x48\x83\xec\x20\x48\x8b\xd9\xe8\xb2\x71"},
+    {&Profile::set,"\x48\x89\x6c\x24\x18\x48\x89\x74\x24\x20\x57\x48"},
+};
 
 template<class Readable>
-inline bool matchesBuild(Byte* base, uint32_t timestamp, uint32_t size, Readable readable) {
-    if (timestamp!=peTimestamp || size!=imageSize) return false;
-    constexpr Entry entries[]={addEntry,clearEntry,initEntry,setEntry};
-    for (const auto& entry:entries) {
-        constexpr size_t length=sizeof(entry.signature)-1;
-        if (entry.rva>imageSize-length || !readable(base+entry.rva,length) ||
-            memcmp(base+entry.rva,entry.signature,length)) return false;
+inline const Profile* matchesBuild(Byte* base, uint32_t timestamp, uint32_t size, Readable readable) {
+    for (const auto& profile:profiles) {
+        if (timestamp!=profile.timestamp || size!=profile.size) continue;
+        for (const auto& entry:entries) {
+            constexpr size_t length=sizeof(entry.signature)-1;
+            const auto rva=profile.*entry.rva;
+            if (rva>size-length || !readable(base+rva,length) ||
+                memcmp(base+rva,entry.signature,length)) return nullptr;
+        }
+        return &profile;
     }
-    return true;
+    return nullptr;
 }
 
 namespace controller {

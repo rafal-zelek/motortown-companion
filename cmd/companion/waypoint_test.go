@@ -43,7 +43,7 @@ func TestWaypointHandoff(t *testing.T) {
 	t.Fatal("missing request")
 }
 
-func TestWaypointRequiresStandaloneEvenWithReadyHeartbeat(t *testing.T) {
+func TestWaypointRequiresValidatedLocalNavigation(t *testing.T) {
 	oldDiscover, oldGate := discoverGPS, canPlaceWaypoint
 	defer func() { discoverGPS, canPlaceWaypoint = oldDiscover, oldGate }()
 	dir := t.TempDir()
@@ -53,10 +53,10 @@ func TestWaypointRequiresStandaloneEvenWithReadyHeartbeat(t *testing.T) {
 	discoverGPS = func() []string { return []string{dir} }
 	canPlaceWaypoint = func() bool { return false }
 	if waypointDir() != "" {
-		t.Fatal("online write enabled")
+		t.Fatal("unvalidated navigation accepted")
 	}
 	canPlaceWaypoint = func() bool { return true }
 	if waypointDir() != dir {
-		t.Fatal("standalone blocked")
+		t.Fatal("local navigation blocked")
 	}
 }

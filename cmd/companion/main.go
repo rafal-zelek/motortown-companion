@@ -127,7 +127,7 @@ func main() {
 		s.Lock()
 		defer s.Unlock()
 		if p != nil && s.state.GameGPS {
-			http.Error(w, "Turn off Follow game GPS to set a local destination.", http.StatusConflict)
+			http.Error(w, "Set the waypoint from the map on the game PC.", http.StatusConflict)
 			return
 		}
 		if s.state.GameRoute {

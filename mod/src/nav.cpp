@@ -12,8 +12,8 @@ static bool readable(const void* ptr,size_t len) {
     size_t off=uintptr_t(ptr)-uintptr_t(region.BaseAddress);
     return off<=region.RegionSize && len<=region.RegionSize-off;
 }
-static bool buildMatches(Byte* b) {
-    if (!b) return false;
+static const Profile* buildMatches(Byte* b) {
+    if (!b) return nullptr;
     auto nt=(IMAGE_NT_HEADERS64*)(b+((IMAGE_DOS_HEADER*)b)->e_lfanew);
     return matchesBuild(b,nt->FileHeader.TimeDateStamp,nt->OptionalHeader.SizeOfImage,readable);
 }
@@ -47,7 +47,7 @@ static const char* snapshot(const View& view) {
         return "write-error";
     return "ready";
 }
-static const char* setTarget(Byte* b,Byte* nav,Byte* pc,View& view,Position p) {
+static const char* setTarget(const Profile& profile,Byte* b,Byte* nav,Byte* pc,View& view,Position p) {
     if (!inWorld(p) || view.manualCount>maxReplace) return "bounds";
     Args a{};
     memcpy(a.to,&p,sizeof p);
@@ -63,13 +63,13 @@ static const char* setTarget(Byte* b,Byte* nav,Byte* pc,View& view,Position p) {
         auto slot=view.records+firstManual*stride;
         return slot[destination::enabled] && !memcmp(slot+destination::position,a.to,sizeof p);
     };
-    ((Init)(b+initEntry.rva))(&a.text);
+    ((Init)(b+profile.init))(&a.text);
     int prior=view.manualCount;
-    if (!prior) ((Add)(b+addEntry.rva))(nav,&a);
+    if (!prior) ((Add)(b+profile.add))(nav,&a);
     else {
-        ((Set)(b+setEntry.rva))(nav,firstManual,&a);
+        ((Set)(b+profile.set))(nav,firstManual,&a);
         for (int i=firstManual+prior-1;i>firstManual && matches();--i)
-            ((Clear)(b+clearEntry.rva))(nav,(Byte)i);
+            ((Clear)(b+profile.clear))(nav,(Byte)i);
     }
     if (a.text) (*(Release**)a.text)[textReleaseIndex](a.text);
     return matches() && view.manualCount==1?"accepted":"unconfirmed";
@@ -94,8 +94,9 @@ static int invoke(bool apply) {
     auto nav=(Byte*)navAddress;
     auto pc=(Byte*)controllerAddress;
     View view{};
-    const char* status=buildMatches(b)?inspect(nav,pc,readable,view):"wrong-build";
-    if (!status) status=apply?setTarget(b,nav,pc,view,{double(x),double(y),double(z)}):snapshot(view);
+    const auto* profile=buildMatches(b);
+    const char* status=profile?inspect(nav,pc,readable,view):"wrong-build";
+    if (!status) status=apply?setTarget(*profile,b,nav,pc,view,{double(x),double(y),double(z)}):snapshot(view);
     f=result.open(L"wb");
     if (f) { fprintf(f,"%s %s",id,status); fclose(f); }
     return 0;

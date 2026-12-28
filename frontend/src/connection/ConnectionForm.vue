@@ -21,24 +21,6 @@ const form = reactive({ ...props.value });
 <template>
   <form @submit.prevent="$emit('save', { ...form })">
     <h2>Navigation &amp; telemetry</h2>
-    <div v-if="gameAvailable" class="sync">
-      <button
-        type="button"
-        class="gps"
-        role="switch"
-        :aria-checked="!!form.gameGPS"
-        :disabled="saving"
-        @click="form.gameGPS = !form.gameGPS"
-      >
-        Follow game GPS
-        <span aria-hidden="true"></span>
-      </button>
-      <small aria-live="polite">{{
-        form.gameGPS
-          ? "Use the route from Motor Town. Game markers require MTGPS."
-          : "Plan routes in Companion independently of the game."
-      }}</small>
-    </div>
     <b>
       {{
         sender
@@ -77,47 +59,6 @@ const form = reactive({ ...props.value });
   </form>
 </template>
 <style scoped>
-.sync {
-  margin-block: 12px;
-}
-.gps {
-  scroll-margin-block: 12px 64px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  min-height: 58px;
-  padding: 10px 12px;
-  margin-bottom: 5px;
-  font-size: 16px;
-  font-weight: 700;
-  text-align: left;
-  border: 1px solid #7996b94f;
-  border-radius: 14px;
-}
-.gps span {
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  flex: 0 0 52px;
-  height: 30px;
-  padding: 4px;
-  background: #62758d;
-  border-radius: 20px;
-}
-.gps span::before {
-  content: "";
-  width: 22px;
-  height: 22px;
-  background: white;
-  border-radius: 50%;
-  box-shadow: 0 1px 3px #14223c55;
-}
-.gps[aria-checked="true"] span {
-  background: #663eda;
-  justify-content: flex-end;
-}
 label {
   display: grid;
   grid-template-columns: 1fr 1.4fr;

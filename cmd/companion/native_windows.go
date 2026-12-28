@@ -10,7 +10,7 @@ import (
 	"unsafe"
 )
 
-// Jeju local player, Motor Town Steam 27623177 only. All offsets are
+// Jeju local player, Motor Town supported Steam builds. All offsets are
 // relative to the live module or to a validated parent object.
 const (
 	motorTownImage = "MotorTown-Win64-Shipping.exe"
@@ -22,7 +22,10 @@ const (
 	pointSize      = 128
 )
 
-type gameMemory windows.Handle
+type gameMemory struct {
+	handle windows.Handle
+	engine uintptr
+}
 
 func (h gameMemory) read(a uintptr, n int) []byte {
 	if a < 65536 || n < 1 || n > 1000000 {
@@ -30,7 +33,7 @@ func (h gameMemory) read(a uintptr, n int) []byte {
 	}
 	buf := make([]byte, n)
 	var got uintptr
-	if windows.ReadProcessMemory(windows.Handle(h), a, &buf[0], uintptr(n), &got) != nil || int(got) != n {
+	if windows.ReadProcessMemory(h.handle, a, &buf[0], uintptr(n), &got) != nil || int(got) != n {
 		return nil
 	}
 	return buf
@@ -56,25 +59,21 @@ func (h gameMemory) num(a, offset uintptr) uint32 {
 	}
 	return 0
 }
-func (h gameMemory) navigation(base uintptr) (uintptr, uintptr, bool) {
-	engine := h.ptr(base, engineRVA)
+func (h gameMemory) navigation(base uintptr) (uintptr, uintptr) {
+	engine := h.ptr(base, h.engine)
 	viewport := h.ptr(engine, 0xbd0)
 	world := h.ptr(viewport, 0x78)
 	instance := h.ptr(viewport, 0x80)
 	if instance == 0 || h.ptr(world, 0x1d8) != instance || h.num(instance, 0x40) != 1 {
-		return 0, 0, false
+		return 0, 0
 	}
 	player := h.ptr(h.ptr(instance, 0x38), 0)
 	pc := h.ptr(player, 0x30)
 	nav := h.ptr(pc, 0x1110)
 	if pc == 0 || h.ptr(nav, 0x58) != pc || h.num(nav, 0x68) != slotCount || h.num(nav, 0x6c) < slotCount {
-		return 0, 0, false
+		return 0, 0
 	}
-	// Never traverse the server player list. An unreadable NetDriver
-	// must not look like a null pointer for the write gate.
-	driver := h.read(world+0x38, 8)
-	standalone := driver != nil && le.Uint64(driver) == 0 && h.num(h.ptr(world, 0x160), 0x2d0) == 1
-	return h.ptr(nav, 0x60), pc, standalone
+	return h.ptr(nav, 0x60), pc
 }
 func xyz(b []byte) routing.Point {
 	return routing.Point{math.Float64frombits(le.Uint64(b)), math.Float64frombits(le.Uint64(b[8:])), math.Float64frombits(le.Uint64(b[16:]))}
@@ -83,13 +82,23 @@ func inWorld(p routing.Point) bool {
 	return p[0] >= -1280000 && p[0] < 920000 && p[1] >= -320000 && p[1] < 1880000 && math.Abs(p[2]) <= 100000
 }
 
-func (h gameMemory) supported(base uintptr) bool {
+func (h gameMemory) engineOffset(base uintptr, moduleSize uint32) uintptr {
 	pe := uintptr(h.num(base, 0x3c))
-	return pe >= 64 && pe <= 4096 && h.num(base, pe+8) == imageStamp && h.num(base, pe+80) == imageSize
+	if pe < 64 || pe > 4096 || h.num(base, pe+80) != moduleSize {
+		return 0
+	}
+	stamp := h.num(base, pe+8)
+	switch {
+	case stamp == imageStamp && moduleSize == imageSize:
+		return engineRVA
+	case stamp == 0x28164b43 && moduleSize == 0xb045000:
+		return 0xa4201e8
+	}
+	return 0
 }
 
 func (h gameMemory) snapshot(base uintptr) []gameRoute {
-	slots, pc, _ := h.navigation(base)
+	slots, pc := h.navigation(base)
 	if slots == 0 {
 		return nil
 	}
@@ -147,7 +156,7 @@ func (h gameMemory) snapshot(base uintptr) []gameRoute {
 			routes = append(routes, r)
 		}
 	}
-	if current, owner, _ := h.navigation(base); current != slots || owner != pc {
+	if current, owner := h.navigation(base); current != slots || owner != pc {
 		return nil
 	}
 	return routes
@@ -187,10 +196,12 @@ func withLocalGame(fn func(gameMemory, uintptr)) {
 	}
 	defer windows.CloseHandle(list)
 	m := windows.ModuleEntry32{Size: uint32(windows.SizeofModuleEntry32)}
-	if windows.Module32First(list, &m) != nil || m.ModBaseSize != imageSize || !strings.EqualFold(windows.UTF16ToString(m.Module[:]), motorTownImage) {
+	if windows.Module32First(list, &m) != nil || !strings.EqualFold(windows.UTF16ToString(m.Module[:]), motorTownImage) {
 		return
 	}
-	if mem := gameMemory(h); mem.supported(m.ModBaseAddr) {
+	mem := gameMemory{handle: h}
+	mem.engine = mem.engineOffset(m.ModBaseAddr, m.ModBaseSize)
+	if mem.engine != 0 {
 		fn(mem, m.ModBaseAddr)
 	}
 }
@@ -200,11 +211,12 @@ func readNavigation() (routes []gameRoute) {
 }
 
 func init() {
+	localGameRunning = func() bool { return gamePID() != 0 }
 	nativeGPS = readNavigation
 	canPlaceWaypoint = func() (allowed bool) {
 		withLocalGame(func(h gameMemory, base uintptr) {
-			slots, _, standalone := h.navigation(base)
-			allowed = slots != 0 && standalone
+			slots, pc := h.navigation(base)
+			allowed = slots != 0 && pc != 0
 		})
 		return
 	}

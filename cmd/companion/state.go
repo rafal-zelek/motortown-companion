@@ -70,7 +70,7 @@ func (s *Server) listen(c Settings) error {
 		return errors.New("Check the IPv4 address and UDP port")
 	}
 	if s.conn != nil && c.Bind == s.config.Bind && c.Port == s.config.Port && c.Source == s.config.Source {
-		s.setGameGPS(c.GameGPS && nativeGPS != nil)
+
 		s.config = c
 		return nil
 	}
@@ -99,7 +99,7 @@ func (s *Server) listen(c Settings) error {
 	}
 	s.clearGame()
 	s.ignored = nil
-	s.setGameGPS(c.GameGPS && nativeGPS != nil)
+
 	s.config = c
 	s.state.GameWritable = false
 	s.state.Fix = nil
@@ -132,13 +132,24 @@ func (s *Server) receive(conn *net.UDPConn) {
 		s.Unlock()
 	}
 }
+
+var localGameRunning func() bool
+
 func (s *Server) run() {
 	ticker := time.NewTicker(400 * time.Millisecond)
 	defer ticker.Stop()
 	var prev routing.Point
 	var dest *routing.Point
 
+	var nextGameCheck time.Time
 	for range ticker.C {
+		if localGameRunning != nil && time.Now().After(nextGameCheck) {
+			active := localGameRunning()
+			s.Lock()
+			s.setGameGPS(active)
+			s.Unlock()
+			nextGameCheck = time.Now().Add(2 * time.Second)
+		}
 		s.Lock()
 		if s.state.Arrived && !time.Now().Before(s.arrivedUntil) {
 			s.state.Arrived = false
