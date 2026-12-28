@@ -1,12 +1,21 @@
-import { label, type network } from "./economy";
+import { label, recipeItems, type Node, type network } from "./economy";
+
+function recipes(site: Node, dedicated: boolean) {
+  if (!dedicated) return site.ref?.recipes ?? [];
+  return (site.raw.Entity?.configs ?? []).map(config => ({
+    a: config.inputs,
+    b: Object.fromEntries(recipeItems(config.outputs, config.outputTypes).map(item => [item.key, item.qty])),
+  }));
+}
 
 // A missing inventory entry means unknown. Only an observed quantity below
 // the recipe requirement can establish a shortage for one batch.
-export function opportunities(data: ReturnType<typeof network>) {
+export function opportunities(data: ReturnType<typeof network>, dedicated: boolean) {
   const sites = [...data.nodes.values()];
+  const bySite = new Map(sites.map(site => [site.id, recipes(site, dedicated)]));
   return sites
     .flatMap((site) =>
-      (site.ref?.recipes ?? []).flatMap((recipe, index) => {
+      (bySite.get(site.id) ?? []).flatMap((recipe, index) => {
         const missing = Object.entries(recipe.a).flatMap(([key, required]) => {
           const qty = site.raw.In?.[key];
           if (qty === undefined || qty >= required) return [];
@@ -17,7 +26,7 @@ export function opportunities(data: ReturnType<typeof network>) {
             ? []
             : sites.filter(
                 (s) =>
-                  s.id !== site.id && s.ref?.recipes.some((r) => r.b[key] > 0),
+                  s.id !== site.id && bySite.get(s.id)?.some((r) => r.b[key] > 0),
               );
           return [
             {

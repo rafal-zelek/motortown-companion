@@ -1,9 +1,19 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import places from "../pois.json";
+import { kinds } from "../map/poi";
+const placeKinds = new Map(places.map(p => [[p.name,p.x,p.y].join("|"),p.k]));
+const coordinateKinds = new Map<string, Set<string>>();
+for (const p of places) {
+  const key = [p.x,p.y].join(",");
+  const values = coordinateKinds.get(key) ?? new Set<string>();
+  values.add(p.k);
+  coordinateKinds.set(key,values);
+}
 import { label, recipeItems, processReadings, entitySlots, slotReading, type Flow, type Node } from "./economy";
 
 const props = defineProps<{
-  mini: boolean;
+  mini: boolean; selected: string; active: string[]; inboundColor: string; outboundColor: string;
   sites: Node[];
   flows: Flow[];
   matrix: DOMMatrix;
@@ -36,15 +46,16 @@ function fill(
 const edges = computed(() => {
   const groups = new Map<
     string,
-    { from: Node; to: Node; cargo: Map<string, number> }
+    { from: Node; to: Node; cargo: Map<string, number>; ids: string[] }
   >();
   for (const flow of props.flows) {
     const id = flow.from.id + "/" + flow.to.id;
     const group = groups.get(id) ?? {
       from: flow.from,
       to: flow.to,
-      cargo: new Map<string, number>(),
+      cargo: new Map<string, number>(), ids: [] as string[],
     };
+    group.ids.push(flow.id);
     group.cargo.set(flow.key, (group.cargo.get(flow.key) ?? 0) + flow.qty);
     groups.set(id, group);
   }
@@ -79,18 +90,31 @@ const edges = computed(() => {
     const angle = Math.atan2(dy + 0.24 * (1 - 2*best)*dx, dx - 0.24 * (1 - 2*best)*dy) * 180/Math.PI;
     const pos = position(best);
     occupied.push({...pos,halfWidth:inset});
-    return [{id, ...pos, text, angle}];
+    return [{id, ...pos, text, angle, ids:e.ids, color:props.selected ? (e.to.id===props.selected || e.to.hub===props.selected ? props.inboundColor : props.outboundColor) : "#49399b"}];
   });
 });
-const miniSites = computed(() => props.sites.flatMap(site => {
-  const {x, y} = props.matrix.transformPoint(site);
-  const {left, top, right, bottom} = props.bounds;
-  if (x < left || x > right || y < top || y > bottom) return [];
-  const entity = site.raw.Entity;
-  const readings = entity ? entitySlots(entity).map(slot => slot.status?.progress)
-    : (site.raw.Production ?? []);
-  return [{id: site.id, x, y, readings, known: !!entity || readings.length > 0}];
-}));
+const markers = computed(() => {
+  const groups = new Map<string,{site:Node; x:number; y:number}[]>();
+  const {left,top,right,bottom}=props.bounds;
+  for (const site of props.sites) {
+    const {x,y}=props.matrix.transformPoint(site);
+    if (x<left || x>right || y<top || y>bottom) continue;
+    const k=[Math.round(site.x),Math.round(site.y)].join(",");
+    const sites=groups.get(k) ?? [];
+    sites.push({site,x,y});
+    groups.set(k,sites);
+  }
+  return [...groups.values()].flatMap(group => group.map(({site,x,y},i) => {
+    const radius=group.length>1 ? Math.max(19,group.length*6) : 0;
+    const angle=i*2*Math.PI/group.length;
+    const sx=Math.round(site.x), sy=Math.round(site.y);
+    const candidates=coordinateKinds.get([sx,sy].join(","));
+    const kind=placeKinds.get([site.name,sx,sy].join("|")) ??
+      (site.name==="Resident" && candidates?.has("resident") ? "resident" :
+        candidates?.size===1 ? [...candidates][0] : "cargo");
+    return {site,x,y,px:x+radius*Math.cos(angle),py:y+radius*Math.sin(angle), kind:kinds[kind] ?? kinds.cargo};
+  })).sort((a,b)=>Number(a.site.id===props.selected)-Number(b.site.id===props.selected));
+});
 const cards = computed(() => {
   const bounds = props.bounds;
   const occupied = edges.value.map((e) => ({
@@ -99,6 +123,7 @@ const cards = computed(() => {
     w: Math.min(230, e.text.length * 6.4 + 10),
     h: 18,
   }));
+  for (const m of markers.value) occupied.push({x:m.px-19,y:m.py-19,w:38,h:38});
   return props.sites.flatMap((site) => {
     const pin = props.matrix.transformPoint(site);
     if (
@@ -201,20 +226,7 @@ const cards = computed(() => {
     class="process"
     aria-label="Selected chain cargo and current inventory fill"
   >
-    <g v-if="mini" class="mini-layer">
-      <g v-for="site in miniSites" :key="site.id" :transform="`translate(${site.x},${site.y})`"
-        :data-site-id="site.id" class="mini-site">
-        <g v-if="site.readings.length" :transform="`translate(${-site.readings.length * 1.5},3)`">
-          <rect v-for="(value, index) in site.readings" :key="index"
-            :x="index * 3" :y="-(Number.isFinite(value) ? 2 + 5 * Math.min(1, Math.max(0, value!)) : 1)"
-            width="2.5" :height="Number.isFinite(value) ? 2 + 5 * Math.min(1, Math.max(0, value!)) : 1"
-            :fill="Number.isFinite(value) ? '#00786b' : '#68798a'" stroke="white" stroke-width=".5" />
-        </g>
-        <circle v-else-if="site.known" r="2" fill="#627288" stroke="white" stroke-width=".8" />
-        <path v-else d="M-2,-2L2,2M-2,2L2,-2" stroke="#984a22" stroke-width="1.5" />
-      </g>
-    </g>
-    <template v-else>
+    <template v-if="!mini">
     <g v-for="c in cards" :key="c.site.id">
       <line
         :x1="c.pin.x"
@@ -225,9 +237,9 @@ const cards = computed(() => {
         stroke-width="1"
       />
     </g>
-    <g v-for="e in edges" :key="e.id" :transform="`translate(${e.x},${e.y})`">
-      <path d="M-5,-3L3,0L-5,3Z" fill="#49399b" :transform="`rotate(${e.angle})`" />
-      <text class="cargo" text-anchor="middle" dy="-6">{{ e.text }}</text>
+    <g v-for="e in edges" :key="e.id" :opacity="active.length && !e.ids.some(id=>active.includes(id)) ? 0.25 : 1" :transform="`translate(${e.x},${e.y})`">
+      <path d="M-5,-3L3,0L-5,3Z" :fill="e.color" :transform="`rotate(${e.angle})`" />
+      <text class="cargo" :data-route-group="JSON.stringify(e.ids)" :style="{fill:e.color}" text-anchor="middle" dy="-6">{{ e.text }}</text>
     </g>
     <g
       v-for="c in cards"
@@ -301,6 +313,15 @@ const cards = computed(() => {
       </template>
     </g>
     </template>
+    <g :class="mini ? 'mini-layer' : 'detail-markers'">
+      <g v-for="m in markers" :key="m.site.id" :data-site-id="m.site.id" :aria-label="m.site.name"
+        class="poi-marker" :class="{'mini-site':mini}" :transform="`translate(${m.px},${m.py})`">
+        <line v-if="m.x!==m.px || m.y!==m.py" :x1="m.x-m.px" :y1="m.y-m.py" x2="0" y2="0" stroke="#506572"/>
+        <circle :r="m.site.id===selected ? 18 : 15" :fill="m.kind[1]" :stroke="m.site.id===selected ? '#54278b' : 'white'" stroke-width="3"/>
+        <component :is="m.kind[2]" x="-10" y="-10" width="20" height="20" color="#102435" :stroke-width="2.4"/>
+        <circle class="marker-target" r="20" fill="transparent"/>
+      </g>
+    </g>
   </svg>
 </template>
 <style scoped>

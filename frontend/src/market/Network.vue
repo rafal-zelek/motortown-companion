@@ -60,7 +60,7 @@ const data = computed(() => {
   return network({...frame, Points: points});
 });
 const nodes = computed(() => data.value?.nodes ?? new Map<string, Node>());
-const ideas = computed(() => (data.value ? opportunities(data.value) : []));
+const ideas = computed(() => (data.value ? opportunities(data.value, dedicated) : []));
 const cards = computed(() =>
   ideas.value.flatMap((c) => {
     const missing = c.missing.filter(
@@ -174,6 +174,31 @@ let view: ReturnType<typeof renderer>,
 
 const hits: { x: number; y: number; n: Node }[] = [];
 const labelHits: {x:number; y:number; w:number; h:number; site:Node}[] = [];
+const inboundColor = "#087967", outboundColor = "#763ead";
+const activeRoutes = ref<string[]>([]);
+const routePaths = new Map<string, Path2D>();
+function highlight(ids: string[], reveal = false) {
+  if (ids.length === activeRoutes.value.length && ids.every((id,i)=>id === activeRoutes.value[i])) return;
+  activeRoutes.value = ids;
+  draw();
+  if (reveal && ids.length) void nextTick(() =>
+    scroll.value?.querySelector(".contract.highlighted")?.scrollIntoView({block:"nearest"}));
+}
+function routesAt(x:number,y:number) {
+  if (!inspectChain.value || x < 0 || y < 0 || !overlay.value) return [];
+  const ctx=overlay.value.getContext("2d")!;
+  ctx.save();
+  ctx.resetTransform();
+  ctx.lineWidth=13;
+  const ids = [...routePaths].filter(([,path])=>ctx.isPointInStroke(path,x,y)).map(([id])=>id);
+  ctx.restore();
+  for (const text of document.querySelectorAll<SVGTextElement>(".cargo[data-route-group]")) {
+    const rect=text.getBoundingClientRect();
+    if (x>=rect.left && x<=rect.right && y>=rect.top && y<=rect.bottom)
+      ids.push(...JSON.parse(text.dataset.routeGroup!));
+  }
+  return [...new Set(ids)].sort();
+}
 const mobile = () => innerWidth <= 740;
 function fit() {
   if (!input) return;
@@ -230,8 +255,9 @@ function drawNames(ctx: CanvasRenderingContext2D, selected: string) {
     const w = Math.max(Math.ceil(ctx.measureText(n.name).width)+10,
       reading ? Math.ceil(ctx.measureText(caption).width)+44 : 0);
     const h = reading ? 37 : 17;
-    const positions = [[x-w/2,y-h-8],[x-w/2,y+8],[x+10,y-h/2],[x-w-10,y-h/2],
-      [x+14,y-h-14],[x-w-14,y-h-14],[x+14,y+14],[x-w-14,y+14]];
+    const gap = city ? 22 : 8;
+    const positions = [[x-w/2,y-h-gap],[x-w/2,y+gap],[x+gap,y-h/2],[x-w-gap,y-h/2],
+      [x+gap,y-h-gap],[x-w-gap,y-h-gap],[x+gap,y+gap],[x-w-gap,y+gap]];
     for (const [px,py] of positions) {
       const bx = Math.min(innerWidth-w-2, Math.max(left+2,px)), by = Math.min(bottom-h-2,Math.max(2,py));
       if (bx+w > innerWidth-56 && by < 154) continue;
@@ -288,6 +314,7 @@ function draw() {
     }
     hits.length = 0;
     labelHits.length = 0;
+    routePaths.clear();
     const drawnFlows = inspectChain.value ? chainFlows.value : filtered.value;
     const heavy = drawnFlows.length > 150;
     function edge(l: Flow, picked = false) {
@@ -295,24 +322,23 @@ function draw() {
         b = xy(l.to),
         dx = b.x - a.x,
         dy = b.y - a.y;
-      const color = picked
-        ? "#6c34e1"
-        : inspectChain.value && l.to.hub === hub.value?.id
-          ? "#067d81"
-          : "#5442bb";
+      const color = inspectChain.value ?
+        (l.to.id === center.value || l.to.hub === center.value ? inboundColor : outboundColor) : "#5442bb";
+      const highlighted = activeRoutes.value.includes(l.id);
       ctx.strokeStyle = color;
       ctx.fillStyle = color;
-      ctx.globalAlpha = picked ? 1 : chosen.value ? 0.11 : heavy ? 0.085 : 0.7;
-      ctx.lineWidth = picked ? 4 : heavy ? 1.15 : 2.2;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.quadraticCurveTo(
+      ctx.globalAlpha = activeRoutes.value.length ? (highlighted ? 1 : 0.13) : picked ? 1 : chosen.value ? 0.11 : heavy ? 0.085 : 0.8;
+      ctx.lineWidth = highlighted ? 5 : picked ? 4 : heavy ? 1.15 : 2.2;
+      const path = new Path2D();
+      path.moveTo(a.x, a.y);
+      path.quadraticCurveTo(
         (a.x + b.x) / 2 - dy * 0.12,
         (a.y + b.y) / 2 + dx * 0.12,
         b.x,
         b.y,
       );
-      ctx.stroke();
+      ctx.stroke(path);
+      if (inspectChain.value) routePaths.set(l.id,path);
       if ((picked || !heavy) && Math.hypot(dx, dy) > 34) {
         ctx.save();
         ctx.translate(a.x + dx * 0.5 - dy * 0.06, a.y + dy * 0.5 + dx * 0.06);
@@ -326,7 +352,8 @@ function draw() {
       }
     }
     if (cam.zoom >= detailZoom || inspectChain.value) {
-      for (const l of drawnFlows) edge(l);
+      for (const l of drawnFlows) if (!activeRoutes.value.includes(l.id)) edge(l);
+      for (const l of drawnFlows) if (activeRoutes.value.includes(l.id)) edge(l);
       if (chosen.value) edge(chosen.value, true);
     }
     ctx.globalAlpha = 1;
@@ -371,6 +398,7 @@ function draw() {
   });
 }
 function clear() {
+  highlight([]);
   route.value = "";
   cap.value = 80;
   scroll.value?.scrollTo(0, 0);
@@ -452,9 +480,14 @@ onMounted(() => {
     canvas.value!,
     cam,
     draw,
-    () => {},
+    () => highlight([]),
     () => false,
     (x, y) => {
+      const marker = Array.from(document.querySelectorAll<SVGCircleElement>(".marker-target")).reverse()
+        .map(el => {const r=el.getBoundingClientRect();return {el,dist:Math.hypot(x-r.x-r.width/2,y-r.y-r.height/2)};})
+        .filter(m=>m.dist<=20).sort((a,b)=>a.dist-b.dist)[0];
+      const markerId=marker?.el.parentElement?.getAttribute("data-site-id");
+      const markerSite=markerId && nodes.value.get(markerId);
       const cards = document.querySelectorAll<SVGGElement>(".site-stock[data-site-id]");
       const card = Array.from(cards).reverse().find(el => {
         const rect = el.getBoundingClientRect();
@@ -468,13 +501,16 @@ onMounted(() => {
           (a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y),
         )[0];
       return () => {
-        if (cardSite) select(cardSite);
+        if (markerSite) select(markerSite);
+        else if (cardSite) select(cardSite);
+        else if (hit && Math.hypot(hit.x-x,hit.y-y) <= 8) select(hit.n);
         else if (labelHit) select(labelHit.site);
         else if (hit) select(hit.n);
+        else if (routesAt(x,y).length) highlight(routesAt(x,y), true);
         else deselect();
       };
     },
-    () => {},
+    (x,y) => highlight(routesAt(x,y),true),
   );
   window.addEventListener("resize", fit);
   void view.load();
@@ -494,7 +530,7 @@ onUnmounted(() => {
     ref="overlay"
     class="overlay"
   />
-  <ChainAnnotations v-if="annotatedSites.length && chainView" :mini="mapZoom < detailZoom" :sites="annotatedSites" :flows="inspectChain ? chainFlows : filtered" v-bind="chainView" @select="select" />
+  <ChainAnnotations v-if="annotatedSites.length && chainView" :mini="mapZoom < detailZoom" :selected="center" :active="activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain ? chainFlows : filtered" v-bind="chainView" @select="select" />
   <div class="tools">
     <button
       aria-label="Fit network"
@@ -581,14 +617,14 @@ onUnmounted(() => {
                 <option v-for="id in colocated" :key="id" :value="id">{{ nodes.get(id)?.name }} · {{ id.slice(-6) }}</option>
               </select>
             </label>
-            <SiteChain :site="hub" :sides="sides" :cargo="filter" :observed-at="snapshot.ProductionObservedAt" @select="select" />
+            <SiteChain :site="hub" :active="activeRoutes" :style="{'--inbound':inboundColor,'--outbound':outboundColor}" @highlight="highlight" :sides="sides" :cargo="filter" :observed-at="snapshot.ProductionObservedAt" @select="select" />
           </div>
           <p v-else-if="dedicated && hubs.length" class="hint">Select a site to inspect its supply chain.</p>
           <p v-else>No matching hubs</p>
         </section>
         <details id="panel-opportunities">
-          <summary>Opportunities · {{ cards.length }}</summary>
-          <Opportunities :cards="cards" :selected="chosen" @show="show" @pickup="pickup" @chain="select" />
+          <summary>Ingredient shortages · {{ cards.length }}</summary>
+          <Opportunities :telemetry-missing="dedicated && (!snapshot?.ProductionObservedAt || expiredProduction)" :cards="cards" :selected="chosen" @show="show" @pickup="pickup" @chain="select" />
         </details>
         <p class="hint">
           {{ replay ? "Saved snapshot" : dedicated ? "Dedicated server Web API" : "Client snapshot" }} ·
