@@ -258,7 +258,7 @@ onMounted(async () => {
           <small>{{
             error ||
             (mod?.installed
-              ? "UE4SS + MTGPS enables waypoint placement in singleplayer."
+              ? "UE4SS + MTGPS enables waypoint placement on your game GPS."
               : mod?.status) ||
             "Checking Steam…"
           }}</small>

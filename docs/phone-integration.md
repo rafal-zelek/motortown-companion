@@ -16,16 +16,16 @@ An idle phone reports `idle`. The readback alone cannot confirm how the game han
 
 ## Settings
 
-Open Settings on the Windows launcher. Choose Connection for UDP and Follow game GPS,
+Open Settings on the Windows launcher. Choose Connection for UDP,
 then click Save settings. Shortcuts configures the gamepad, keyboard and wheel.
 The QR code stays on the home screen. LAN clients share the route only.
 
 ## Game files
 
-- **Install** adds UE4SS 4 and MTGPS for Steam build 27589408. The EXE includes all eight files. No runtime download is needed.
+- **Install** adds UE4SS 4 and MTGPS for Steam builds 27589408 and 27623177. The EXE includes all eight files. No runtime download is needed.
 - **Uninstall** removes the managed files. Identical installations are recognized. Replacements are backed up under `%APPDATA%\MotorTownCompanion\integration`.
 - If Motor Town is running, leave Companion open until the game exits. Closing Companion cancels pending requests.
-- Local navigation works without the mod. In-game marker placement requires singleplayer and a local driver. The game route reader is separate.
+- Local navigation works without the mod. In-game marker placement requires the local driver and works in singleplayer and multiplayer. The game route reader is separate.
 - A different loader or changed file blocks replacement. Other mods and generated data stay on disk.
 
 ## Updates

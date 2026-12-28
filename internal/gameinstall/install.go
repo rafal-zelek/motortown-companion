@@ -32,7 +32,7 @@ var ErrBusy = errors.New("Close Motor Town to finish.")
 
 func sum(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
 
-var ErrMissing = errors.New("Install UE4SS and MTGPS to set markers in singleplayer.")
+var ErrMissing = errors.New("Install UE4SS and MTGPS to set markers on your game GPS.")
 
 func (i Installer) Inspect() error                   { return i.apply(false, false, true) }
 func (i Installer) Apply(remove, running bool) error { return i.apply(remove, running, false) }

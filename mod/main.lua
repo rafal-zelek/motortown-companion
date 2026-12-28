@@ -1,7 +1,7 @@
 local config = {
     world = "/Game/Maps/Jeju/", minX = -1280000, maxX = 920000,
     minY = -320000, maxY = 1880000, maxAltitude = 100000,
-    tickMs = 150, maxNodes = 50000, batchSize = 384,
+    tickMs = 100, maxNodes = 50000, batchSize = 384,
     markerToleranceCm = 5, stableSamples = 4, commandAgeSec = 3, confirmSec = 6,
 }
 
@@ -91,10 +91,10 @@ end
 local function session()
     local pc = helpers.GetPlayerController()
     if not valid(pc) or not valid(pc.Navigation) or not valid(pc.PlayerState)
-       or not pc:IsLocalController() or not pc:HasAuthority() then return end
+       or not pc:IsLocalController() then return end
     if not pc.Navigation:GetFullName():find(config.world,1,true) then return end
     local gs = helpers.GetGameStateBase()
-    if valid(gs) and #gs.PlayerArray==1 then return pc, gs end
+    if valid(gs) then return pc, gs end
 end
 
 -- Cache plain numbers and strings only. Every callback reacquires UE objects.
@@ -195,6 +195,7 @@ local function heartbeat(state,now)
     end
 end
 
+local snapshotAt, snapshotState
 local function tick()
     local now = os.time()
     pcall(updateFocus, now)
@@ -202,9 +203,15 @@ local function tick()
     local address = pc and pc.Navigation:GetAddress()
     if owner~=address then
         graph,pending,owner={},nil,address
+        snapshotAt,snapshotState=nil,nil
         os.remove(root.."waypoint.in")
     end
-    local state = pc and invoke(pc,"snapshot",0,0,0) or "offline"
+    -- Route export is diagnostic. The placement call validates the live view itself.
+    if pc and snapshotAt~=now then
+        snapshotState=invoke(pc,"snapshot",0,0,0)
+        snapshotAt=now
+    end
+    local state = pc and snapshotState or "offline"
     heartbeat(state,now)
     if state~="ready" then return end
     command(pc,now)

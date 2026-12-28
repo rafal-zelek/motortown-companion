@@ -7,18 +7,18 @@ template<class T> void put(Byte *b,int offset,T value) {
 }
 int main() {
     // Independent fixture for the supported executable. Reject any changed signature.
-    static Byte image[imageSize]{};
+    static Byte image[profiles[1].size]{};
     auto valid=[](const void*,size_t){return true;};
-    auto matches=[&]{return matchesBuild(image,peTimestamp,imageSize,valid);};
-    constexpr Entry funcs[]={addEntry,clearEntry,initEntry,setEntry};
-    for (auto f:funcs) memcpy(image+f.rva,f.signature,sizeof(f.signature)-1);
-    assert(matches());
-    assert(!matchesBuild(image,peTimestamp+1,imageSize,valid));
-    assert(!matchesBuild(image,peTimestamp,imageSize-1,valid));
-    for (auto f:funcs) {
-        image[f.rva]^=1;
-        assert(!matches());
-        image[f.rva]^=1;
+    for (const auto& profile:profiles) {
+        for (auto e:entries) memcpy(image+(profile.*e.rva),e.signature,sizeof(e.signature)-1);
+        assert(matchesBuild(image,profile.timestamp,profile.size,valid)==&profile);
+        assert(!matchesBuild(image,profile.timestamp+1,profile.size,valid));
+        assert(!matchesBuild(image,profile.timestamp,profile.size-1,valid));
+        for (auto e:entries) {
+            image[profile.*e.rva]^=1;
+            assert(!matchesBuild(image,profile.timestamp,profile.size,valid));
+            image[profile.*e.rva]^=1;
+        }
     }
     Byte pc[0x1118]{},nav[120]{},state[1032]{},slots[slotCount*stride]{},points[pointStride*3]{};
     auto readable=[](const void* p,size_t bytes){return p && bytes>0;};

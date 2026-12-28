@@ -34,8 +34,7 @@ defineEmits<{ choose: []; cancel: [] }>();
     <p v-if="p.accepts?.length">Accepts · {{ p.accepts.join(", ") }}</p>
     <div v-if="selected" class="row">
       <small v-if="readOnly"
-        >Game GPS is read-only. Turn off Follow game GPS for local
-        routing.</small
+        >Open the map on the game PC to set a waypoint.</small
       >
       <button
         v-else

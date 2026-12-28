@@ -44,7 +44,7 @@ func (s *Server) placeGameTarget(w http.ResponseWriter, r *http.Request) {
 	ready := s.state.GameGPS && s.state.Fix != nil && s.state.Driving && time.Since(s.last) < time.Second
 	s.Unlock()
 	if !ready || discoverGPS == nil {
-		http.Error(w, "Enable game GPS and sit in the driver’s seat.", 409)
+		http.Error(w, "Sit in the driver’s seat and check the telemetry connection.", 409)
 		return
 	}
 	best := math.Inf(1)
@@ -60,7 +60,7 @@ func (s *Server) placeGameTarget(w http.ResponseWriter, r *http.Request) {
 	}
 	dir := waypointDir()
 	if dir == "" {
-		http.Error(w, "Game GPS is read-only. Switch off Follow game GPS for local routing.", 503)
+		http.Error(w, "MTGPS is not ready. Check game integration in the launcher.", 503)
 		return
 	}
 	if err := sendWaypoint(dir, point); err != nil {
@@ -118,7 +118,7 @@ func sendWaypoint(dir string, p routing.Point) error {
 	}
 	deadline := time.Now().Add(8 * time.Second)
 	for time.Now().Before(deadline) {
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(50 * time.Millisecond)
 		ack := strings.Fields(string(fresh(filepath.Join(dir, "waypoint.ack"), 10*time.Second, 128)))
 		if len(ack) != 2 || ack[0] != id {
 			continue

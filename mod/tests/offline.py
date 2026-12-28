@@ -74,7 +74,7 @@ with TemporaryDirectory() as temp:
         end
         function LoopInGameThreadWithDelay(ms,f) tick=f end
         os.time=function()return 10 end
-        function join() gs.PlayerArray[2]=2 end
+        function join() gs.PlayerArray[2]=2; pc.HasAuthority=function() return false end end
     """)
     lua.execute((scripts/'main.lua').read_text())
     lua.execute('tick();tick()')
@@ -93,9 +93,15 @@ with TemporaryDirectory() as temp:
     assert (folder/'waypoint.ack').read_text().endswith(' confirmed')
     send('b')
     lua.execute('join();tick()')
+    assert (folder/'waypoint.live').read_text()=='ready'
+    assert send('c').endswith(' called')
+    lua.execute('tick();tick();tick();tick()')
+    assert (folder/'waypoint.ack').read_text().endswith(' confirmed')
+    lua.execute('pc.IsLocalController=function() return false end; tick()')
     assert (folder/'waypoint.live').read_text()=='offline'
-    send('c')
-    assert lua.globals().calls==1
+    send('d')
+    assert lua.globals().calls==2
+    lua.execute('pc.IsLocalController=function()return true end')
     print('Lua 5.4 chunked graph, stale command, duplicate and offline gates OK')
     def focus_tick(now, active=True):
         if active:
@@ -112,5 +118,5 @@ with TemporaryDirectory() as temp:
     assert focus_tick(18)=='enabled'
     (folder/'pad.focus').unlink()
     assert focus_tick(19,False)=='idle' and lua.globals().focus
-    assert lua.globals().calls==1
+    assert lua.globals().calls==2
     print('Gamepad lease, retry, crash recovery, original value and offline gates OK')

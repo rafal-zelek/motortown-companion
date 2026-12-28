@@ -132,7 +132,7 @@ func (s *Server) clearGame() {
 }
 func (s *Server) syncGame() {
 	s.Lock()
-	if !s.config.GameGPS || nativeGPS == nil || s.state.Fix == nil {
+	if !s.state.GameGPS || nativeGPS == nil || s.state.Fix == nil {
 		s.Unlock()
 		return
 	}
