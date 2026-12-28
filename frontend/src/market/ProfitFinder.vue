@@ -106,7 +106,7 @@ const groups=computed(()=>{
         <div class="order-heading"><strong>{{ r.name }}</strong><b>{{ format(r.base) }} cr base</b></div>
         <div>{{ r.origin }} → {{ r.destination }}</div>
         <small>#{{ r.order.ID }} · {{ r.distance===undefined ? 'Distance unknown' : r.distance<1 ? format(r.distance*1000)+' m' : format(r.distance)+' km' }} · {{ format(r.rate) }} base cr/km</small>
-        <small>{{ r.order.Qty }} on contract · {{ r.stock===undefined ? "Pickup stock unreported" : r.stock+" in stock · "+r.ready+" ready to load" }}</small>
+        <small>{{ r.order.Qty }} available<template v-if="r.order.Contract"> of {{ r.order.Contract.total }}</template> · {{ r.stock===undefined ? "Pickup stock unreported" : r.stock+" in stock · "+r.ready+" ready to load" }}</small>
         <div class="access" aria-label="Mapped road access">
           <span v-for="[where,id] in [['Pickup',r.order.From],['Drop-off',r.order.To]]" :key="where" :data-surface="roads[id]?.[0]" :title="where+' · '+roadLabel(roads[id])">
             <Route :size="13"/> {{where}} · {{ roads[id]?.[0] ?? 'unknown' }} <template v-if="roads[id]"><Ruler :size="12"/>{{ format(roads[id][1]) }} m</template>
