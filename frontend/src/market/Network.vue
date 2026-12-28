@@ -16,7 +16,7 @@ import Opportunities from "./Opportunities.vue";
 import { opportunities } from "./opportunities";
 import ChainAnnotations from "./ChainAnnotations.vue";
 import SiteChain from "./SiteChain.vue";
-import { network, label, recipeItems, type Snapshot, type Flow, type Node } from "./economy";
+import { network, label, recipeItems, processReadings, type Snapshot, type Flow, type Node } from "./economy";
 import "../map.css";
 const params = new URLSearchParams(location.search);
 const dedicated = params.has("dedicated");
@@ -173,6 +173,7 @@ let view: ReturnType<typeof renderer>,
   loading = false;
 
 const hits: { x: number; y: number; n: Node }[] = [];
+const labelHits: {x:number; y:number; w:number; h:number; site:Node}[] = [];
 const mobile = () => innerWidth <= 740;
 function fit() {
   if (!input) return;
@@ -205,6 +206,68 @@ function fit() {
   cam.lock([mid(xs), mid(ys)], l + w / 2, h / 2 + 12);
   draw();
 }
+function drawNames(ctx: CanvasRenderingContext2D, selected: string) {
+  const left = mobile() ? 0 : 416;
+  const bottom = mobile() ? innerHeight * 0.43 : innerHeight;
+  const city = cam.zoom >= miniZoom;
+  const limit = city ? (mobile() ? 9 : 24) : (mobile() ? 4 : 9);
+  const names = new Set<string>();
+  const occupied: {x:number; y:number; w:number; h:number}[] = [];
+  const visible = hits.filter(p => p.x >= left && p.y <= bottom);
+  const priority = (n: Node) => n.id === selected ? 3 :
+    n.raw.Entity?.statuses.some(s => s.progress > 0) ? 2 : n.raw.Entity?.configs.length ? 1 : 0;
+  visible.sort((a,b) => priority(b.n) - priority(a.n) || a.n.id.localeCompare(b.n.id));
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.font = "600 11px system-ui";
+  ctx.textBaseline = "middle";
+  for (const {n, x, y} of visible) {
+    if (names.size >= limit) break;
+    if (names.has(n.name)) continue;
+    const reading = city ? processReadings(n.raw.Entity)[0] : undefined;
+    const product = reading ? (reading.product || "Slot "+reading.slot) : "";
+    const caption = product.length > 23 ? product.slice(0,22)+"…" : product;
+    const w = Math.max(Math.ceil(ctx.measureText(n.name).width)+10,
+      reading ? Math.ceil(ctx.measureText(caption).width)+44 : 0);
+    const h = reading ? 37 : 17;
+    const positions = [[x-w/2,y-h-8],[x-w/2,y+8],[x+10,y-h/2],[x-w-10,y-h/2],
+      [x+14,y-h-14],[x-w-14,y-h-14],[x+14,y+14],[x-w-14,y+14]];
+    for (const [px,py] of positions) {
+      const bx = Math.min(innerWidth-w-2, Math.max(left+2,px)), by = Math.min(bottom-h-2,Math.max(2,py));
+      if (bx+w > innerWidth-56 && by < 154) continue;
+      if (occupied.some(r => bx < r.x+r.w+5 && bx+w+5 > r.x && by < r.y+r.h+4 && by+h+4 > r.y)) continue;
+      if (n.id !== selected && visible.some(pin => pin.x >= bx-2 && pin.x <= bx+w+2 && pin.y >= by-3 && pin.y <= by+h+2)) continue;
+      occupied.push({x:bx,y:by,w,h});
+      labelHits.push({x:bx,y:by,w,h,site:n});
+      names.add(n.name);
+      ctx.beginPath();
+      ctx.moveTo(x,y);
+      ctx.lineTo(Math.max(bx,Math.min(x,bx+w)),Math.max(by,Math.min(y,by+h)));
+      ctx.strokeStyle = n.id === selected ? "#55318b" : "#799a97";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.roundRect(bx,by,w,h,5);
+      ctx.fillStyle = n.id === selected ? "#55318b" : "#f7fbf9ed";
+      ctx.fill();
+      ctx.fillStyle = n.id === selected ? "#ffffff" : "#1b394b";
+      ctx.fillText(n.name,bx+5,by+8.5);
+      if (reading) {
+        ctx.fillText(caption,bx+5,by+22);
+        const pct = reading.percent;
+        ctx.fillText(pct === undefined ? "—" : pct+"%",bx+w-32,by+22);
+        ctx.fillStyle = "#b2c7c7";
+        ctx.fillRect(bx+5,by+30,w-10,4);
+        if (pct !== undefined) {
+          ctx.fillStyle = n.id === selected ? "#64e8cf" : "#05796e";
+          ctx.fillRect(bx+5,by+30,(w-10)*pct/100,4);
+        }
+      }
+      break;
+    }
+  }
+  ctx.restore();
+}
 function draw() {
   if (raf) return;
   raf = requestAnimationFrame(() => {
@@ -224,6 +287,7 @@ function draw() {
         right: innerWidth, bottom: mobile() ? innerHeight * 0.43 : innerHeight}};
     }
     hits.length = 0;
+    labelHits.length = 0;
     const drawnFlows = inspectChain.value ? chainFlows.value : filtered.value;
     const heavy = drawnFlows.length > 150;
     function edge(l: Flow, picked = false) {
@@ -302,8 +366,8 @@ function draw() {
       );
       ctx.fill();
       ctx.stroke();
-
     }
+    if (cam.zoom < detailZoom) drawNames(ctx, inspectChain.value ? center.value : "");
   });
 }
 function clear() {
@@ -397,6 +461,7 @@ onMounted(() => {
         return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
       });
       const cardSite = card?.dataset.siteId && nodes.value.get(card.dataset.siteId);
+      const labelHit = labelHits.find(r => x >= r.x && x <= r.x+r.w && y >= r.y && y <= r.y+r.h);
       const hit = hits
         .filter((p) => Math.hypot(p.x - x, p.y - y) < 17)
         .sort(
@@ -404,6 +469,7 @@ onMounted(() => {
         )[0];
       return () => {
         if (cardSite) select(cardSite);
+        else if (labelHit) select(labelHit.site);
         else if (hit) select(hit.n);
         else deselect();
       };
