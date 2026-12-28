@@ -1,0 +1,73 @@
+<script setup lang="ts">
+import {computed} from "vue";
+import {entitySlots, label, recipeItems, slotReading, type Flow, type Node} from "./economy";
+
+const props = defineProps<{site: Node; sides: Flow[][]; cargo: string; observedAt?: number}>();
+defineEmits<{select: [node: Node]}>();
+const slots = computed(() => props.site.raw.Entity ? entitySlots(props.site.raw.Entity) : []);
+const columns = computed(() => props.sides.map((flows, side) => {
+  const raw = props.site.raw;
+  const stock = (side ? raw.Out : raw.In) ?? {};
+  const capacity = (side ? raw.OutputCap : raw.InputCap) ?? {};
+  const recipes = slots.value.flatMap(({config,slot}) => config ? recipeItems(
+    side ? config.outputs : config.inputs, side ? config.outputTypes : config.inputTypes).map(item=>({...item, slot})) : []);
+  const keys = new Set([...Object.keys(stock), ...Object.keys(capacity),
+    ...recipes.map(item => item.key), ...flows.map(flow => flow.key)]);
+  return [...keys].filter(key => !props.cargo || props.cargo === key).map(key => ({
+    key, name: recipes.find(item => item.key === key)?.name ?? label(key),
+    qty: stock[key], cap: capacity[key],
+    recipes: recipes.filter(item => item.key === key),
+    links: flows.filter(flow => flow.key === key).map(flow => ({flow, peer: side ? flow.to : flow.from})),
+  })).sort((a,b) => a.name.localeCompare(b.name));
+}));
+</script>
+<template>
+  <article class="site-chain" aria-label="Site supply chain">
+    <strong class="name">{{ site.name }}</strong>
+    <div v-for="(rows, side) in columns" :key="side" class="stage">
+      <section v-if="side === 1" class="process-node" aria-label="Production telemetry">
+        <b>Production</b>
+        <small v-if="observedAt && site.raw.Entity">Game sample · {{ new Date(observedAt * 1000).toLocaleTimeString() }}</small>
+        <div v-for="s in slots" :key="s.slot" class="slot">
+          <strong>Slot {{ s.slot }}</strong> · {{ s.status ? slotReading(s.status) : "No status" }}
+          <small v-if="s.status">Flags {{ s.status.flags }}</small>
+          <div v-if="s.config">
+            {{ recipeItems(s.config.inputs,s.config.inputTypes).map(i=>i.qty + ' × ' + i.name).join(' + ') || '∅' }}
+            → {{ recipeItems(s.config.outputs,s.config.outputTypes).map(i=>i.qty + ' × ' + i.name).join(' + ') || '∅' }} · {{ s.config.seconds }}s
+          </div>
+        </div>
+        <small v-if="site.raw.Entity && !slots.length">No production process</small>
+        <template v-if="!site.raw.Entity">
+          <small v-if="!site.raw.Production?.some(Number.isFinite)">No production telemetry</small>
+          <small v-for="(v,i) in site.raw.Production" :key="i">Slot {{ i+1 }} · Progress {{ v }}</small>
+          <small v-for="(r,i) in site.ref?.recipes" :key="'ref'+i">Reference ·
+            {{ Object.entries(r.a).map(([k,q])=>q+' × '+label(k)).join(' + ') }} →
+            {{ Object.entries(r.b).map(([k,q])=>q+' × '+label(k)).join(' + ') }} · {{r.sec}}s
+          </small>
+        </template>
+      </section>
+      <b>{{ side ? '↓ Outbound' : 'Inbound ↓' }}</b>
+      <small v-if="!rows.length">No reported cargo</small>
+      <div v-for="row in rows" :key="row.key" class="cargo-row">
+        <div><strong>{{ row.name }}</strong>
+          <span v-if="row.qty !== undefined || row.cap !== undefined">Stock {{ row.qty ?? '—' }} / {{ row.cap ?? '—' }}</span>
+        </div>
+        <small v-for="r in row.recipes" :key="r.slot">Slot {{ r.slot }} · {{ side ? 'produces' : 'uses' }} {{ r.qty }} per cycle</small>
+        <button v-for="{flow,peer} in row.links" :key="flow.id" @click="$emit('select',peer)">
+          {{ side ? 'To' : 'From' }} {{ peer.name }} · {{ flow.qty }} cargo available · {{ flow.n }} {{ flow.n === 1 ? 'contract' : 'contracts' }}
+        </button>
+      </div>
+    </div>
+  </article>
+</template>
+<style scoped>
+.site-chain{display:grid;gap:8px;color:#20334b;font:13px system-ui}
+.name{font-size:19px}
+.stage,.process-node,.cargo-row{display:grid;gap:5px}
+.stage{border-left:2px solid #90b8bb;padding-left:9px}
+.process-node{border:1px solid #aebccd;border-radius:8px;padding:8px;margin:6px 0}
+.cargo-row{padding:4px 0;border-bottom:1px solid #dae2e7}
+.cargo-row>div{display:flex;justify-content:space-between;gap:6px}
+.cargo-row button{font:inherit;text-align:left;color:#185263;background:#eef5f5;border:0;border-radius:4px;padding:4px}
+small{display:block;color:#54687a}
+</style>

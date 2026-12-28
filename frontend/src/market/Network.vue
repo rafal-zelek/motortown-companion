@@ -1,0 +1,844 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, shallowRef, onMounted, onUnmounted, watch } from "vue";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Focus,
+  Plus,
+  Minus,
+  Search,
+  MapPin,
+  X,
+} from "@lucide/vue";
+import { Camera, gestures } from "../map/camera";
+import { renderer } from "../map/render";
+import Opportunities from "./Opportunities.vue";
+import { opportunities } from "./opportunities";
+import ChainAnnotations from "./ChainAnnotations.vue";
+import SiteChain from "./SiteChain.vue";
+import { network, label, recipeItems, type Snapshot, type Flow, type Node } from "./economy";
+import "../map.css";
+const params = new URLSearchParams(location.search);
+const dedicated = params.has("dedicated");
+const replay = !dedicated && !params.has("live");
+const savedAt = computed(() =>
+  snapshot.value
+    ? new Date(snapshot.value.timestamp).toLocaleString("en-GB", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "",
+);
+const snapshot = shallowRef<Snapshot>(),
+  now = ref(Date.now()),
+  filter = ref(""),
+  query = ref(""),
+  center = ref(""),
+  route = ref(""),
+  inspectChain = ref(false),
+  colocated = ref<string[]>([]),
+  error = ref("");
+const age = computed(() =>
+  Math.max(
+    0,
+    Math.floor((now.value - (snapshot.value?.timestamp ?? 0)) / 1000),
+  ),
+);
+const live = computed(
+  () => !replay && snapshot.value && age.value < 14 && !error.value,
+);
+const expiredProduction = computed(() => dedicated && !!snapshot.value?.ProductionObservedAt &&
+  now.value / 1000 - snapshot.value.ProductionObservedAt > 40);
+const data = computed(() => {
+  const frame = snapshot.value;
+  if (!frame) return;
+  if (!expiredProduction.value) return network(frame);
+  const points = Object.fromEntries(Object.entries(frame.Points).map(([id, point]) =>
+    [id, {...point, Entity: undefined}]));
+  return network({...frame, Points: points});
+});
+const nodes = computed(() => data.value?.nodes ?? new Map<string, Node>());
+const ideas = computed(() => (data.value ? opportunities(data.value) : []));
+const cards = computed(() =>
+  ideas.value.flatMap((c) => {
+    const missing = c.missing.filter(
+      (m) =>
+        (!filter.value || m.key === filter.value) &&
+        match(
+          c.site.name,
+          c.output,
+          label(m.key),
+          ...m.deliveries.map((l) => l.from.name),
+          ...m.producers.map((s) => s.name),
+        ),
+    );
+    return missing.length ? [{ ...c, missing }] : [];
+  }),
+);
+const keys = computed(() =>
+  [
+    ...new Set([
+      ...(data.value?.links.map((l) => l.key) ?? []),
+      ...(data.value?.balances.map((r) => r.key) ?? []),
+      ...[...nodes.value.values()].flatMap(({raw}) => [
+        ...Object.keys(raw.In ?? {}), ...Object.keys(raw.Out ?? {}),
+        ...(raw.Entity?.configs.flatMap(c => [...recipeItems(c.inputs,c.inputTypes), ...recipeItems(c.outputs,c.outputTypes)].map(i=>i.key)) ?? []),
+      ]),
+      filter.value,
+    ]),
+  ]
+    .filter(Boolean)
+    .sort((a, b) => label(a).localeCompare(label(b))),
+);
+const match = (...words: string[]) =>
+  words.join(" ").toLowerCase().includes(query.value.trim().toLowerCase());
+const filtered = computed(
+  () =>
+    data.value?.links.filter(
+      (l) =>
+        (!filter.value || l.key === filter.value) &&
+        match(l.from.name, l.to.name, label(l.key)),
+    ) ?? [],
+);
+const hubs = computed(() => {
+  const score = new Map<string, number>();
+  for (const l of filtered.value)
+    for (const id of [l.from.hub, l.to.hub])
+      score.set(id, (score.get(id) ?? 0) + l.n);
+  if (dedicated) for (const site of nodes.value.values()) {
+    if (!score.has(site.id) && match(site.name)) score.set(site.id, 0);
+  }
+  return [...score.keys()]
+    .map((id) => ({ site: nodes.value.get(id)!, count: score.get(id)! }))
+    .sort((a, b) => b.count - a.count);
+});
+const hub = computed(
+  () => dedicated ? nodes.value.get(center.value) :
+    (query.value ? undefined : nodes.value.get(center.value)) ||
+    hubs.value.find((h) => h.site.name === "Daily Cheese Inc.")?.site ||
+    hubs.value[0]?.site,
+);
+const links = computed(() => filtered.value.filter(l =>
+  l.from.hub === hub.value?.id || l.to.hub === hub.value?.id ||
+  l.from.id === hub.value?.id || l.to.id === hub.value?.id));
+const sides = computed(() => [
+  links.value.filter((l) => l.to.hub === hub.value?.id || l.to.id === hub.value?.id),
+  links.value.filter((l) => l.from.hub === hub.value?.id || l.from.id === hub.value?.id),
+]);
+const balance = computed(
+  () =>
+    data.value?.balances.filter(
+      (r) =>
+        r.gap > 0 &&
+        (!filter.value || filter.value === r.key) &&
+        match(r.site.name, label(r.key)),
+    ) ?? [],
+);
+const chosen = computed(() => data.value?.links.find((l) => l.id === route.value));
+const activeSites = computed(() => new Set(filtered.value.flatMap(flow => [flow.from, flow.to])));
+// A dedicated site exists independently of its current orders and stock gaps.
+const mapSites = computed(() => {
+  const visible = new Set(activeSites.value);
+  for (const site of nodes.value.values()) {
+    if (!match(site.name)) continue;
+    if (filter.value && !(filter.value in (site.raw.In ?? {})) &&
+        !(filter.value in (site.raw.Out ?? {})) && !site.raw.Entity?.configs.some(c =>
+          [...recipeItems(c.inputs,c.inputTypes), ...recipeItems(c.outputs,c.outputTypes)].some(i=>i.key === filter.value))) continue;
+    visible.add(site);
+  }
+  return [...visible];
+});
+const chainFlows = computed(() => chosen.value ? [chosen.value] : links.value);
+const chainSites = computed(() => {
+  if (!inspectChain.value || !hub.value) return [];
+  if (chosen.value) return [chosen.value.from, chosen.value.to];
+  return [...new Set([hub.value, ...chainFlows.value.flatMap(flow => [flow.from, flow.to])])];
+});
+const miniZoom = 5;
+const detailZoom = 9;
+const mapZoom = ref(0);
+const annotatedSites = computed(() => mapZoom.value >= miniZoom ? mapSites.value : []);
+const chainView = shallowRef<{matrix: DOMMatrix; bounds: {left: number; top: number; right: number; bottom: number}}>();
+const cap = ref(80);
+const canvas = ref<HTMLCanvasElement>(),
+  overlay = ref<HTMLCanvasElement>(),
+  cam = new Camera(),
+  scroll = ref<HTMLElement>();
+let view: ReturnType<typeof renderer>,
+  input: ReturnType<typeof gestures>,
+  timer = 0,
+  raf = 0,
+  loading = false;
+
+const hits: { x: number; y: number; n: Node }[] = [];
+const mobile = () => innerWidth <= 740;
+function fit() {
+  if (!input) return;
+  input.stop();
+  const spots = chosen.value
+    ? [chosen.value.from, chosen.value.to]
+    : chainSites.value.length ? chainSites.value : mapSites.value;
+  if (!spots.length) {
+    draw();
+    return;
+  }
+  const xs = spots.map((s) => s.x),
+    ys = spots.map((s) => s.y);
+  const l = mobile() ? 0 : 414,
+    h = mobile() ? innerHeight * 0.43 : innerHeight,
+    w = innerWidth - l;
+  const span = (v: number[]) =>
+    Math.max(60000, Math.max(...v) - Math.min(...v));
+  const mid = (v: number[]) => (Math.max(...v) + Math.min(...v)) / 2;
+  cam.zoom = Math.min(
+    6.6,
+    Math.log2(
+      (2200000 / 256) *
+        Math.min(
+          Math.max(100, w - 150) / span(xs),
+          Math.max(85, h - 145) / span(ys),
+        ),
+    ),
+  );
+  cam.lock([mid(xs), mid(ys)], l + w / 2, h / 2 + 12);
+  draw();
+}
+function draw() {
+  if (raf) return;
+  raf = requestAnimationFrame(() => {
+    raf = 0;
+    view.paint(undefined, undefined, new Set<string>(), [], false);
+    const el = overlay.value!,
+      dpr = Math.min(devicePixelRatio, 2);
+    el.width = innerWidth * dpr;
+    el.height = innerHeight * dpr;
+    const ctx = el.getContext("2d")!;
+    ctx.scale(dpr, dpr);
+    const m = cam.matrix(),
+      xy = (p: Node) => m.transformPoint(p);
+    mapZoom.value = cam.zoom;
+    if (annotatedSites.value.length) {
+      chainView.value = {matrix: m, bounds: {left: mobile() ? 0 : 416, top: 0,
+        right: innerWidth, bottom: mobile() ? innerHeight * 0.43 : innerHeight}};
+    }
+    hits.length = 0;
+    const drawnFlows = inspectChain.value ? chainFlows.value : filtered.value;
+    const heavy = drawnFlows.length > 150;
+    function edge(l: Flow, picked = false) {
+      const a = xy(l.from),
+        b = xy(l.to),
+        dx = b.x - a.x,
+        dy = b.y - a.y;
+      const color = picked
+        ? "#6c34e1"
+        : inspectChain.value && l.to.hub === hub.value?.id
+          ? "#067d81"
+          : "#5442bb";
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.globalAlpha = picked ? 1 : chosen.value ? 0.11 : heavy ? 0.085 : 0.7;
+      ctx.lineWidth = picked ? 4 : heavy ? 1.15 : 2.2;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.quadraticCurveTo(
+        (a.x + b.x) / 2 - dy * 0.12,
+        (a.y + b.y) / 2 + dx * 0.12,
+        b.x,
+        b.y,
+      );
+      ctx.stroke();
+      if ((picked || !heavy) && Math.hypot(dx, dy) > 34) {
+        ctx.save();
+        ctx.translate(a.x + dx * 0.5 - dy * 0.06, a.y + dy * 0.5 + dx * 0.06);
+        ctx.rotate(Math.atan2(dy, dx));
+        ctx.beginPath();
+        ctx.moveTo(7, 0);
+        ctx.lineTo(-5, -5);
+        ctx.lineTo(-5, 5);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    if (cam.zoom >= detailZoom || inspectChain.value) {
+      for (const l of drawnFlows) edge(l);
+      if (chosen.value) edge(chosen.value, true);
+    }
+    ctx.globalAlpha = 1;
+    const stock = new Map(
+      balance.value
+        .slice()
+        .reverse()
+        .map((r) => [r.site, r]),
+    );
+    const pins = [...mapSites.value];
+    const processNodes = new Set(chainSites.value);
+    const important = (p: Node) =>
+      chosen.value?.from === p ||
+      chosen.value?.to === p ||
+      (inspectChain.value && p.id === hub.value?.id);
+    for (const n of pins.sort(
+      (a, b) => Number(important(b)) - Number(important(a)),
+    )) {
+      const { x, y } = xy(n);
+      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+      hits.push({ x, y, n });
+      if (cam.zoom >= miniZoom && cam.zoom < detailZoom) continue;
+      const st = stock.get(n),
+        color =
+          important(n) ? "#5523c8" : st ? (st.output ? "#047761" : "#bf3152") : "#163b54";
+      ctx.globalAlpha = processNodes.size && !processNodes.has(n) ? 0.24 : 1;
+      ctx.fillStyle = color;
+      ctx.strokeStyle = "white";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(
+        x,
+        y,
+        important(n) ? 8 : pins.length > 100 ? 3.5 : 5,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+      ctx.stroke();
+
+    }
+  });
+}
+function clear() {
+  route.value = "";
+  cap.value = 80;
+  scroll.value?.scrollTo(0, 0);
+}
+function select(n: Node) {
+  colocated.value = [...nodes.value.values()].filter(site => Math.hypot(n.x-site.x,n.y-site.y) < 1).map(site=>site.id);
+  inspectChain.value = true;
+  center.value = dedicated ? n.id : n.hub;
+  navigatePanel("site");
+  clear();
+  draw();
+}
+function deselect() {
+  center.value = "";
+  colocated.value = [];
+  inspectChain.value = false;
+  clear();
+  draw();
+}
+function show(l: Flow) {
+  inspectChain.value = true;
+  if (hub.value && ![l.to.hub, l.to.id, l.from.hub, l.from.id].includes(hub.value.id)) center.value = l.from.id;
+  route.value = route.value === l.id ? "" : l.id;
+  draw();
+}
+function navigatePanel(id: string) {
+  void nextTick(() => {
+    const section = document.getElementById("panel-" + id);
+    if (section instanceof HTMLDetailsElement) section.open = true;
+    section?.scrollIntoView({block: "start"});
+  });
+}
+function zoomMap(delta: number) {
+  const x = mobile() ? innerWidth / 2 : (innerWidth + 416) / 2;
+  const y = innerHeight * (mobile() ? 0.215 : 0.5);
+  input.scale(delta, x, y);
+}
+function pickup(n: Node) {
+  location.assign("/?pickup=" + n.x + "," + n.y);
+}
+watch([filter, query], () => {
+  clear();
+  draw();
+});
+watch(snapshot, draw);
+async function poll() {
+  now.value = Date.now();
+  if (loading) return;
+  loading = true;
+  try {
+    const res = await fetch(
+      replay
+        ? "/market-snapshot.json"
+        : dedicated ? "/api/market/dedicated" : "/node_modules/.market/live.json?t=" + Date.now(),
+      {
+        cache: "no-store",
+        signal: AbortSignal.timeout(dedicated ? 22000 : 3000),
+      },
+    );
+    const s: Snapshot = await res.json();
+    if (s.State !== "ok" || !s.Orders || !s.PointCount) throw Error();
+    const initial = !snapshot.value;
+    if (snapshot.value?.timestamp !== s.timestamp) snapshot.value = s;
+    error.value = "";
+    if (initial) {
+      center.value = hub.value?.id ?? "";
+      fit();
+      if (location.hash === "#opportunities") navigatePanel("opportunities");
+    }
+  } catch {
+    error.value = replay ? "Snapshot unavailable" : "Waiting for game";
+  } finally {
+    loading = false;
+  }
+}
+onMounted(() => {
+  view = renderer(canvas.value!, cam, draw);
+  input = gestures(
+    canvas.value!,
+    cam,
+    draw,
+    () => {},
+    () => false,
+    (x, y) => {
+      const cards = document.querySelectorAll<SVGGElement>(".site-stock[data-site-id]");
+      const card = Array.from(cards).reverse().find(el => {
+        const rect = el.getBoundingClientRect();
+        return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+      });
+      const cardSite = card?.dataset.siteId && nodes.value.get(card.dataset.siteId);
+      const hit = hits
+        .filter((p) => Math.hypot(p.x - x, p.y - y) < 17)
+        .sort(
+          (a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y),
+        )[0];
+      return () => {
+        if (cardSite) select(cardSite);
+        else if (hit) select(hit.n);
+        else deselect();
+      };
+    },
+    () => {},
+  );
+  window.addEventListener("resize", fit);
+  void view.load();
+  void poll();
+  if (!replay) timer = window.setInterval(poll, 2500);
+});
+onUnmounted(() => {
+  clearInterval(timer);
+  cancelAnimationFrame(raf);
+  window.removeEventListener("resize", fit);
+  view.destroy();
+  input.stop();
+});
+</script>
+<template>
+  <canvas id="map" ref="canvas" aria-label="Jeju supply map" /><canvas
+    ref="overlay"
+    class="overlay"
+  />
+  <ChainAnnotations v-if="annotatedSites.length && chainView" :mini="mapZoom < detailZoom" :sites="annotatedSites" :flows="inspectChain ? chainFlows : filtered" v-bind="chainView" @select="select" />
+  <div class="tools">
+    <button
+      aria-label="Fit network"
+      @click="
+        route = '';
+        inspectChain = false;
+        fit();
+      "
+    >
+      <Focus /></button
+    ><button aria-label="Zoom in" @click="zoomMap(1)"><Plus /></button
+    ><button aria-label="Zoom out" @click="zoomMap(-1)"><Minus /></button>
+  </div>
+  <div class="sheet">
+    <div class="head">
+      <a href="/" aria-label="Back"><ArrowLeft :size="21" /></a
+      ><strong>Supply network</strong
+      ><span :class="{ live }">{{
+        replay
+          ? snapshot
+            ? "Saved · " + savedAt
+            : error || "Loading…"
+          : live
+            ? "● Live · " + age + "s"
+            : snapshot
+              ? "Stale · " + age + "s"
+              : "Waiting for game"
+      }}</span>
+    </div>
+    <div class="controls">
+      <div>
+        <Search :size="16" /><input
+          v-model="query"
+          type="search"
+          placeholder="Find a site or cargo"
+          aria-label="Search network"
+        />
+      </div>
+      <select v-model="filter" aria-label="Cargo">
+        <option value="">All cargo</option>
+        <option
+          v-for="k in keys"
+          :key="k"
+          :value="k"
+        >
+          {{ label(k) }}
+        </option>
+      </select>
+      <select
+        :value="hub?.id ?? ''"
+        aria-label="Hub"
+        @change="($event.target as HTMLSelectElement).value ? select(nodes.get(($event.target as HTMLSelectElement).value)!) : deselect()"
+      >
+        <option v-if="dedicated" value="">All sites</option>
+        <option v-for="h in hubs" :key="h.site.id" :value="h.site.id">
+          {{ h.site.name }} ({{ h.count }})
+        </option>
+      </select>
+    </div>
+    <div ref="scroll" class="scroll">
+      <div v-if="!snapshot" class="hint">
+        {{ error || "Loading snapshot…" }}.
+        <a href="/?market&demo">Open simulation</a>
+      </div>
+      <template v-else>
+        <div v-if="!replay && !live" class="warn">
+          Last snapshot only · live feed unavailable
+        </div>
+        <div v-if="chosen" class="chosen">
+          <button aria-label="Clear selection" @click="show(chosen)">
+            <X :size="16" /></button
+          ><strong>{{ chosen.qty }} × {{ label(chosen.key) }}</strong>
+          <p>{{ chosen.from.name }} → {{ chosen.to.name }}</p>
+          <div class="actions">
+            <button @click="pickup(chosen.from)">
+              <MapPin :size="14" />Pickup</button
+            ><button @click="select(chosen.to)">Next hub →</button>
+          </div>
+        </div>
+        <section id="panel-site" aria-label="Site and supply chain">
+          <div v-if="hub && hubs.length">
+            <label v-if="colocated.length > 1" class="location-picker">Sites at this location
+              <select aria-label="Sites at this location" :value="hub.id" @change="select(nodes.get(($event.target as HTMLSelectElement).value)!)">
+                <option v-for="id in colocated" :key="id" :value="id">{{ nodes.get(id)?.name }} · {{ id.slice(-6) }}</option>
+              </select>
+            </label>
+            <SiteChain :site="hub" :sides="sides" :cargo="filter" :observed-at="snapshot.ProductionObservedAt" @select="select" />
+          </div>
+          <p v-else-if="dedicated && hubs.length" class="hint">Select a site to inspect its supply chain.</p>
+          <p v-else>No matching hubs</p>
+        </section>
+        <details id="panel-opportunities">
+          <summary>Opportunities · {{ cards.length }}</summary>
+          <Opportunities :cards="cards" :selected="chosen" @show="show" @pickup="pickup" @chain="select" />
+        </details>
+        <p class="hint">
+          {{ replay ? "Saved snapshot" : dedicated ? "Dedicated server Web API" : "Client snapshot" }} ·
+          {{ snapshot.PointCount }} sites · {{ snapshot.OrderCount }} records ·
+          {{ data?.ignored }} excluded (zero or incomplete). Lines show
+          connections between sites.
+          <a href="/?market&demo">Compare simulation</a>
+        </p>
+      </template>
+    </div>
+  </div>
+</template>
+<style scoped>
+.overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  pointer-events: none;
+}
+.sheet,
+.tools button {
+  background: white;
+  box-shadow: 0 6px 24px #102f5129;
+}
+.sheet {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+  position: fixed;
+  inset: 14px auto 14px 14px;
+  width: 384px;
+  border-radius: 22px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 14px 14px 0;
+}
+.tools {
+  position: fixed;
+  right: 14px;
+  top: 14px;
+  display: grid;
+  gap: 8px;
+}
+.tools button,
+.head a,
+.next {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: inherit;
+}
+.head,
+.panel-nav,
+.panel-nav button,
+.controls,
+.controls div,
+.row,
+.branch,
+.recipe,
+.actions,
+.actions button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.head strong {
+  font-size: 19px;
+  letter-spacing: -0.7px;
+}
+.head span {
+  margin-left: auto;
+  background: #ffe8ce;
+  color: #803211;
+  padding: 6px 10px;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.head .live {
+  background: #d6faea;
+  color: #006e52;
+}
+.panel-nav {
+  background: #eef3f8;
+  border-radius: 14px;
+  padding: 4px;
+  margin: 9px 0;
+}
+.panel-nav button {
+  background: transparent;
+  flex: 1 0 auto;
+  padding: 9px 4px;
+  justify-content: center;
+  font-size: 12px;
+  border-radius: 11px;
+}
+.panel-nav button:hover, .panel-nav button:focus-visible {
+  background: #35daf8;
+}
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.controls > div {
+  grid-column: 1 / -1;
+}
+.controls div,
+select {
+  background: white;
+  border: 1px solid #d5dee6;
+  border-radius: 12px;
+  padding: 0 9px;
+  height: 38px;
+  min-width: 0;
+  flex: 1;
+}
+input,
+select {
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 0;
+  width: 100%;
+}
+input {
+  border: 0;
+}
+.scroll > details {
+  border-top: 1px solid #d5dee6;
+  margin-top: 12px;
+}
+.scroll > details > summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 10px 0;
+}
+.scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-top: 12px;
+  padding-bottom: 15px;
+}
+.summary,
+.chosen {
+  background: #182941;
+  color: white;
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.summary b,
+.summary span,
+.row small,
+.factory strong {
+  display: block;
+}
+.summary span {
+  color: #92e9fe;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.chosen {
+  background: #5436b6;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+.chosen > button {
+  float: right;
+  padding: 4px;
+  background: transparent;
+}
+.actions button {
+  background: white;
+  color: #192342;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+h3 {
+  margin: 14px 0 7px;
+  font-size: 13px;
+}
+small,
+.hint {
+  color: #54687d;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.row {
+  flex: 1;
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  font-size: 14px;
+  padding: 9px 8px;
+  border-radius: 11px;
+  border-bottom: 1px solid #eff2f5;
+}
+.row[aria-pressed="true"],
+.row:hover,
+.next:hover {
+  background: #e5f8ff;
+}
+.row small {
+  font-weight: 500;
+  margin-top: 3px;
+}
+.row b {
+  white-space: nowrap;
+  text-align: right;
+  font-size: 13px;
+}
+.next {
+  background: #f1f5fa;
+  border-radius: 12px;
+}
+.rail {
+  margin-left: 6px;
+  padding-left: 13px;
+  border-left: 2px solid #18a39e;
+}
+.out {
+  border-color: #8967df;
+}
+.branch {
+  position: relative;
+}
+.branch:before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  width: 12px;
+  border-top: 2px solid #18a39e;
+}
+.out .branch:before {
+  border-color: #8967df;
+}
+.factory {
+  background: #f2effe;
+  color: #5033a6;
+  border-radius: 14px;
+  padding: 12px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.inventory-row {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+.inventory-row[aria-pressed="true"] {
+  background: #5033a6;
+  color: white;
+}
+.inventory-row:focus-visible {
+  outline: 2px solid #5033a6;
+}
+.slot { margin-top: 8px; }
+.location-picker { display: block; margin-bottom: 8px; }
+.recipe {
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.recipe button {
+  font-size: 12px;
+  background: white;
+  padding: 6px;
+  border-radius: 7px;
+}
+.green {
+  color: #047761;
+}
+.red,
+.warn {
+  color: #b62946;
+}
+.warn {
+  padding: 10px;
+  font-weight: 700;
+}
+@media (max-width: 740px) {
+  .sheet {
+    inset: auto 0 0;
+    width: 100%;
+    height: 57dvh;
+    padding: 5px 12px 0;
+    border-radius: 20px 20px 0 0;
+  }
+  .panel-nav {
+    margin: 3px 0 7px;
+  }
+  .head strong {
+    font-size: 17px;
+  }
+  .head span {
+    font-size: 11px;
+  }
+  .scroll {
+    margin-top: 7px;
+  }
+}
+@media (max-width: 390px) {
+
+  .panel-nav {
+    gap: 0;
+  }
+  .panel-nav button {
+    padding-inline: 1px;
+  }
+}
+</style>

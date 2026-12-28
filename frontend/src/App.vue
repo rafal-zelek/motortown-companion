@@ -11,6 +11,7 @@ import TurnGuide from "./navigation/TurnGuide.vue";
 import DriveCard from "./navigation/DriveCard.vue";
 import "./map.css";
 import {
+  ChartNoAxesCombined,
   Search,
   MapPin,
   LocateFixed,
@@ -38,6 +39,10 @@ function dismiss() {
   if (document.activeElement instanceof HTMLElement)
     document.activeElement.blur();
   return true;
+}
+const marketDev = import.meta.env.DEV && !phone;
+function market() {
+  location.assign("/?market");
 }
 const el = ref<HTMLCanvasElement>(),
   mode = ref("free"),
@@ -399,6 +404,17 @@ onMounted(async () => {
       hovered.value = hit?.length === 1 ? hit[0] : undefined;
     },
   );
+  if (marketDev) {
+    const link = new URLSearchParams(location.search);
+    if (link.has("pickup")) {
+      const [x, y] = link.get("pickup")!.split(",").map(Number);
+      if (Number.isFinite(x) && Number.isFinite(y))
+        pick(
+          pois.find((p) => p.x === x && p.y === y) ?? droppedPin(x, y, pois),
+          true,
+        );
+    }
+  }
   setupPhone({
     panel: () => panel.value || (selected.value ? "place" : ""),
     back: dismiss,
@@ -504,6 +520,9 @@ onUnmounted(() => {
       @click="showPanel(panel === 'poi' ? '' : 'poi')"
     >
       <MapPin :size="19" /><span>POI</span>
+    </button>
+    <button v-if="marketDev" aria-label="Cargo market" @click="market">
+      <ChartNoAxesCombined :size="19" /><span>Market</span>
     </button>
     <button aria-label="Zoom in" @click="zoom(1)">
       <Plus :size="21" />

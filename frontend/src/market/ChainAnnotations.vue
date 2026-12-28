@@ -1,0 +1,319 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import { label, recipeItems, entitySlots, slotReading, type Flow, type Node } from "./economy";
+
+const props = defineProps<{
+  mini: boolean;
+  sites: Node[];
+  flows: Flow[];
+  matrix: DOMMatrix;
+  bounds: { left: number; top: number; right: number; bottom: number };
+}>();
+const emit = defineEmits<{ select: [site: Node] }>();
+const width = 156;
+function production(site: Node) {
+  const entity = site.raw.Entity;
+  if (entity) {
+    const slots = entitySlots(entity);
+    return slots.length ? slots.map(s => "S" + s.slot + " · " + (s.status ? slotReading(s.status) : "No status")) : ["No production process"];
+  }
+  const values = site.raw.Production?.filter(Number.isFinite) ?? [];
+  return values.length ? values.map((value,i) => "S" + (i+1) + " · Progress " + Number(value.toFixed(3))) : ["Production · No telemetry"];
+}
+function fill(
+  level: Record<string, number> | null,
+  capacity: Record<string, number>,
+) {
+  let total = 0,
+    used = 0;
+  for (const [key, count] of Object.entries(level ?? {})) {
+    if (!(capacity[key] > 0) || !Number.isFinite(count)) continue;
+    total += capacity[key];
+    used += count;
+  }
+  return total ? Math.round((100 * used) / total) : undefined;
+}
+const edges = computed(() => {
+  const groups = new Map<
+    string,
+    { from: Node; to: Node; cargo: Map<string, number> }
+  >();
+  for (const flow of props.flows) {
+    const id = flow.from.id + "/" + flow.to.id;
+    const group = groups.get(id) ?? {
+      from: flow.from,
+      to: flow.to,
+      cargo: new Map<string, number>(),
+    };
+    group.cargo.set(flow.key, (group.cargo.get(flow.key) ?? 0) + flow.qty);
+    groups.set(id, group);
+  }
+  const { left, top, right, bottom } = props.bounds;
+  const occupied: {x:number; y:number; halfWidth:number}[] = [];
+  return [...groups.entries()].flatMap(([id, e]) => {
+    const a = props.matrix.transformPoint(e.from),
+      b = props.matrix.transformPoint(e.to);
+    const dx = b.x - a.x,
+      dy = b.y - a.y;
+    const text = [...e.cargo].map(([key,qty]) => label(key) + " × " + qty).sort().join(" / ");
+    const position = (t: number) => {
+      const bend = 0.24 * t * (1 - t);
+      return {x: a.x + t * dx - bend * dy, y: a.y + t * dy + bend * dx};
+    };
+    const inset = Math.min(115, text.length * 3.2 + 5);
+    const inside = (p: {x:number; y:number}) => p.x >= left + inset && p.x <= right - inset &&
+      p.y >= top + 12 && p.y <= bottom - 12;
+    // Keep a direction arrow on the visible section even when its destination is offscreen.
+    const steps = Math.max(12, Math.ceil(Math.hypot(dx,dy) / 18));
+    let best: number | undefined, cost = Infinity;
+    for (let i=0; i<=steps; i++) {
+      const t=i/steps;
+      const pos=position(t);
+      if (!inside(pos)) continue;
+      const distance = Math.abs(t-0.62);
+      const collisions = occupied.filter(r => Math.abs(r.x-pos.x) < r.halfWidth+inset && Math.abs(r.y-pos.y) < 16).length;
+      const score = collisions + distance;
+      if (score < cost) { best=t; cost=score; }
+    }
+    if (best === undefined) return [];
+    const angle = Math.atan2(dy + 0.24 * (1 - 2*best)*dx, dx - 0.24 * (1 - 2*best)*dy) * 180/Math.PI;
+    const pos = position(best);
+    occupied.push({...pos,halfWidth:inset});
+    return [{id, ...pos, text, angle}];
+  });
+});
+const miniSites = computed(() => props.sites.flatMap(site => {
+  const {x, y} = props.matrix.transformPoint(site);
+  const {left, top, right, bottom} = props.bounds;
+  if (x < left || x > right || y < top || y > bottom) return [];
+  const entity = site.raw.Entity;
+  const readings = entity ? entitySlots(entity).map(slot => slot.status?.progress)
+    : (site.raw.Production ?? []);
+  return [{id: site.id, x, y, readings, known: !!entity || readings.length > 0}];
+}));
+const cards = computed(() => {
+  const bounds = props.bounds;
+  const occupied = edges.value.map((e) => ({
+    x: e.x - Math.min(115, e.text.length * 3.2 + 5),
+    y: e.y - 9,
+    w: Math.min(230, e.text.length * 6.4 + 10),
+    h: 18,
+  }));
+  return props.sites.flatMap((site) => {
+    const pin = props.matrix.transformPoint(site);
+    if (
+      pin.x < bounds.left ||
+      pin.x > bounds.right ||
+      pin.y < bounds.top ||
+      pin.y > bounds.bottom
+    )
+      return [];
+    const readings = production(site);
+    const height = 64 + 13 * Math.min(3, readings.length);
+    let best = { x: pin.x, y: pin.y },
+      leastOverlap = Infinity,
+      shortest = Infinity;
+    const consider = (left: number, top: number) => {
+      const x = Math.max(
+        bounds.left + 2,
+        Math.min(bounds.right - width - 2, left),
+      );
+      const y = Math.max(
+        bounds.top + 2,
+        Math.min(bounds.bottom - height - 2, top),
+      );
+      const overlap = occupied.reduce(
+        (sum, r) =>
+          sum +
+          Math.max(
+            0,
+            Math.min(x + width + 2, r.x + r.w) - Math.max(x - 2, r.x),
+          ) *
+            Math.max(
+              0,
+              Math.min(y + height + 2, r.y + r.h) - Math.max(y - 2, r.y),
+            ),
+        0,
+      );
+      const distance = Math.hypot(
+        pin.x - (x + width / 2),
+        pin.y - (y + height / 2),
+      );
+      if (
+        overlap < leastOverlap ||
+        (overlap === leastOverlap && distance < shortest)
+      ) {
+        leastOverlap = overlap;
+        shortest = distance;
+        best = { x, y };
+      }
+    };
+    for (const radius of [10, 30, 55, 85, 125]) {
+      for (const [dx, dy] of [
+        [1, -1],
+        [-1, -1],
+        [1, 1],
+        [-1, 1],
+        [0, -1],
+        [0, 1],
+        [1, 0],
+        [-1, 0],
+      ]) {
+        consider(
+          pin.x + dx * radius - ((1 - dx) * width) / 2,
+          pin.y + dy * radius - ((1 - dy) * height) / 2,
+        );
+      }
+    }
+    // Crowded factory compounds can have several delivery sites at the same entrance.
+    if (leastOverlap > 0) {
+      for (let x = bounds.left + 2; x < bounds.right; x += width / 3)
+        for (let y = bounds.top + 2; y < bounds.bottom; y += height / 3)
+          consider(x, y);
+    }
+    const { x, y } = best;
+    occupied.push({ x, y, w: width, h: height });
+    return [
+      {
+        site,
+        x,
+        y,
+        pin,
+        readings, height,
+        outputs: [
+          ...new Set(
+            site.raw.Entity ? site.raw.Entity.configs.flatMap(config => recipeItems(config.outputs, config.outputTypes).map(item => item.name)) :
+              site.ref?.recipes.flatMap((recipe) => Object.keys(recipe.b).map(label)) ?? [],
+          ),
+        ],
+        rows: [
+          { name: "In", value: fill(site.raw.In, site.raw.InputCap) },
+          { name: "Out", value: fill(site.raw.Out, site.raw.OutputCap) },
+        ],
+      },
+    ];
+  });
+});
+</script>
+<template>
+  <svg
+    class="process"
+    aria-label="Selected chain cargo and current inventory fill"
+  >
+    <g v-if="mini" class="mini-layer">
+      <g v-for="site in miniSites" :key="site.id" :transform="`translate(${site.x},${site.y})`"
+        :data-site-id="site.id" class="mini-site">
+        <g v-if="site.readings.length" :transform="`translate(${-site.readings.length * 1.5},3)`">
+          <rect v-for="(value, index) in site.readings" :key="index"
+            :x="index * 3" :y="-(Number.isFinite(value) ? 2 + 5 * Math.min(1, Math.max(0, value!)) : 1)"
+            width="2.5" :height="Number.isFinite(value) ? 2 + 5 * Math.min(1, Math.max(0, value!)) : 1"
+            :fill="Number.isFinite(value) ? '#00786b' : '#68798a'" stroke="white" stroke-width=".5" />
+        </g>
+        <circle v-else-if="site.known" r="2" fill="#627288" stroke="white" stroke-width=".8" />
+        <path v-else d="M-2,-2L2,2M-2,2L2,-2" stroke="#984a22" stroke-width="1.5" />
+      </g>
+    </g>
+    <template v-else>
+    <g v-for="c in cards" :key="c.site.id">
+      <line
+        :x1="c.pin.x"
+        :y1="c.pin.y"
+        :x2="c.x + width / 2"
+        :y2="c.y + c.height / 2"
+        stroke="#64748b"
+        stroke-width="1"
+      />
+    </g>
+    <g v-for="e in edges" :key="e.id" :transform="`translate(${e.x},${e.y})`">
+      <path d="M-5,-3L3,0L-5,3Z" fill="#49399b" :transform="`rotate(${e.angle})`" />
+      <text class="cargo" text-anchor="middle" dy="-6">{{ e.text }}</text>
+    </g>
+    <g
+      v-for="c in cards"
+      :key="'card' + c.site.id"
+      :transform="`translate(${c.x},${c.y})`"
+      :aria-label="c.site.name" :data-site-id="c.site.id"
+      class="site-stock" role="button" tabindex="0"
+      @click="emit('select', c.site)" @keydown.enter.prevent="emit('select', c.site)"
+      @keydown.space.prevent="emit('select', c.site)"
+    >
+      <rect
+        :width="width"
+        :height="c.height"
+        rx="6"
+        fill="white"
+        stroke="#9eafbf"
+      />
+      <title>
+        {{ c.site.name }} · {{ c.readings.join("; ") }} · Current inventory fill
+        <template v-if="c.outputs.length"> · Recipe outputs:
+        {{ c.outputs.join(", ") }}</template>
+      </title>
+      <svg x="5" y="2" :width="width - 10" height="14">
+        <text y="11" class="name">{{ c.site.name }}</text>
+      </svg>
+      <g
+        v-for="(row, i) in c.rows"
+        :key="row.name"
+        :transform="`translate(6,${19 + 15 * i})`"
+      >
+        <text y="8">{{ row.name }}</text>
+        <rect x="24" y="1" width="54" height="6" rx="3" fill="#e1e6ec" />
+        <rect
+          v-if="row.value !== undefined"
+          x="24"
+          y="1"
+          :width="(54 * Math.min(100, Math.max(0, row.value))) / 100"
+          height="6"
+          rx="3"
+          :fill="i ? '#6d49ba' : '#057c76'"
+        />
+        <text :x="width - 12" y="8" text-anchor="end">
+          {{ row.value === undefined ? "No data" : row.value + "%" }}
+        </text>
+      </g>
+      <svg v-for="(reading,i) in c.readings.slice(0,3)" :key="i" x="5" :y="49+13*i" :width="width - 10" height="14">
+        <text y="11">{{ reading }}{{ i === 2 && c.readings.length > 3 ? " +" + (c.readings.length-3) : "" }}</text>
+      </svg>
+      <svg x="5" :y="c.height-15" :width="width - 10" height="13">
+        <text y="10">
+          {{ c.site.raw.Entity ? "Recipe" : "Reference" }} ·
+          {{
+            c.outputs.length
+              ? c.outputs[0] +
+                (c.outputs.length > 1 ? " +" + (c.outputs.length - 1) : "")
+              : "No record"
+          }}
+        </text>
+      </svg>
+    </g>
+    </template>
+  </svg>
+</template>
+<style scoped>
+.process {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  pointer-events: none;
+  overflow: hidden;
+}
+.site-stock { pointer-events: none; }
+text {
+  font: 10px system-ui;
+  fill: #1c344b;
+}
+.name {
+  font-weight: 700;
+}
+.cargo {
+  font-weight: 700;
+  font-size: 11px;
+  fill: #352170;
+  stroke: white;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+</style>
