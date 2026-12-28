@@ -18,6 +18,8 @@ import OrderBoard from "./OrderBoard.vue";
 import Opportunities from "./Opportunities.vue";
 import { opportunities } from "./opportunities";
 import ChainAnnotations from "./ChainAnnotations.vue";
+import PlanLines from "./PlanLines.vue";
+import {supplyPlanner,type PlanFocus,type PlanLeg} from "./supplyPlan";
 import SiteChain from "./SiteChain.vue";
 import { network, orderFlowId, label, recipeItems, processReadings, type Snapshot, type Flow, type Node } from "./economy";
 import "../map.css";
@@ -63,6 +65,23 @@ const data = computed(() => {
     [id, {...point, Entity: undefined}]));
   return network({...frame, Points: points}, !dedicated);
 });
+const planFocus=ref<PlanFocus>();
+const selectedStep=ref<number>();
+const planner=computed(()=>dedicated && live.value && snapshot.value?.ProductionObservedAt && !expiredProduction.value ? supplyPlanner(snapshot.value) : undefined);
+const expandedPlan=computed(()=>planFocus.value && planner.value?.expand(planFocus.value));
+const planLegs=computed(()=>expandedPlan.value?.legs ?? (inspectChain.value && center.value && !route.value
+  ? planner.value?.direct(center.value).filter(l=>!filter.value || l.key===filter.value) ?? [] : []));
+function openPlan(focus:PlanFocus) {
+  pinRoutes([]);
+  selectedDriver.value=undefined;
+  selectedStep.value=undefined;
+  planFocus.value=focus;
+  void nextTick(()=>{fit();scroll.value?.scrollTo(0,0);});
+}
+function inspectLeg(leg:PlanLeg) {
+  if (expandedPlan.value) selectedStep.value=planLegs.value.indexOf(leg);
+  else openPlan({site:leg.to,slot:leg.slot,key:leg.key,from:leg.from});
+}
 const recipeRoutes = computed(() => new Set(data.value?.links.map(flow => flow.id)));
 const nodes = computed(() => data.value?.nodes ?? new Map<string, Node>());
 const ideas = computed(() => (data.value ? opportunities(data.value, dedicated) : []));
@@ -261,9 +280,11 @@ const mobile = () => innerWidth <= 740;
 function fit() {
   if (!input) return;
   input.stop();
-  const spots = chosen.value
+  const planSites = planFocus.value ? [...new Set([planFocus.value.site,...planLegs.value.flatMap(l=>[l.from,l.to])])].flatMap(id=>nodes.value.get(id) ?? []) : [];
+  const directSites = planLegs.value.flatMap(l=>[l.from,l.to]).flatMap(id=>nodes.value.get(id) ?? []);
+  const spots = planSites.length ? planSites : chosen.value
     ? [chosen.value.from, chosen.value.to]
-    : chainSites.value.length ? chainSites.value : mapSites.value;
+    : chainSites.value.length ? [...chainSites.value,...directSites] : mapSites.value;
   if (!spots.length) {
     draw();
     return;
@@ -408,7 +429,7 @@ function draw() {
         ctx.restore();
       }
     }
-    if (cam.zoom >= detailZoom || inspectChain.value) {
+    if (!planFocus.value && (cam.zoom >= detailZoom || inspectChain.value)) {
       const ordered = stockedOnly.value ? [...drawnFlows].sort((a,b) => Number((a.pickupStock ?? 0) > 0) - Number((b.pickupStock ?? 0) > 0)) : drawnFlows;
       for (const l of ordered) if (!activeRoutes.value.includes(l.id)) edge(l);
       for (const l of drawnFlows) if (activeRoutes.value.includes(l.id)) edge(l);
@@ -456,6 +477,8 @@ function draw() {
   });
 }
 function clear() {
+  planFocus.value=undefined;
+  selectedStep.value=undefined;
   pinRoutes([]);
   route.value = "";
   cap.value = 80;
@@ -521,7 +544,7 @@ watch([filter, query], () => {
   clear();
   draw();
 });
-watch(snapshot, draw);
+watch([snapshot,planFocus], draw);
 async function poll() {
   now.value = Date.now();
   if (loading) return;
@@ -658,14 +681,15 @@ onUnmounted(() => {
     ref="overlay"
     class="overlay"
   />
-  <ChainAnnotations v-if="chainView" :stocked-only="stockedOnly" :mini="mapZoom < detailZoom" :selected="center" :active="activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain && center ? chainFlows : []" v-bind="chainView" @select="select" />
+  <ChainAnnotations v-if="chainView" :stocked-only="stockedOnly" :mini="mapZoom < detailZoom" :selected="center" :active="activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain && center && !planFocus ? chainFlows : []" v-bind="chainView" @select="select" />
+  <PlanLines v-if="chainView && snapshot && planLegs.length" v-bind="chainView" :expanded="!!planFocus" :frame="snapshot" :legs="planLegs" @inspect="inspectLeg"/>
   <DriverMarkers v-if="dedicated && chainView" v-bind="chainView" :drivers="currentDrivers" :selected="selectedDriver?.id ?? ''" @select="inspectDriver"/>
   <div class="tools">
     <button
       aria-label="Fit network"
       @click="
         route = '';
-        inspectChain = false;
+        if (!planFocus) inspectChain = false;
         fit();
       "
     >
@@ -753,6 +777,17 @@ onUnmounted(() => {
       </select>
     </div>
     <div ref="scroll" class="scroll">
+      <section v-if="planFocus && snapshot" class="plan-panel" aria-label="Supply chain plan">
+        <button class="unpin" aria-label="Close supply chain plan" @click="planFocus=undefined"><X :size="15"/></button>
+        <strong>{{ snapshot.Points[planFocus.site]?.Name }} · slot {{ planFocus.slot }}</strong>
+        <ol><li v-for="(l,i) in planLegs" :key="[l.from,l.to,l.key,i].join('/')" :class="{waiting:!l.order,focused:i===selectedStep}">
+          <b>{{ l.reason }} · {{ l.qty }} × {{ label(l.key) }}</b>
+          <div>{{ snapshot.Points[l.from]?.Name }} → {{ snapshot.Points[l.to]?.Name }}</div>
+          <small v-if="l.order">#{{ l.order.ID }} · {{ Math.min(l.order.Qty,snapshot.Points[l.from]?.Out?.[l.key] ?? 0) }} at pickup<template v-if="l.order.Contract?.basePayment !== undefined"> · {{ l.order.Contract.basePayment.toLocaleString() }} cr base</template></small>
+        </li></ol>
+        <small v-for="note in expandedPlan?.notes" :key="note">{{ note }}</small>
+        <small v-if="!planLegs.length">{{ planner ? 'No confirmed shipment needed or available.' : 'Waiting for fresh recipe telemetry.' }}</small>
+      </section>
       <div v-if="dedicated" class="telemetry-panel">
         <small v-if="!driverFrame || now / 1000 - driverFrame.observedAt > 20">Driver telemetry unavailable</small>
         <small v-else>{{ currentDrivers.filter(d=>d.kind==='player').length }} players · {{ driverFrame.coverage==='players' ? 'Company AI unavailable' : currentDrivers.filter(d=>d.kind==='ai').length + ' company AI' }}</small>
@@ -791,8 +826,8 @@ onUnmounted(() => {
                 <option v-for="id in colocated" :key="id" :value="id">{{ nodes.get(id)?.name }} · {{ id.slice(-6) }}</option>
               </select>
             </label>
-            <p class="route-hint">Arrows link named recipe outputs to matching recipe inputs for current orders.</p>
-            <SiteChain :frame="dedicated && live ? snapshot : undefined" @pin="pinRoutes" :site="hub" :active="activeRoutes" :style="{'--inbound':inboundColor,'--outbound':outboundColor}" @highlight="highlight" :sides="sides" :cargo="filter" :observed-at="snapshot.ProductionObservedAt" @select="select" />
+            <p class="route-hint">Solid routes have orders and pickup stock. Click a dashed red dependency to plan the chain.</p>
+            <SiteChain @plan="openPlan" :frame="dedicated && live ? snapshot : undefined" @pin="pinRoutes" :site="hub" :active="activeRoutes" :style="{'--inbound':inboundColor,'--outbound':outboundColor}" @highlight="highlight" :sides="sides" :cargo="filter" :observed-at="snapshot.ProductionObservedAt" @select="select" />
           </div>
           <p v-else-if="dedicated && hubs.length" class="hint">Select a site to inspect its supply chain. Click or tap a route for details.</p>
           <p v-else>No matching hubs</p>
@@ -812,6 +847,7 @@ onUnmounted(() => {
   </div>
 </template>
 <style scoped>
+.plan-panel{padding:9px 0;font-size:13px}.plan-panel ol{padding-left:23px;margin:6px 0}.plan-panel li{padding:4px;color:#0c6957}.plan-panel li.waiting{color:#993332}.plan-panel li.focused{background:#e2eef0}.plan-panel small{display:block}
 .history-link{cursor:pointer;border:0;background:none;color:#075d6a;text-decoration:underline;font:inherit;padding:4px 0}
 .driver-info,.telemetry-panel{font-size:13px;padding:7px 8px}.driver-info{background:#edf4fa;border-left:4px solid #194c98}.telemetry-panel small{color:#496477}.telemetry-panel summary{cursor:pointer;font-weight:650;margin:5px 0}.telemetry-panel select{max-width:100%}
 .sheet-handle,.collapsed-context{display:none}.route-hint{color:#496477;font-size:12px}.route-details{flex:none;padding:7px 8px;border-left:4px solid var(--route-color);background:#f1f5f6;font-size:12px;line-height:1.35}.route-details strong{display:block}.route-details select{max-width:100%;font-size:12px}.contract-list{max-height:90px;overflow:auto}.contract-list .inspected{background:#dcefeb;font-weight:650}.contract-list summary{cursor:pointer}.unpin{float:right;padding:3px;background:none;border:0;cursor:pointer}
