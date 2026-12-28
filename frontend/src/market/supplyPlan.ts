@@ -1,4 +1,4 @@
-import type { EntityConfig, Snapshot } from "./economy";
+import { recipeItems, type EntityConfig, type Snapshot } from "./economy";
 
 type Order = Snapshot["Orders"][number];
 type Point = Snapshot["Points"][string];
@@ -33,9 +33,31 @@ export function supplyPlanner(frame:Snapshot) {
     const stock=frame.Points[from].Out?.[key];
     return {from,to,key,slot,qty,order,reason:order ? 'Ready' : stock===0 ? 'Awaiting production' : stock===undefined ? 'Pickup stock unknown' : 'Awaiting available order'};
   }
+  // A category is one interchangeable recipe input. Keep the category on the edge;
+  // use the actual SKU only to validate stock for a current order.
+  function categoryLegs(to:string,recipe:EntityConfig,onlyFrom?:string) {
+    const edges:PlanLeg[]=[];
+    if (!Object.keys(recipe.inputTypes).length) return edges;
+    for (const [type,count] of Object.entries(recipe.inputTypes)) {
+      if (!(count>0)) continue;
+      const key=recipeItems({}, {[type]:count})[0].key;
+      for (const [from,p] of onlyFrom ? [[onlyFrom,frame.Points[onlyFrom]] as const] : sites) {
+        if (to===from) continue;
+        const configs=p.Entity?.configs ?? [];
+        const typed=configs.some(c=>c.outputTypes[type]>0 && !(c.inputTypes[type]>0));
+        const matched=ready.find(o=>o.From===from && o.To===to && o.Key===key &&
+          (typed || configs.some(c=>o.CargoKey && c.outputs[o.CargoKey]>0 && !c.inputs[o.CargoKey])));
+        if (typed || matched) edges.push({from,to,key,slot:recipe.slot,qty:count,order:matched,
+          reason:matched ? 'Available category order' : 'Category dependency · no confirmed pickup'});
+      }
+    }
+    return edges;
+  }
   function direct(site:string) {
     const rows = new Map<string,PlanLeg>();
     for (const [to,p] of sites) for (const recipe of p.Entity?.configs ?? []) {
+      for (const edge of categoryLegs(to,recipe,site===to ? undefined : site))
+        rows.set([edge.from,to,edge.key].join("/"),edge);
       for (const [key,qty] of Object.entries(recipe.inputs)) {
         for (const source of producers.get(key) ?? []) {
           if (source.site===to || (site!==to && source.site!==site)) continue;
@@ -52,7 +74,14 @@ export function supplyPlanner(frame:Snapshot) {
     if (!root) return {legs,notes:[] as string[]};
     function trace(id:string,recipe:EntityConfig,cycles:number,path:Set<string>) {
       const p=frame.Points[id];
-      if (Object.keys(recipe.inputTypes).length) notes.add(p.Name + ': category inputs require separate verification.');
+      const categories=categoryLegs(id,recipe);
+      for (const item of recipeItems({},recipe.inputTypes)) {
+        const forced=id===focus.site && focus.key===item.key ? focus.from : undefined;
+        const options=categories.filter(l=>l.key===item.key && (!forced || forced===l.from))
+          .sort((a,b)=>(a.order ? distance(a.order) : Infinity)-(b.order ? distance(b.order) : Infinity));
+        if (options.length) legs.push({...options[0],qty:item.qty*cycles});
+        else notes.add(p.Name+': '+item.name+' required; no verified supplier.');
+      }
       for (const [key,perCycle] of Object.entries(recipe.inputs)) {
         const stock=p.In?.[key];
         if (stock===undefined) {notes.add(p.Name + ': input stock unknown for '+key);continue;}

@@ -794,7 +794,7 @@ onUnmounted(() => {
         <ol><li v-for="(l,i) in planLegs" :key="[l.from,l.to,l.key,i].join('/')" :class="{waiting:!l.order,focused:i===selectedStep}">
           <b>{{ l.reason }} · {{ l.qty }} × {{ label(l.key) }}</b>
           <div>{{ snapshot.Points[l.from]?.Name }} → {{ snapshot.Points[l.to]?.Name }}</div>
-          <small v-if="l.order">#{{ l.order.ID }} · {{ Math.min(l.order.Qty,snapshot.Points[l.from]?.Out?.[l.key] ?? 0) }} at pickup<template v-if="l.order.Contract?.basePayment !== undefined"> · {{ l.order.Contract.basePayment.toLocaleString() }} cr base</template></small>
+          <small v-if="l.order">#{{ l.order.ID }} · {{ Math.min(l.order.Qty,snapshot.Points[l.from]?.Out?.[l.order.CargoKey || l.key] ?? 0) }} at pickup<template v-if="l.order.Contract?.basePayment !== undefined"> · {{ l.order.Contract.basePayment.toLocaleString() }} cr base</template></small>
         </li></ol>
         <small v-for="note in expandedPlan?.notes" :key="note">{{ note }}</small>
         <small v-if="!planLegs.length">{{ planner ? 'No confirmed shipment needed or available.' : 'Waiting for fresh recipe telemetry.' }}</small>
