@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { baseQuote } from "./economy";
+import { aiLabel, baseQuote } from "./economy";
 import { computed } from "vue";
 import places from "../pois.json";
 import { kinds } from "../map/poi";
@@ -17,6 +17,7 @@ const props = defineProps<{
   stockedOnly: boolean; mini: boolean; selected: string; active: string[]; inboundColor: string; outboundColor: string;
   sites: Node[];
   flows: Flow[];
+  regionLabel?: (from:string,to:string)=>string;
   showBase?: boolean;
   matrix: DOMMatrix;
   bounds: { left: number; top: number; right: number; bottom: number };
@@ -76,10 +77,11 @@ const edges = computed(() => {
     const parts = e.cargo.map(flow => ({
       text: label(flow.key) + " × " + flow.qty + (props.showBase
         ? " · " + baseQuote(flow.minBase, flow.maxBase) + (flow.missingBase && flow.minBase !== undefined ? " (partial)" : "")
-        : ""),
+        : "") + (props.showBase ? " · "+aiLabel(flow.from.id,flow.to.id,flow.key,flow.companyAiLoaded) : ""),
+      region: props.regionLabel?.(flow.from.id,flow.to.id),
       dim: props.stockedOnly && (flow.pickupStock ?? 0) <= 0,
     })).sort((a,b) => a.text.localeCompare(b.text));
-    const text = parts.map(part => part.text).join(" / ");
+    const text = parts.map(part => part.text).join(" / ") + (parts[0]?.region ? " · "+parts[0].region : "");
     const position = (t: number) => {
       const bend = 0.24 * t * (1 - t);
       return {x: a.x + t * dx - bend * dy, y: a.y + t * dy + bend * dx};
@@ -263,7 +265,7 @@ const cards = computed(() => {
     </template>
     <g v-for="e in edges" :key="e.id" :opacity="active.length && !e.ids.some(id=>active.includes(id)) ? 0.25 : 1" :transform="`translate(${e.x},${e.y})`">
       <path d="M-5,-3L3,0L-5,3Z" :fill="e.color" :opacity="e.dim ? 0.25 : 1" :transform="`rotate(${e.angle})`" />
-      <text class="cargo" :data-route-group="JSON.stringify(e.ids)" :style="{fill:e.color}" text-anchor="middle" dy="-6"><tspan v-for="(part,i) in e.parts" :key="part.text" :opacity="part.dim ? 0.25 : 1">{{ (i ? " / " : "") + part.text }}</tspan></text>
+      <text class="cargo" :data-route-group="JSON.stringify(e.ids)" :style="{fill:e.color}" text-anchor="middle" dy="-6"><tspan v-for="(part,i) in e.parts" :key="part.text" :opacity="part.dim ? 0.25 : 1">{{ (i ? " / " : "") + part.text }}</tspan><tspan v-if="e.parts[0]?.region"> · {{ e.parts[0].region }}</tspan></text>
     </g>
     <template v-if="!mini">
     <g

@@ -42,7 +42,7 @@ async function sampleProduction() {
 }
 
 interface Shipping extends DeliveryLedger {
-  orders: Record<string, { from: string; to: string; cargo: string; distanceCm: number }>;
+  orders: Record<string, { from: string; to: string; cargo: string; distanceCm: number; climbCm?: number; companyAiLoaded?: true }>;
 }
 
 async function sampleShipping(): Promise<Shipping | undefined> {
@@ -147,7 +147,9 @@ async function sample(): Promise<Snapshot> {
         Qty: available,
         Contract: contract,
         CargoKey: sku,
+        companyAiLoaded: detail?.companyAiLoaded === true && sku ? true : undefined,
         TariffPerKm: Number.isFinite(tariff) ? tariff : undefined,
+        ClimbCm: detail?.climbCm !== undefined && Number.isFinite(detail.climbCm) && detail.climbCm >= 0 ? detail.climbCm : undefined,
         Distance: detail && detail.distanceCm > 0 ? detail.distanceCm : 0,
         Flags: 0,
       });
@@ -181,6 +183,21 @@ export function dedicatedFeed(): Plugin {
     apply: "serve",
     configureServer(server) {
       if (process.env.MOTORTOWN_API_URL) {
+        server.middlewares.use("/api/market/regions", async (req, res) => {
+          if (req.method !== "GET") { res.writeHead(405).end(); return; }
+          try {
+            const response = await fetch(new URL("/town/list", process.env.MOTORTOWN_API_URL), {
+              headers: {"X-API-Key": process.env.MOTORTOWN_API_KEY ?? ""},
+              redirect: "error", signal: AbortSignal.timeout(6000),
+            });
+            if (!response.ok) throw Error();
+            const frame = await response.json();
+            if (!frame.succeeded || !Array.isArray(frame.data?.towns)) throw Error();
+            res.setHeader("Content-Type","application/json");
+            res.setHeader("Cache-Control","private, max-age=10");
+            res.end(JSON.stringify(frame.data.towns));
+          } catch { res.writeHead(503).end("Town statistics unavailable"); }
+        });
         installMarketHistory(server, currentSnapshot, drivers);
         server.middlewares.use("/api/market/drivers", async (req,res) => {
           res.setHeader("Cache-Control", "no-store");
