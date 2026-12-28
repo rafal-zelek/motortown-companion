@@ -11,6 +11,7 @@ import {
 } from "@lucide/vue";
 import { Camera, gestures } from "../map/camera";
 import { renderer } from "../map/render";
+import OrderBoard from "./OrderBoard.vue";
 import Opportunities from "./Opportunities.vue";
 import { opportunities } from "./opportunities";
 import ChainAnnotations from "./ChainAnnotations.vue";
@@ -177,6 +178,7 @@ const inboundColor = "#087967", outboundColor = "#763ead";
 const hoveredRoutes = ref<string[]>([]), pinnedRoutes = ref<string[]>([]), pinnedId = ref("");
 const pinOptions = computed(() => (data.value?.links ?? []).filter(l => pinnedRoutes.value.includes(l.id)));
 const pinned = computed(() => pinOptions.value.find(l=>l.id===pinnedId.value) ?? pinOptions.value[0]);
+const inspectedOrderId = ref<number>();
 const pinnedContracts = computed(() => {
   const flow = pinned.value;
   return flow ? (snapshot.value?.Orders ?? []).filter(o =>
@@ -184,6 +186,7 @@ const pinnedContracts = computed(() => {
 });
 const activeRoutes = computed(() => hoveredRoutes.value.length ? hoveredRoutes.value : pinned.value ? [pinned.value.id] : []);
 function pinRoutes(ids:string[]) {
+  inspectedOrderId.value = undefined;
   pinnedRoutes.value = ids;
   pinnedId.value = ids[0] ?? "";
   hoveredRoutes.value = [];
@@ -458,6 +461,15 @@ function select(n: Node) {
   clear();
   draw();
 }
+function inspectOrder(order: Snapshot["Orders"][number]) {
+  const source = nodes.value.get(order.From);
+  if (!source) return;
+  select(source);
+  const routeId = [order.From, order.To, order.Key].join("/");
+  route.value = routeId;
+  pinRoutes([routeId]);
+  inspectedOrderId.value = order.ID;
+}
 function deselect() {
   center.value = "";
   colocated.value = [];
@@ -620,11 +632,13 @@ onUnmounted(() => {
           <option v-for="l in pinOptions" :key="l.id" :value="l.id">{{ l.from.name }} → {{ l.to.name }} · {{ label(l.key) }}</option>
         </select>
       </label>
-      <details v-if="pinnedContracts.length" :key="pinned.id" class="contract-list">
+      <details v-if="pinnedContracts.length" :key="pinned.id" :open="inspectedOrderId !== undefined" class="contract-list">
         <summary>Contract records · {{ pinnedContracts.length }}</summary>
-        <div v-for="o in pinnedContracts" :key="o.ID">
+        <div v-for="o in pinnedContracts" :key="o.ID" :class="{inspected:o.ID===inspectedOrderId}">
           #{{ o.ID }} · {{ o.Contract ? o.Contract.available + " / " + o.Contract.total + " available" : o.Qty + " available" }}
-          <template v-if="o.Contract?.basePayment !== undefined"> · Base payment {{ o.Contract.basePayment }}</template>
+          <template v-if="o.Contract?.basePayment !== undefined"> · Base {{ o.Contract.basePayment.toLocaleString() }} cr</template>
+          <template v-if="o.CargoKey"> · {{ label(o.CargoKey) }}</template>
+          <template v-if="o.Distance > 0"> · {{ (o.Distance/100000).toFixed(1) }} km</template>
         </div>
       </details>
     </section>
@@ -679,6 +693,7 @@ onUnmounted(() => {
             ><button @click="select(chosen.to)">Next hub →</button>
           </div>
         </div>
+        <OrderBoard v-if="dedicated" :frame="snapshot" :site="center" :cargo="filter" :search="query" :now="now" @inspect="inspectOrder" />
         <section id="panel-site" aria-label="Site and supply chain">
           <div v-if="hub && hubs.length">
             <label v-if="colocated.length > 1" class="location-picker">Sites at this location
@@ -708,7 +723,7 @@ onUnmounted(() => {
   </div>
 </template>
 <style scoped>
-.sheet-handle,.collapsed-context{display:none}.route-hint{color:#496477;font-size:12px}.route-details{flex:none;padding:7px 8px;border-left:4px solid var(--route-color);background:#f1f5f6;font-size:12px;line-height:1.35}.route-details strong{display:block}.route-details select{max-width:100%;font-size:12px}.contract-list{max-height:90px;overflow:auto}.contract-list summary{cursor:pointer}.unpin{float:right;padding:3px;background:none;border:0;cursor:pointer}
+.sheet-handle,.collapsed-context{display:none}.route-hint{color:#496477;font-size:12px}.route-details{flex:none;padding:7px 8px;border-left:4px solid var(--route-color);background:#f1f5f6;font-size:12px;line-height:1.35}.route-details strong{display:block}.route-details select{max-width:100%;font-size:12px}.contract-list{max-height:90px;overflow:auto}.contract-list .inspected{background:#dcefeb;font-weight:650}.contract-list summary{cursor:pointer}.unpin{float:right;padding:3px;background:none;border:0;cursor:pointer}
 .overlay {
   position: fixed;
   inset: 0;
