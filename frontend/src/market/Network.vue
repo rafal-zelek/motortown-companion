@@ -186,6 +186,7 @@ const mapZoom = ref(0);
 const annotatedSites = computed(() => mapZoom.value >= miniZoom ? mapSites.value : []);
 const chainView = shallowRef<{matrix: DOMMatrix; bounds: {left: number; top: number; right: number; bottom: number}}>();
 const cap = ref(80);
+const mapSurface = ref<HTMLElement>();
 const canvas = ref<HTMLCanvasElement>(),
   overlay = ref<HTMLCanvasElement>(),
   cam = new Camera(),
@@ -624,12 +625,19 @@ async function pollDrivers() {
 onMounted(() => {
   view = renderer(canvas.value!, cam, draw);
   input = gestures(
-    canvas.value!,
+    mapSurface.value!,
     cam,
     draw,
     () => highlight([]),
     () => false,
     (x, y) => {
+      const target = document.elementFromPoint(x,y);
+      const driverId = target?.closest("[data-driver]")?.getAttribute("data-driver");
+      const tappedDriver = currentDrivers.value.find(d => d.id === driverId);
+      if (tappedDriver) return () => inspectDriver(tappedDriver);
+      const step = target?.closest("[data-plan-step]")?.getAttribute("data-plan-step");
+      const tappedLeg = step != null ? planLegs.value[Number(step)] : undefined;
+      if (tappedLeg) return () => inspectLeg(tappedLeg);
       const marker = Array.from(document.querySelectorAll<SVGCircleElement>(".marker-target")).reverse()
         .map(el => {const r=el.getBoundingClientRect();return {el,dist:Math.hypot(x-r.x-r.width/2,y-r.y-r.height/2)};})
         .filter(m=>m.dist<=20).sort((a,b)=>a.dist-b.dist)[0];
@@ -659,6 +667,7 @@ onMounted(() => {
       };
     },
     (x,y) => highlight(routesAt(x,y),true),
+    -2, // Fitting the full island on a phone can start below zoom 1.
   );
   window.addEventListener("resize", fit);
   if (dedicated) { void pollDrivers(); driverTimer = window.setInterval(pollDrivers, 2500); }
@@ -677,6 +686,7 @@ onUnmounted(() => {
 });
 </script>
 <template>
+  <div ref="mapSurface" class="map-surface">
   <canvas id="map" ref="canvas" aria-label="Jeju supply map" /><canvas
     ref="overlay"
     class="overlay"
@@ -684,6 +694,7 @@ onUnmounted(() => {
   <ChainAnnotations v-if="chainView" :stocked-only="stockedOnly" :mini="mapZoom < detailZoom" :selected="center" :active="activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain && center && !planFocus ? chainFlows : []" v-bind="chainView" @select="select" />
   <PlanLines v-if="chainView && snapshot && planLegs.length" v-bind="chainView" :expanded="!!planFocus" :frame="snapshot" :legs="planLegs" @inspect="inspectLeg"/>
   <DriverMarkers v-if="dedicated && chainView" v-bind="chainView" :drivers="currentDrivers" :selected="selectedDriver?.id ?? ''" @select="inspectDriver"/>
+  </div>
   <div class="tools">
     <button
       aria-label="Fit network"
@@ -851,6 +862,9 @@ onUnmounted(() => {
 .history-link{cursor:pointer;border:0;background:none;color:#075d6a;text-decoration:underline;font:inherit;padding:4px 0}
 .driver-info,.telemetry-panel{font-size:13px;padding:7px 8px}.driver-info{background:#edf4fa;border-left:4px solid #194c98}.telemetry-panel small{color:#496477}.telemetry-panel summary{cursor:pointer;font-weight:650;margin:5px 0}.telemetry-panel select{max-width:100%}
 .sheet-handle,.collapsed-context{display:none}.route-hint{color:#496477;font-size:12px}.route-details{flex:none;padding:7px 8px;border-left:4px solid var(--route-color);background:#f1f5f6;font-size:12px;line-height:1.35}.route-details strong{display:block}.route-details select{max-width:100%;font-size:12px}.contract-list{max-height:90px;overflow:auto}.contract-list .inspected{background:#dcefeb;font-weight:650}.contract-list summary{cursor:pointer}.unpin{float:right;padding:3px;background:none;border:0;cursor:pointer}
+.map-surface {position:fixed;inset:0;touch-action:none}
+.tools {touch-action:none}
+@media (pointer:coarse) {.tools button {min-width:44px;min-height:44px}}
 .overlay {
   position: fixed;
   inset: 0;

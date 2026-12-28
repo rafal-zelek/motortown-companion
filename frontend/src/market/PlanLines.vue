@@ -25,7 +25,7 @@ const lines=computed(()=>props.legs.map((leg,i)=>{
 <template>
   <svg class="plan-lines" aria-label="Supply dependencies">
     <g v-for="l in lines" :key="[l.leg.from,l.leg.to,l.leg.key,l.i].join('/')" :class="l.leg.order?'ready':'waiting'"
-      role="button" tabindex="0" :aria-label="[label(l.leg.key),frame.Points[l.leg.from].Name,frame.Points[l.leg.to].Name,l.leg.reason].join(' · ')"
+      :data-plan-step="l.i" role="button" tabindex="0" :aria-label="[label(l.leg.key),frame.Points[l.leg.from].Name,frame.Points[l.leg.to].Name,l.leg.reason].join(' · ')"
       @click.stop="$emit('inspect',l.leg)" @keydown.enter.prevent="$emit('inspect',l.leg)">
       <title>{{ frame.Points[l.leg.from].Name }} → {{ frame.Points[l.leg.to].Name }} · {{ label(l.leg.key) }} · {{ l.leg.reason }}</title>
       <path :d="l.d" class="hit"/><path :d="l.d" class="stroke"/>
