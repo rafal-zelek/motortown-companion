@@ -4,7 +4,7 @@ import { label, pickupStock, type Snapshot } from "./economy";
 
 type Order = Snapshot["Orders"][number];
 const props = defineProps<{ frame: Snapshot; site: string; cargo: string; search: string; now: number }>();
-defineEmits<{ inspect: [order: Order] }>();
+defineEmits<{ inspect: [order: Order]; history: [id:number] }>();
 const sort = ref("pay");
 const availability = ref("available");
 const limit = ref(15);
@@ -60,7 +60,8 @@ const ledger = computed(() => props.frame.Ledger && props.now / 1000 - props.fra
         · {{ km ? (km < 1 ? fmt.format(km * 1000) + ' m' : fmt.format(km) + ' km') + ' route' : 'Route distance unreported' }}
         <template v-if="perKm !== undefined"> · {{ fmt.format(perKm) }} base cr/km</template></small>
       <small v-if="order.CargoKey">Pickup stock: {{ stock(order) ?? "unreported" }} · {{ label(order.Key) }}<template v-if="order.TariffPerKm !== undefined"> · Cargo tariff {{ fmt.format(order.TariffPerKm) }} cr/km</template></small>
-      <button v-if="order.Qty > 0 && frame.Points[order.From] && frame.Points[order.To]" @click="$emit('inspect',order)">Show route</button>
+      <div class="order-actions"><button @click="$emit('history',order.ID)">History</button>
+      <button v-if="order.Qty > 0 && frame.Points[order.From] && frame.Points[order.To]" @click="$emit('inspect',order)">Show route</button></div>
     </article>
     <button v-if="rows.length > limit" @click="limit += 30">Show more · {{ rows.length - limit }} remaining</button>
   </details>
@@ -95,6 +96,7 @@ label,small,p{font-size:12px;color:#496077}
 label{display:grid;gap:3px}
 select,button{font:inherit;border:1px solid #bdcdd5;border-radius:6px;padding:4px 7px;background:white;color:#174e59}
 article{display:grid;gap:4px;border-top:1px solid #dce5e8;padding:8px 0;font-size:13px}
+.order-actions{display:flex;gap:6px}
 article button{justify-self:start}
 .line span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
 .receipt{padding:4px 0;font-size:13px}
