@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import type { Plugin } from "vite";
-import type { EntityProduction, Snapshot } from "./src/market/economy";
+import type { DeliveryLedger, EntityProduction, Snapshot } from "./src/market/economy";
 
 interface Item {
-  cargo: { cargo_key: string };
+  cargo: { cargo_key: string; payment_per1km?: number };
   amount: number;
   max_amount: number;
 }
@@ -29,7 +29,7 @@ interface Site {
 async function sampleProduction() {
   const url = process.env.MOTORTOWN_PRODUCTION_URL || "http://127.0.0.1:12784/cargo/production";
   try {
-    const response = await fetch(url, {redirect: "error", signal: AbortSignal.timeout(2500)});
+    const response = await fetch(url, {redirect: "error", signal: AbortSignal.timeout(6500)});
     if (!response.ok) return;
     const frame = await response.json() as {source: string; observedAt: number; sites: Record<string, EntityProduction>};
     const age = Date.now() / 1000 - frame.observedAt;
@@ -39,11 +39,42 @@ async function sampleProduction() {
   }
 }
 
+interface Shipping extends DeliveryLedger {
+  orders: Record<string, { from: string; to: string; cargo: string; distanceCm: number }>;
+}
+
+async function sampleShipping(): Promise<Shipping | undefined> {
+  const origin = process.env.MOTORTOWN_PRODUCTION_URL || "http://127.0.0.1:12784";
+  try {
+    const response = await fetch(new URL("/cargo/shipping", origin), {
+      redirect: "error", signal: AbortSignal.timeout(6500),
+    });
+    if (!response.ok) return;
+    const frame = await response.json() as Shipping;
+    const age = Date.now() / 1000 - frame.observedAt;
+    if (age >= -2 && age <= 40 && frame.orders && Array.isArray(frame.receipts)) return frame;
+  } catch {
+    // Official orders remain available if the game exporter is offline.
+  }
+}
+
+// Retain a supplemental frame only inside the same freshness window as the exporter.
+function recent<T extends { observedAt: number }>(load: () => Promise<T | undefined>) {
+  let previous: T | undefined;
+  return async () => {
+    previous = await load() ?? previous;
+    if (previous && Date.now() / 1000 - previous.observedAt <= 40) return previous;
+    previous = undefined;
+  };
+}
+const currentProduction = recent(sampleProduction);
+const currentShipping = recent(sampleShipping);
+
 async function sample(): Promise<Snapshot> {
   const key = process.env.MOTORTOWN_API_KEY;
   if (!key || !process.env.MOTORTOWN_API_URL)
     throw Error("Game API unconfigured");
-  const [production, res] = await Promise.all([sampleProduction(), fetch(
+  const [production, shipping, res] = await Promise.all([currentProduction(), currentShipping(), fetch(
     new URL("/delivery/sites", process.env.MOTORTOWN_API_URL),
     {
       headers: { "X-API-Key": key },
@@ -60,6 +91,7 @@ async function sample(): Promise<Snapshot> {
   const Points: Snapshot["Points"] = {};
   const Orders: Snapshot["Orders"] = [];
   const seen = new Set<number>();
+  const sitesByGuid = new Map(Object.values(reply.data).map(site => [site.guid.toLowerCase(), site]));
   for (const site of Object.values(reply.data)) {
     const m = /X=([-+\d.eE]+)\s+Y=([-+\d.eE]+)/.exec(site.location);
     if (!m || !site.guid) continue;
@@ -97,16 +129,24 @@ async function sample(): Promise<Snapshot> {
         available >= 0 && total >= available
         ? { available, total, basePayment: Number.isFinite(job.base_payment) ? job.base_payment : undefined }
         : undefined;
+      const from = job.sender_point.toLowerCase(), to = job.receiver_point.toLowerCase();
+      const entry = shipping?.orders[job.id];
+      const detail = entry?.from === from && entry.to === to ? entry : undefined;
+      const sku = detail?.cargo && detail.cargo !== "None" ? detail.cargo : undefined;
+      const tariff = sku ? Object.values(sitesByGuid.get(from)?.OutputInventory ?? {})
+        .find(item => item.cargo.cargo_key === sku)?.cargo.payment_per1km : undefined;
       Orders.push({
         ID: job.id,
-        From: job.sender_point.toLowerCase(),
-        To: job.receiver_point.toLowerCase(),
+        From: from,
+        To: to,
         Key: job.cargo_type
           ? "Cargo type · " + job.cargo_type
           : "Unspecified cargo",
         Qty: available,
         Contract: contract,
-        Distance: 0,
+        CargoKey: sku,
+        TariffPerKm: Number.isFinite(tariff) ? tariff : undefined,
+        Distance: detail && detail.distanceCm > 0 ? detail.distanceCm : 0,
         Flags: 0,
       });
     }
@@ -115,6 +155,8 @@ async function sample(): Promise<Snapshot> {
     timestamp: Date.now(),
     PointCount: Object.keys(Points).length,
     ProductionObservedAt: production?.observedAt,
+    Ledger: shipping && {companyCount: shipping.companyCount, companies: shipping.companies,
+      receipts: shipping.receipts, playerRewards: shipping.playerRewards, observedAt: shipping.observedAt},
     OrderCount: Orders.length,
     State: "ok",
     Points,

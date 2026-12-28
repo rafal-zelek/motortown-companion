@@ -72,7 +72,15 @@ interface Point {
   Production: number[] | null;
   Entity?: EntityProduction;
 }
+export interface DeliveryLedger {
+  playerRewards?: { at: number; amounts: number[] }[];
+  companyCount: number | null;
+  companies: Record<string, string>;
+  receipts: { company: string; sequence: string; paid: number }[];
+  observedAt: number;
+}
 export interface Snapshot {
+  Ledger?: DeliveryLedger;
   timestamp: number;
   State: string;
   OrderCount: number;
@@ -86,6 +94,8 @@ export interface Snapshot {
     To: string;
     Qty: number;
     Contract?: { available: number; total: number; basePayment?: number };
+    CargoKey?: string;
+    TariffPerKm?: number;
     Weight?: number;
     Distance: number;
     Flags: number;
@@ -166,10 +176,11 @@ export function network(s: Snapshot) {
       ignored++;
       continue;
     }
-    const id = [o.From, o.To, o.Key].join("/");
+    const key = o.CargoKey || o.Key;
+    const id = [o.From, o.To, key].join("/");
     const flow = flows.get(id) ?? {
       id,
-      key: o.Key,
+      key,
       from,
       to,
       n: 0,
