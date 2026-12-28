@@ -50,6 +50,7 @@ export function gestures(
   selection: (x: number, y: number) => () => void,
   hover: (x: number, y: number) => void,
   minZoom = 1,
+  allowRotation = false,
 ) {
   const pts = new Map<number, Pair>();
   let span = 0,
@@ -58,6 +59,11 @@ export function gestures(
     start: Pair = [0, 0],
     zoom = c.zoom,
     raf = 0;
+  let initialAngle=0, initialBearing=0;
+  function bearing() {
+    const [a,b]=pts.values();
+    return b ? Math.atan2(b[1]-a[1],b[0]-a[0]) : 0;
+  }
   let pending:
     { x: number; y: number; timer: number; type: string } | undefined;
   let double = false;
@@ -87,6 +93,8 @@ export function gestures(
     start = center();
     anchor = c.at(...start);
     span = distance();
+    initialAngle=c.angle;
+    initialBearing=bearing();
   }
   el.onpointerdown = (e) => {
     cancelHold();
@@ -134,6 +142,7 @@ export function gestures(
     c.focus = [x, y];
     if (span)
       c.zoom = Math.min(9, Math.max(minZoom, zoom + Math.log2(distance() / span)));
+    if (span && allowRotation) c.angle=initialAngle+bearing()-initialBearing;
     c.lock(anchor, x, y);
     draw();
   };
@@ -201,6 +210,16 @@ export function gestures(
     if (pts.size) return;
     free();
     c.focus = [e.clientX, e.clientY];
+    if (allowRotation && e.shiftKey) {
+      const point=c.at(e.clientX,e.clientY);
+      cancelTap();
+      cancelAnimationFrame(raf);
+      raf=0;
+      c.angle-=Math.sign(e.deltaY || e.deltaX)*Math.PI/18;
+      c.lock(point,e.clientX,e.clientY);
+      draw();
+      return;
+    }
     scale(
       -Math.max(
         -1,

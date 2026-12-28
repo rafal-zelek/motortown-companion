@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {routeLabel,type LabelBox} from "./routeLabel";
 import { aiLabel, baseQuote } from "./economy";
 import { computed } from "vue";
 import places from "../pois.json";
@@ -46,8 +47,6 @@ function fill(
   }
   return total ? Math.round((100 * used) / total) : undefined;
 }
-const measure = document.createElement("canvas").getContext("2d")!;
-measure.font = "700 11px system-ui";
 const edges = computed(() => {
   const groups = new Map<
     string,
@@ -64,8 +63,7 @@ const edges = computed(() => {
     group.cargo.push(flow);
     groups.set(id, group);
   }
-  const { left, top, right, bottom } = props.bounds;
-  const occupied: {x:number; y:number; halfWidth:number}[] = [];
+  const occupied:LabelBox[]=[];
   const active = new Set(props.active);
   const priority = (ids: string[]) => Number(ids.some(id => active.has(id)));
   const sorted = [...groups.entries()].sort((a,b) => priority(b[1].ids) - priority(a[1].ids));
@@ -81,30 +79,10 @@ const edges = computed(() => {
       region: props.regionLabel?.(flow.from.id,flow.to.id),
       dim: props.stockedOnly && (flow.pickupStock ?? 0) <= 0,
     })).sort((a,b) => a.text.localeCompare(b.text));
-    const text = parts.map(part => part.text).join(" / ") + (parts[0]?.region ? " · "+parts[0].region : "");
-    const position = (t: number) => {
-      const bend = 0.24 * t * (1 - t);
-      return {x: a.x + t * dx - bend * dy, y: a.y + t * dy + bend * dx};
-    };
-    const inset = Math.ceil(measure.measureText(text).width / 2) + 4;
-    const inside = (p: {x:number; y:number}) => p.x >= left + inset && p.x <= right - inset &&
-      p.y >= top + 12 && p.y <= bottom - 12;
-    // Keep a direction arrow on the visible section even when its destination is offscreen.
-    const steps = Math.max(12, Math.ceil(Math.hypot(dx,dy) / 18));
-    let best: number | undefined, cost = Infinity;
-    for (let i=0; i<=steps; i++) {
-      const t=i/steps;
-      const pos=position(t);
-      if (!inside(pos)) continue;
-      const distance = Math.abs(t-0.62);
-      if (distance >= cost || occupied.some(r => Math.abs(r.x-pos.x) < r.halfWidth+inset && Math.abs(r.y-pos.y) < 16)) continue;
-      best=t; cost=distance;
-    }
-    if (best === undefined) return [];
-    const angle = Math.atan2(dy + 0.24 * (1 - 2*best)*dx, dx - 0.24 * (1 - 2*best)*dy) * 180/Math.PI;
-    const pos = position(best);
-    occupied.push({...pos,halfWidth:inset});
-    return [{id, ...pos, halfWidth:inset, text, parts, dim:parts.every(p => p.dim), angle, ids:e.ids, color:props.selected ? (e.to.id===props.selected || e.to.hub===props.selected ? props.inboundColor : props.outboundColor) : "#49399b"}];
+    if (parts[0]?.region) parts[parts.length-1].text+=" · "+parts[0].region;
+    const layout=routeLabel(a,{x:(a.x+b.x)/2-.12*dy,y:(a.y+b.y)/2+.12*dx},b,props.bounds,parts,occupied);
+    return layout ? [{id,...layout,dim:parts.every(p=>p.dim),ids:e.ids,color:props.selected ?
+      (e.to.id===props.selected || e.to.hub===props.selected ? props.inboundColor : props.outboundColor) : "#49399b"}] : [];
   });
 });
 const markers = computed(() => {
@@ -132,12 +110,7 @@ const markers = computed(() => {
 const cards = computed(() => {
   const bounds = props.bounds;
   type Rect = {x:number; y:number; w:number; h:number};
-  const occupied: Rect[] = edges.value.map((e) => ({
-    x: e.x - e.halfWidth,
-    y: e.y - 9,
-    w: 2 * e.halfWidth,
-    h: 18,
-  }));
+  const occupied: Rect[] = edges.value.map(e=>e.box);
   for (const m of markers.value) occupied.push({x:m.px-19,y:m.py-19,w:38,h:38});
   const cellSize = 220;
   const occupiedGrid = new Map<string, Rect[]>();
@@ -263,9 +236,11 @@ const cards = computed(() => {
       />
     </g>
     </template>
-    <g v-for="e in edges" :key="e.id" :opacity="active.length && !e.ids.some(id=>active.includes(id)) ? 0.25 : 1" :transform="`translate(${e.x},${e.y})`">
-      <path d="M-5,-3L3,0L-5,3Z" :fill="e.color" :opacity="e.dim ? 0.25 : 1" :transform="`rotate(${e.angle})`" />
-      <text class="cargo" :data-route-group="JSON.stringify(e.ids)" :style="{fill:e.color}" text-anchor="middle" dy="-6"><tspan v-for="(part,i) in e.parts" :key="part.text" :opacity="part.dim ? 0.25 : 1">{{ (i ? " / " : "") + part.text }}</tspan><tspan v-if="e.parts[0]?.region"> · {{ e.parts[0].region }}</tspan></text>
+    <g v-for="e in edges" :key="e.id" :opacity="active.length && !e.ids.some(id=>active.includes(id)) ? 0.25 : 1">
+      <path d="M-5,-3L3,0L-5,3Z" :fill="e.color" :opacity="e.dim ? 0.25 : 1" :transform="`translate(${e.anchor.x} ${e.anchor.y}) rotate(${e.angle})`" />
+      <text class="cargo" :data-route-group="JSON.stringify(e.ids)" :style="{fill:e.color}" text-anchor="middle">
+        <tspan v-for="(line,i) in e.lines" :key="i" :x="e.box.x+e.box.w/2" :y="e.box.y+12+i*14" :opacity="line.dim ? .25 : 1">{{line.text}}</tspan>
+      </text>
     </g>
     <template v-if="!mini">
     <g
