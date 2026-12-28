@@ -85,6 +85,7 @@ export interface Snapshot {
     From: string;
     To: string;
     Qty: number;
+    Contract?: { available: number; total: number; basePayment?: number };
     Weight?: number;
     Distance: number;
     Flags: number;

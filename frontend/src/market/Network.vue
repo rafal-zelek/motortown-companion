@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, onMounted, onUnmounted, watch } from "vue";
 import {
-  ArrowLeft,
   ArrowRight,
   Focus,
   Plus,
@@ -175,28 +174,76 @@ let view: ReturnType<typeof renderer>,
 const hits: { x: number; y: number; n: Node }[] = [];
 const labelHits: {x:number; y:number; w:number; h:number; site:Node}[] = [];
 const inboundColor = "#087967", outboundColor = "#763ead";
-const activeRoutes = ref<string[]>([]);
+const hoveredRoutes = ref<string[]>([]), pinnedRoutes = ref<string[]>([]), pinnedId = ref("");
+const pinOptions = computed(() => (data.value?.links ?? []).filter(l => pinnedRoutes.value.includes(l.id)));
+const pinned = computed(() => pinOptions.value.find(l=>l.id===pinnedId.value) ?? pinOptions.value[0]);
+const pinnedContracts = computed(() => {
+  const flow = pinned.value;
+  return flow ? (snapshot.value?.Orders ?? []).filter(o =>
+    o.From===flow.from.id && o.To===flow.to.id && o.Key===flow.key && o.Qty>0) : [];
+});
+const activeRoutes = computed(() => hoveredRoutes.value.length ? hoveredRoutes.value : pinned.value ? [pinned.value.id] : []);
+function pinRoutes(ids:string[]) {
+  pinnedRoutes.value = ids;
+  pinnedId.value = ids[0] ?? "";
+  hoveredRoutes.value = [];
+  draw();
+}
+watch(activeRoutes, draw);
+const sheet = ref<HTMLElement>(), collapsed = ref(false), sheetSize = ref(57);
+let handleStart: {y:number; size:number} | undefined, handleMoved=false;
+const mapBottom = () => mobile() ? sheet.value?.getBoundingClientRect().top ?? innerHeight * 0.43 : innerHeight;
+function snapSheet(close:boolean) {
+  collapsed.value=close;
+  sheetSize.value=close ? 24 : 57;
+  void nextTick(draw);
+}
+function startHandle(e:PointerEvent) {
+  if (!e.isPrimary || e.button !== 0) return;
+  handleStart={y:e.clientY,size:sheetSize.value};
+  handleMoved=false;
+  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+}
+function moveHandle(e:PointerEvent) {
+  if (!handleStart || !e.isPrimary) return;
+  const delta=e.clientY-handleStart.y;
+  if (Math.abs(delta)>4) handleMoved=true;
+  if (handleMoved) {
+    sheetSize.value=Math.max(24,Math.min(57,handleStart.size-delta/innerHeight*100));
+    void nextTick(draw);
+  }
+}
+function endHandle(e:PointerEvent) {
+  if (!handleStart || !e.isPrimary) return;
+  if (handleMoved) snapSheet(e.type==="pointercancel" ? collapsed.value : e.clientY-handleStart.y>0);
+  handleStart=undefined;
+}
 const routePaths = new Map<string, Path2D>();
 function highlight(ids: string[], reveal = false) {
-  if (ids.length === activeRoutes.value.length && ids.every((id,i)=>id === activeRoutes.value[i])) return;
-  activeRoutes.value = ids;
+  if (ids.length === hoveredRoutes.value.length && ids.every((id,i)=>id === hoveredRoutes.value[i])) return;
+  hoveredRoutes.value = ids;
   draw();
-  if (reveal && ids.length) void nextTick(() =>
+  if (reveal && ids.length && !pinned.value) void nextTick(() =>
     scroll.value?.querySelector(".contract.highlighted")?.scrollIntoView({block:"nearest"}));
 }
+function labelRoutesAt(x:number,y:number) {
+  const ids:string[]=[];
+  for (const text of document.querySelectorAll<SVGTextElement>(".cargo[data-route-group]")) {
+    const rect=text.getBoundingClientRect();
+    if (x>=rect.left && x<=rect.right && y>=rect.top && y<=rect.bottom)
+      ids.push(...JSON.parse(text.dataset.routeGroup!));
+  }
+  return ids;
+}
 function routesAt(x:number,y:number) {
-  if (!inspectChain.value || x < 0 || y < 0 || !overlay.value) return [];
+  if (x < 0 || y < 0 || !overlay.value) return [];
   const ctx=overlay.value.getContext("2d")!;
   ctx.save();
   ctx.resetTransform();
   ctx.lineWidth=13;
   const ids = [...routePaths].filter(([,path])=>ctx.isPointInStroke(path,x,y)).map(([id])=>id);
   ctx.restore();
-  for (const text of document.querySelectorAll<SVGTextElement>(".cargo[data-route-group]")) {
-    const rect=text.getBoundingClientRect();
-    if (x>=rect.left && x<=rect.right && y>=rect.top && y<=rect.bottom)
-      ids.push(...JSON.parse(text.dataset.routeGroup!));
-  }
+  ids.push(...labelRoutesAt(x,y));
   return [...new Set(ids)].sort();
 }
 const mobile = () => innerWidth <= 740;
@@ -213,7 +260,7 @@ function fit() {
   const xs = spots.map((s) => s.x),
     ys = spots.map((s) => s.y);
   const l = mobile() ? 0 : 414,
-    h = mobile() ? innerHeight * 0.43 : innerHeight,
+    h = mapBottom(),
     w = innerWidth - l;
   const span = (v: number[]) =>
     Math.max(60000, Math.max(...v) - Math.min(...v));
@@ -233,7 +280,7 @@ function fit() {
 }
 function drawNames(ctx: CanvasRenderingContext2D, selected: string) {
   const left = mobile() ? 0 : 416;
-  const bottom = mobile() ? innerHeight * 0.43 : innerHeight;
+  const bottom = mapBottom();
   const city = cam.zoom >= miniZoom;
   const limit = city ? (mobile() ? 9 : 24) : (mobile() ? 4 : 9);
   const names = new Set<string>();
@@ -310,7 +357,7 @@ function draw() {
     mapZoom.value = cam.zoom;
     if (annotatedSites.value.length) {
       chainView.value = {matrix: m, bounds: {left: mobile() ? 0 : 416, top: 0,
-        right: innerWidth, bottom: mobile() ? innerHeight * 0.43 : innerHeight}};
+        right: innerWidth, bottom: mapBottom()}};
     }
     hits.length = 0;
     labelHits.length = 0;
@@ -338,7 +385,7 @@ function draw() {
         b.y,
       );
       ctx.stroke(path);
-      if (inspectChain.value) routePaths.set(l.id,path);
+      routePaths.set(l.id,path);
       if ((picked || !heavy) && Math.hypot(dx, dy) > 34) {
         ctx.save();
         ctx.translate(a.x + dx * 0.5 - dy * 0.06, a.y + dy * 0.5 + dx * 0.06);
@@ -398,7 +445,7 @@ function draw() {
   });
 }
 function clear() {
-  highlight([]);
+  pinRoutes([]);
   route.value = "";
   cap.value = 80;
   scroll.value?.scrollTo(0, 0);
@@ -433,7 +480,7 @@ function navigatePanel(id: string) {
 }
 function zoomMap(delta: number) {
   const x = mobile() ? innerWidth / 2 : (innerWidth + 416) / 2;
-  const y = innerHeight * (mobile() ? 0.215 : 0.5);
+  const y = mapBottom()/2;
   input.scale(delta, x, y);
 }
 function pickup(n: Node) {
@@ -504,9 +551,10 @@ onMounted(() => {
         if (markerSite) select(markerSite);
         else if (cardSite) select(cardSite);
         else if (hit && Math.hypot(hit.x-x,hit.y-y) <= 8) select(hit.n);
+        else if (labelRoutesAt(x,y).length) pinRoutes(labelRoutesAt(x,y));
         else if (labelHit) select(labelHit.site);
         else if (hit) select(hit.n);
-        else if (routesAt(x,y).length) highlight(routesAt(x,y), true);
+        else if (routesAt(x,y).length) pinRoutes(routesAt(x,y));
         else deselect();
       };
     },
@@ -544,10 +592,12 @@ onUnmounted(() => {
     ><button aria-label="Zoom in" @click="zoomMap(1)"><Plus /></button
     ><button aria-label="Zoom out" @click="zoomMap(-1)"><Minus /></button>
   </div>
-  <div class="sheet">
+  <div ref="sheet" class="sheet" :class="{collapsed}" :style="{'--sheet-height':sheetSize+'dvh'}">
+    <button class="sheet-handle" :aria-label="collapsed ? 'Expand panel' : 'Collapse panel'" :aria-expanded="!collapsed"
+      @pointerdown="startHandle" @pointermove="moveHandle" @pointerup="endHandle" @pointercancel="endHandle"
+      @click="(!$event.detail || !handleMoved) && snapSheet(!collapsed)" @keydown.up.prevent="snapSheet(false)" @keydown.down.prevent="snapSheet(true)"><span/></button>
     <div class="head">
-      <a href="/" aria-label="Back"><ArrowLeft :size="21" /></a
-      ><strong>Supply network</strong
+      <strong>Supply network</strong
       ><span :class="{ live }">{{
         replay
           ? snapshot
@@ -560,6 +610,25 @@ onUnmounted(() => {
               : "Waiting for game"
       }}</span>
     </div>
+    <section v-if="pinned" class="route-details" aria-label="Connection details"
+      :style="{'--route-color':pinned.to.id===center || pinned.to.hub===center ? inboundColor : outboundColor}">
+      <button class="unpin" aria-label="Close connection details" @click="pinRoutes([])"><X :size="15" /></button>
+      <strong>{{ pinned.from.name }} → {{ pinned.to.name }}</strong>
+      <div>{{ label(pinned.key) }} · {{ pinned.qty }} cargo available · {{ pinned.n }} {{ pinned.n===1 ? "contract" : "contracts" }}</div>
+      <label v-if="pinOptions.length>1">Connections here
+        <select aria-label="Connections here" :value="pinned.id" @change="pinnedId=($event.target as HTMLSelectElement).value; highlight([])">
+          <option v-for="l in pinOptions" :key="l.id" :value="l.id">{{ l.from.name }} → {{ l.to.name }} · {{ label(l.key) }}</option>
+        </select>
+      </label>
+      <details v-if="pinnedContracts.length" :key="pinned.id" class="contract-list">
+        <summary>Contract records · {{ pinnedContracts.length }}</summary>
+        <div v-for="o in pinnedContracts" :key="o.ID">
+          #{{ o.ID }} · {{ o.Contract ? o.Contract.available + " / " + o.Contract.total + " available" : o.Qty + " available" }}
+          <template v-if="o.Contract?.basePayment !== undefined"> · Base payment {{ o.Contract.basePayment }}</template>
+        </div>
+      </details>
+    </section>
+    <div v-else class="collapsed-context">{{ hub?.name ?? "All sites" }}</div>
     <div class="controls">
       <div>
         <Search :size="16" /><input
@@ -617,9 +686,10 @@ onUnmounted(() => {
                 <option v-for="id in colocated" :key="id" :value="id">{{ nodes.get(id)?.name }} · {{ id.slice(-6) }}</option>
               </select>
             </label>
-            <SiteChain :site="hub" :active="activeRoutes" :style="{'--inbound':inboundColor,'--outbound':outboundColor}" @highlight="highlight" :sides="sides" :cargo="filter" :observed-at="snapshot.ProductionObservedAt" @select="select" />
+            <p class="route-hint">Click or tap a route for connection details.</p>
+            <SiteChain @pin="pinRoutes" :site="hub" :active="activeRoutes" :style="{'--inbound':inboundColor,'--outbound':outboundColor}" @highlight="highlight" :sides="sides" :cargo="filter" :observed-at="snapshot.ProductionObservedAt" @select="select" />
           </div>
-          <p v-else-if="dedicated && hubs.length" class="hint">Select a site to inspect its supply chain.</p>
+          <p v-else-if="dedicated && hubs.length" class="hint">Select a site to inspect its supply chain. Click or tap a route for details.</p>
           <p v-else>No matching hubs</p>
         </section>
         <details id="panel-opportunities">
@@ -638,6 +708,7 @@ onUnmounted(() => {
   </div>
 </template>
 <style scoped>
+.sheet-handle,.collapsed-context{display:none}.route-hint{color:#496477;font-size:12px}.route-details{flex:none;padding:7px 8px;border-left:4px solid var(--route-color);background:#f1f5f6;font-size:12px;line-height:1.35}.route-details strong{display:block}.route-details select{max-width:100%;font-size:12px}.contract-list{max-height:90px;overflow:auto}.contract-list summary{cursor:pointer}.unpin{float:right;padding:3px;background:none;border:0;cursor:pointer}
 .overlay {
   position: fixed;
   inset: 0;
@@ -917,10 +988,14 @@ small,
   .sheet {
     inset: auto 0 0;
     width: 100%;
-    height: 57dvh;
+    height: var(--sheet-height,57dvh);
     padding: 5px 12px 0;
     border-radius: 20px 20px 0 0;
   }
+  .route-details{max-height:calc(var(--sheet-height) - 74px);overflow:auto}.sheet-handle{display:grid;place-items:center;min-height:25px;flex:none;width:100%;background:none;border:0;touch-action:none;cursor:ns-resize}
+  .sheet-handle span{width:44px;height:5px;border-radius:4px;background:#8399a2}
+  .sheet.collapsed .controls,.sheet.collapsed .scroll{display:none}
+  .sheet.collapsed .collapsed-context{display:block;padding:8px 0;font-weight:600}
   .panel-nav {
     margin: 3px 0 7px;
   }

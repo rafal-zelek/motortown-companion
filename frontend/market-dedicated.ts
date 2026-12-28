@@ -21,6 +21,7 @@ interface Site {
       receiver_point: string;
       num_cargos: string;
       cargo_type: string;
+      base_payment?: number;
     }
   >;
 }
@@ -91,6 +92,11 @@ async function sample(): Promise<Snapshot> {
     for (const job of Object.values(site.Deliveries ?? {})) {
       if (seen.has(job.id)) continue;
       seen.add(job.id);
+      const [available, total] = job.num_cargos.split("/").map(Number);
+      const contract = Number.isSafeInteger(available) && Number.isSafeInteger(total) &&
+        available >= 0 && total >= available
+        ? { available, total, basePayment: Number.isFinite(job.base_payment) ? job.base_payment : undefined }
+        : undefined;
       Orders.push({
         ID: job.id,
         From: job.sender_point.toLowerCase(),
@@ -98,7 +104,8 @@ async function sample(): Promise<Snapshot> {
         Key: job.cargo_type
           ? "Cargo type · " + job.cargo_type
           : "Unspecified cargo",
-        Qty: Number(job.num_cargos.split("/")[0]),
+        Qty: available,
+        Contract: contract,
         Distance: 0,
         Flags: 0,
       });
