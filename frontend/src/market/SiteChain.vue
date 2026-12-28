@@ -52,7 +52,13 @@ const columns = computed(() => props.sides.map((flows, side) => {
       <small v-if="!rows.length">No reported cargo</small>
       <div v-for="row in rows" :key="row.key" class="cargo-row">
         <div><strong>{{ row.name }}</strong>
-          <span v-if="row.qty !== undefined || row.cap !== undefined">Stock {{ row.qty ?? '—' }} / {{ row.cap ?? '—' }}</span>
+          <span v-if="row.qty !== undefined || row.cap !== undefined" class="stock">
+            Stock {{ row.qty ?? '—' }} / {{ row.cap ?? '—' }}
+            <meter v-if="Number.isFinite(row.qty) && row.qty >= 0 && Number.isFinite(row.cap) && row.cap > 0"
+              min="0" :max="row.cap" :value="Math.min(row.qty, row.cap)"
+              :aria-label="row.name + (side ? ' outbound stock' : ' inbound stock')"
+              :aria-valuetext="row.qty + ' of ' + row.cap" />
+          </span>
         </div>
         <small v-for="r in row.recipes" :key="r.slot">Slot {{ r.slot }} · {{ side ? 'produces' : 'uses' }} {{ r.qty }} per cycle</small>
         <div v-for="{flow,peer} in row.links" :key="flow.id" class="contract-line">
@@ -77,6 +83,11 @@ const columns = computed(() => props.sides.map((flows, side) => {
 .cargo-row{padding:4px 0;border-bottom:1px solid #dae2e7}
 .cargo-row>div{display:flex;justify-content:space-between;gap:6px}
 .cargo-row button{font:inherit;text-align:left;color:#185263;background:#eef5f5;border:0;border-radius:4px;padding:4px}
+.stock{display:inline-grid;flex:none;align-content:center;justify-items:end;gap:3px;font-variant-numeric:tabular-nums}
+.stock meter{appearance:none;display:block;width:100%;min-width:60px;height:5px;border:0;border-radius:4px;background:#dce4e9}
+.stock meter::-webkit-meter-bar{height:5px;border:0;border-radius:4px;background:#dce4e9}
+.stock meter::-webkit-meter-optimum-value{background:var(--direction);border-radius:4px}
+.stock meter::-moz-meter-bar{background:var(--direction);border-radius:4px}
 .legend{display:flex;gap:14px}.legend b:first-child{color:var(--inbound)}.legend b:last-child{color:var(--outbound)}
 .stage.inbound{--direction:var(--inbound)}.stage.outbound{--direction:var(--outbound)}
 .stage{border-left-color:var(--direction)}.cargo-row .contract{border-left:4px solid var(--direction);color:var(--direction)}.cargo-row .contract-line{display:grid;grid-template-columns:1fr 30px;gap:4px}.contract-line .peer{text-align:center}.contract.highlighted{outline:2px solid var(--direction);background:white}.contract.muted{opacity:.68}
