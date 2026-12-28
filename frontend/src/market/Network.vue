@@ -34,6 +34,7 @@ const savedAt = computed(() =>
 const snapshot = shallowRef<Snapshot>(),
   now = ref(Date.now()),
   filter = ref(""),
+  stockedOnly = ref(false),
   query = ref(""),
   center = ref(""),
   route = ref(""),
@@ -193,7 +194,7 @@ function pinRoutes(ids:string[]) {
   hoveredRoutes.value = [];
   draw();
 }
-watch(activeRoutes, draw);
+watch([activeRoutes, stockedOnly], draw);
 const sheet = ref<HTMLElement>(), collapsed = ref(false), sheetSize = ref(57);
 let handleStart: {y:number; size:number} | undefined, handleMoved=false;
 const mapBottom = () => mobile() ? sheet.value?.getBoundingClientRect().top ?? innerHeight * 0.43 : innerHeight;
@@ -377,6 +378,7 @@ function draw() {
       ctx.strokeStyle = color;
       ctx.fillStyle = color;
       ctx.globalAlpha = activeRoutes.value.length ? (highlighted ? 1 : 0.13) : picked ? 1 : chosen.value ? 0.11 : heavy ? 0.085 : 0.8;
+      if (stockedOnly.value && !(l.pickupStock && l.pickupStock > 0)) ctx.globalAlpha *= 0.25;
       ctx.lineWidth = highlighted ? 5 : picked ? 4 : heavy ? 1.15 : 2.2;
       const path = new Path2D();
       path.moveTo(a.x, a.y);
@@ -401,7 +403,8 @@ function draw() {
       }
     }
     if (cam.zoom >= detailZoom || inspectChain.value) {
-      for (const l of drawnFlows) if (!activeRoutes.value.includes(l.id)) edge(l);
+      const ordered = stockedOnly.value ? [...drawnFlows].sort((a,b) => Number((a.pickupStock ?? 0) > 0) - Number((b.pickupStock ?? 0) > 0)) : drawnFlows;
+      for (const l of ordered) if (!activeRoutes.value.includes(l.id)) edge(l);
       for (const l of drawnFlows) if (activeRoutes.value.includes(l.id)) edge(l);
       if (chosen.value) edge(chosen.value, true);
     }
@@ -596,7 +599,7 @@ onUnmounted(() => {
     ref="overlay"
     class="overlay"
   />
-  <ChainAnnotations v-if="chainView" :mini="mapZoom < detailZoom" :selected="center" :active="activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain && center ? chainFlows : []" v-bind="chainView" @select="select" />
+  <ChainAnnotations v-if="chainView" :stocked-only="stockedOnly" :mini="mapZoom < detailZoom" :selected="center" :active="activeRoutes" :inbound-color="inboundColor" :outbound-color="outboundColor" :sites="annotatedSites" :flows="inspectChain && center ? chainFlows : []" v-bind="chainView" @select="select" />
   <div class="tools">
     <button
       aria-label="Fit network"
@@ -700,7 +703,7 @@ onUnmounted(() => {
             ><button @click="select(chosen.to)">Next hub →</button>
           </div>
         </div>
-        <OrderBoard v-if="dedicated" :frame="snapshot" :site="center" :cargo="filter" :search="query" :now="now" @inspect="inspectOrder" />
+        <OrderBoard v-if="dedicated" v-model:stocked-only="stockedOnly" :frame="snapshot" :site="center" :cargo="filter" :search="query" :now="now" @inspect="inspectOrder" />
         <section id="panel-site" aria-label="Site and supply chain">
           <div v-if="hub && hubs.length">
             <label v-if="colocated.length > 1" class="location-picker">Sites at this location

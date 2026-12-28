@@ -101,6 +101,9 @@ export interface Snapshot {
     Flags: number;
   }[];
 }
+export function pickupStock(point: Point | undefined, sku?: string) {
+  return sku ? point?.Out?.[sku] : undefined;
+}
 export interface Node {
   id: string;
   name: string;
@@ -120,6 +123,7 @@ export interface Flow {
   km: number;
   weightKg: number;
   weightKnown: boolean;
+  pickupStock?: number;
 }
 export interface Balance {
   site: Node;
@@ -188,6 +192,7 @@ export function network(s: Snapshot) {
       km: o.Distance / 100000,
       weightKg: 0,
       weightKnown: false,
+      pickupStock: pickupStock(from.raw, o.CargoKey),
     };
     flow.qty += o.Qty;
     flow.n++;

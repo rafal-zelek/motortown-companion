@@ -13,7 +13,7 @@ for (const p of places) {
 import { label, recipeItems, processReadings, entitySlots, slotReading, type Flow, type Node } from "./economy";
 
 const props = defineProps<{
-  mini: boolean; selected: string; active: string[]; inboundColor: string; outboundColor: string;
+  stockedOnly: boolean; mini: boolean; selected: string; active: string[]; inboundColor: string; outboundColor: string;
   sites: Node[];
   flows: Flow[];
   matrix: DOMMatrix;
@@ -48,17 +48,17 @@ measure.font = "700 11px system-ui";
 const edges = computed(() => {
   const groups = new Map<
     string,
-    { from: Node; to: Node; cargo: Map<string, number>; ids: string[] }
+    { from: Node; to: Node; cargo: Flow[]; ids: string[] }
   >();
   for (const flow of props.flows) {
     const id = flow.from.id + "/" + flow.to.id;
     const group = groups.get(id) ?? {
       from: flow.from,
       to: flow.to,
-      cargo: new Map<string, number>(), ids: [] as string[],
+      cargo: [] as Flow[], ids: [] as string[],
     };
     group.ids.push(flow.id);
-    group.cargo.set(flow.key, (group.cargo.get(flow.key) ?? 0) + flow.qty);
+    group.cargo.push(flow);
     groups.set(id, group);
   }
   const { left, top, right, bottom } = props.bounds;
@@ -71,7 +71,11 @@ const edges = computed(() => {
       b = props.matrix.transformPoint(e.to);
     const dx = b.x - a.x,
       dy = b.y - a.y;
-    const text = [...e.cargo].map(([key,qty]) => label(key) + " × " + qty).sort().join(" / ");
+    const parts = e.cargo.map(flow => ({
+      text: label(flow.key) + " × " + flow.qty,
+      dim: props.stockedOnly && (flow.pickupStock ?? 0) <= 0,
+    })).sort((a,b) => a.text.localeCompare(b.text));
+    const text = parts.map(part => part.text).join(" / ");
     const position = (t: number) => {
       const bend = 0.24 * t * (1 - t);
       return {x: a.x + t * dx - bend * dy, y: a.y + t * dy + bend * dx};
@@ -94,7 +98,7 @@ const edges = computed(() => {
     const angle = Math.atan2(dy + 0.24 * (1 - 2*best)*dx, dx - 0.24 * (1 - 2*best)*dy) * 180/Math.PI;
     const pos = position(best);
     occupied.push({...pos,halfWidth:inset});
-    return [{id, ...pos, halfWidth:inset, text, angle, ids:e.ids, color:props.selected ? (e.to.id===props.selected || e.to.hub===props.selected ? props.inboundColor : props.outboundColor) : "#49399b"}];
+    return [{id, ...pos, halfWidth:inset, text, parts, dim:parts.every(p => p.dim), angle, ids:e.ids, color:props.selected ? (e.to.id===props.selected || e.to.hub===props.selected ? props.inboundColor : props.outboundColor) : "#49399b"}];
   });
 });
 const markers = computed(() => {
@@ -243,8 +247,8 @@ const cards = computed(() => {
     </g>
     </template>
     <g v-for="e in edges" :key="e.id" :opacity="active.length && !e.ids.some(id=>active.includes(id)) ? 0.25 : 1" :transform="`translate(${e.x},${e.y})`">
-      <path d="M-5,-3L3,0L-5,3Z" :fill="e.color" :transform="`rotate(${e.angle})`" />
-      <text class="cargo" :data-route-group="JSON.stringify(e.ids)" :style="{fill:e.color}" text-anchor="middle" dy="-6">{{ e.text }}</text>
+      <path d="M-5,-3L3,0L-5,3Z" :fill="e.color" :opacity="e.dim ? 0.25 : 1" :transform="`rotate(${e.angle})`" />
+      <text class="cargo" :data-route-group="JSON.stringify(e.ids)" :style="{fill:e.color}" text-anchor="middle" dy="-6"><tspan v-for="(part,i) in e.parts" :key="part.text" :opacity="part.dim ? 0.25 : 1">{{ (i ? " / " : "") + part.text }}</tspan></text>
     </g>
     <template v-if="!mini">
     <g
