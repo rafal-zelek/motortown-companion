@@ -7,6 +7,26 @@ import {processReadings, label, recipeItems, slotReading, type Snapshot, type Fl
 const props = defineProps<{site: Node; frame?:Snapshot; active: string[]; sides: Flow[][]; cargo: string; observedAt?: number}>();
 defineEmits<{plan:[focus:PlanFocus]; select: [node: Node]; highlight: [ids: string[]]; pin: [ids: string[]]}>();
 const slots = computed(() => props.site.raw.Entity ? processReadings(props.site.raw.Entity) : []);
+const cargoTypes = ["None","Courier Package","Box","Pallet","Final Product","Sand","Stone","Coal","Concrete","Container","Log","Wood","Garbage","Furniture","Food","Military Supply"];
+function categoryIndex(key:string) {
+  const match = /^Cargo type · (.+)$/.exec(key);
+  return match ? cargoTypes.indexOf(match[1]) : -1;
+}
+function cycleAmount(node:Node | undefined, key:string, input:boolean) {
+  if (!node?.raw.Entity) return 0;
+  const type = categoryIndex(key);
+  return node.raw.Entity.configs.reduce((sum, config) =>
+    sum + Object.entries(input ? config.inputs : config.outputs).reduce((n,[k,q]) => n + (k === key ? q : 0), 0)
+    + Object.entries(input ? config.inputTypes : config.outputTypes).reduce((n,[k,q]) => n + (Number(k) === type ? q : 0), 0), 0);
+}
+function purpose(flow:Flow, side:number) {
+  const receiver = flow.to;
+  const used = cycleAmount(receiver, flow.key, true);
+  if (side === 0) return used ? `Receiver uses ${used}/cycle` : "Receiver use not reported";
+  const produced = cycleAmount(flow.from, flow.key, false);
+  const share = produced > 0 && used > 0 ? ` · ${Math.round(used / produced * 100)}% of source output` : "";
+  return used ? `Receiver uses ${used}/cycle${share}` : "Receiver use not reported";
+}
 const chain = ref<HTMLElement>();
 const columns = computed(() => props.sides.map((flows, side) => {
   const raw = props.site.raw;
@@ -90,6 +110,7 @@ watch(() => props.active, async ids => {
           @focus="$emit('highlight',[flow.id])" @blur="$emit('highlight',[])" @click="$emit('pin',[flow.id])">
           {{ side ? 'To' : 'From' }} {{ peer.name }} · {{ flow.qty }} cargo available · {{ flow.n }} {{ flow.n === 1 ? 'contract' : 'contracts' }}
         </button>
+        <small class="purpose">{{ purpose(flow, side) }}</small>
         <button class="peer" :aria-label="'Open '+peer.name" @click="$emit('select',peer)">→</button>
         </div>
       </div>
@@ -111,6 +132,7 @@ watch(() => props.active, async ids => {
 .stock meter::-webkit-meter-bar{height:5px;border:0;border-radius:4px;background:#dce4e9}
 .stock meter::-webkit-meter-optimum-value{background:var(--direction);border-radius:4px}
 .stock meter::-moz-meter-bar{background:var(--direction);border-radius:4px}
+.purpose{grid-column:1 / -1;color:#536879;font-size:11px}
 .legend{display:flex;gap:14px}.legend b:first-child{color:var(--inbound)}.legend b:last-child{color:var(--outbound)}
 .stage.inbound{--direction:var(--inbound)}.stage.outbound{--direction:var(--outbound)}
 .stage{border-left-color:var(--direction)}.cargo-row .contract{border-left:4px solid var(--direction);color:var(--direction)}.cargo-row .contract-line{display:grid;grid-template-columns:1fr 30px;gap:4px}.contract-line .peer{text-align:center}.contract.highlighted{outline:2px solid var(--direction);background:white}.contract.muted{opacity:.68}
