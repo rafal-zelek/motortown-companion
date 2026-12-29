@@ -146,8 +146,8 @@ test("legacy endpoints, independent collection, same-id fleets, restart and Carg
   assert.equal(before,cargoHeaders.length);
   await stop();
   officialOK = true;
-  const count = () => reader.prepare("SELECT COUNT(*) AS n FROM frames WHERE source='market'").get().n;
-  const initialRows = count();
+  const marketRows = () => reader.prepare("SELECT kind,shard,at,hex(payload) AS payload FROM frames WHERE source='market' ORDER BY kind,shard,at").all();
+  const initialRows = marketRows();
   const waiting = new Promise(resolve => { onPending = resolve; });
   base = await start(false);
   const pendingResponse = await waiting;
@@ -159,7 +159,7 @@ test("legacy endpoints, independent collection, same-id fleets, restart and Carg
   }
   pendingResponse.end(JSON.stringify({succeeded:true,data:{}}));
   await stopped;
-  assert.equal(count(), initialRows);
+  assert.deepEqual(marketRows(), initialRows);
   assert.ok(!logs.includes(key));
 });
 
