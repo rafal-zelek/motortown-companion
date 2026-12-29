@@ -66,15 +66,6 @@ jobs:
           cp -R .github/scripts "$RUNNER_TEMP/release-tools"
           bash .github/scripts/test-verdict.sh
           bash .github/scripts/test-candidate.sh
-      - name: Upload the dedicated mod source for Federation
-        if: inputs.mode != 'Release'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mtmod-input
-          path: dedicated/mod/ProductionExport/
-          if-no-files-found: error
-          retention-days: 7
-          overwrite: true
       - name: Download and verify candidate without rebuilding
         if: inputs.mode == 'Release'
         id: candidate
@@ -225,23 +216,3 @@ jobs:
           gh api --silent "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$object"
           gh release create "$TAG" --verify-tag "${flags[@]}" --target "$SOURCE_COMMIT" --title "MotorTown Companion $TAG" \
             --notes-file RELEASE_NOTES.md "${signatures[@]}" release-manifest.json "${parts[@]}" SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt
-
-  federation:
-    needs: [build, release]
-    # Build mode skips `release`; the other modes attach the mod to its Release.
-    if: >-
-      !cancelled() && needs.build.result == 'success' &&
-      github.actor_id == '39090390' && github.triggering_actor == github.repository_owner &&
-      needs.release.result == (inputs.mode == 'Build' && 'skipped' || 'success')
-    permissions:
-      contents: write
-      actions: read
-    uses: rafal-zelek/motortown-mod-federation/.github/workflows/mod-release.yml@089bb9a827fc686c3065ca57f4880397756a8268
-    with:
-      channel: ${{ inputs.mode == 'Build' && 'snapshot' || inputs.mode == 'Pre-release' && 'rc' || 'stable' }}
-      tag: ${{ inputs.mode != 'Build' && needs.build.outputs.tag || '' }}
-      promote-from: ${{ inputs.mode == 'Release' && inputs.rc || '' }}
-      input-artifact: ${{ inputs.mode != 'Release' && 'mtmod-input' || '' }}
-      keyring: release/federation/keyring.json
-    secrets:
-      signing-key: ${{ secrets.MTMOD_SIGNING_KEY_PEM }}
