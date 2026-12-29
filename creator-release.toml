@@ -12,6 +12,10 @@ mod_loader = "1.x"
 lua = "Scripts/main.lua"
 native = "native/production.dll"
 
+[native_reload]
+contract = "stateless-sampler-v1"
+symbol = "mt_production_sample"
+
 [features]
 resume = { type = "boolean", default = false }
 auto_repair = { type = "boolean", default = false }

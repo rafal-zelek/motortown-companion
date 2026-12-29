@@ -30,10 +30,33 @@ The dedicated-integration workflow builds both ZIPs, verifies package identities
 
 ## Federation payload
 
-The same build also writes `OUTPUT/federation/`. Pass that directory to the
-Federation bundler with `creator-release.toml`. It contains the five domain Lua
-modules, native sampler and private Cargo/checkpoint tools; the common host owns
-the loader and registration. The conventional prod/dev ZIPs remain available.
+The same build also writes `OUTPUT/federation/`. Set `MTMOD_SIGNING_KEY_FILE`
+to the external publisher key and `MTMOD_TRUSTED_KEYRING` to
+`release/federation/keyring.json` once. Choose one bundle command after the
+dedicated build.
+
+```sh
+mtmod bundle dist/dedicated/federation --snapshot
+mtmod bundle dist/dedicated/federation --tag v1.4.0-rc.2 --previous-release auto
+```
+
+To promote an RC, check out its source commit and reuse its verified payload.
+
+```sh
+mtmod bundle --from-candidate v1.4.0-rc.2 --tag v1.4.0 \
+  --previous-release auto --output dist/dedicated/federation/release
+```
+
+The stable package version comes from `creator-release.toml`. Upload signed
+snapshots as CI artifacts. After publishing the matching Companion tag and
+commit, attach a signed RC or stable bundle with
+`mtmod publish dist/dedicated/federation/release --to github`.
+
+The Federation payload contains five domain Lua modules, the native sampler and
+the private Cargo/checkpoint tools. The shared host owns the loader and
+registration. Federation production cutover requires a reload-free startup and
+operation verified on the actual Motor Town dedicated server. Continue using the
+conventional production ZIP until that verification is complete.
 
 The host supplies `mtmod_context.features`, `mtmod_context.config`, and
 Wine-visible `mod_root`, `game_root`, `runtime_root` before executing
@@ -52,12 +75,12 @@ from Windows tools. When the file is absent, conventional deployments retain the
 `MT_ENABLE_RESUME` / `MT_ENABLE_AUTO_REPAIR` environment behavior. A present,
 invalid configuration fails rather than silently using environment values.
 The repair threshold is the remaining-condition fraction, inclusive after
-float32 conversion; the game performs maintenance and billing.
+float32 conversion. The game performs maintenance and billing. The checkpoint
+wrapper reads `resume` at process startup. Restart that wrapper and the game
+together for a change to this setting.
 
-Before switching a conventional installation to Federation, stop the game and
-remove its old `ProductionExport` / `ProductionExportReload` mod directories and
-their owned `mods.txt` lines. Keep shared UE4SS files needed by other mods. Do not
-activate the conventional and Federation exporter together: both would register
-callbacks and write the same telemetry/checkpoint files. Persist existing state;
-no automatic adoption or deletion of old loader files is attempted. Federation
-production reload behavior requires a separate runtime integration test.
+Test the handoff on a clean staging copy with the game stopped. Preserve the
+conventional loader, proxy, mod directories, and registration settings outside
+that copy while Federation installs its own runtime. Run only one exporter
+against a given telemetry and checkpoint directory. Preserve that state
+through cutover.
