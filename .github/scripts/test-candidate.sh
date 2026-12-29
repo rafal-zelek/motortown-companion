@@ -17,11 +17,7 @@ git add .
 git -c user.name=Test -c user.email=test@example.org commit -qm test
 export RC=v1.0.0-rc.1 GITHUB_OUTPUT="$tmp/out" GITHUB_STEP_SUMMARY="$tmp/summary"
 export PATH="$tmp:$PATH" RELEASE_JSON="$tmp/release.json"
-release() {
-  printf '{"isDraft":false,"isPrerelease":true,"assets":[%s]}\n' "$1" > "$RELEASE_JSON"
-}
-envelope='{"name":"mtmod-federation.zip","state":"uploaded"}'
-release "$envelope"
+echo '{"isDraft":false,"isPrerelease":true}' > "$RELEASE_JSON"
 cat > gh <<'MOCK'
 #!/usr/bin/env bash
 case "$2" in
@@ -49,12 +45,6 @@ reject() {
   echo "Rejected $1"
 }
 RC=v1.0.0-rc.1.1 reject 'invalid version'
-for assets in '' '{"name":"mtmod-federation.zip","state":"starter"}'; do
-  release "$assets"
-  reject 'candidate without the signed mod'
-  { bash "$script" || true; } | grep -F "::error::$RC has no uploaded mtmod-federation.zip"
-done
-release "$envelope"
 git -c user.name=Test -c user.email=test@example.org tag -a v1.0.0-rc.2 -m "SHA256SUMS:$hash"
 RC=v1.0.0-rc.2 reject 'legacy single-artifact tag'
 cp files/companion-web.tar.gz original.tar.gz

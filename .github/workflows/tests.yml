@@ -1,11 +1,12 @@
 name: Tests
 on:
   pull_request:
-  workflow_call: # manual.yml gates its build, and therefore mod signing, on these tests
+  workflow_call: # manual.yml gates its build and mod.yml its mod signing on these tests
 permissions:
   contents: read
 concurrency:
-  group: tests-${{ github.ref }}
+  # github.workflow is the caller's name here: an app and a mod release must not cancel each other.
+  group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

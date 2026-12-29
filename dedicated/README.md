@@ -11,7 +11,7 @@ mtpm add https://github.com/rafal-zelek/motortown-companion/dedicated@1.0.0 \
   --file server.toml --keyring trusted.json --feature auto_repair=true
 ```
 
-Replace `1.0.0` with a published version. The keyring of this repository is [`release/federation/keyring.json`](../release/federation/keyring.json); confirm its key through an independent channel as described in [Release trust](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/trust.md). [`policy-authority.pub.pem`](../release/federation/policy-authority.pub.pem) beside it is the public key to pin for later `mtpm trust rotate --authority` updates.
+The version after `@` is the mod's package version, not a GitHub tag: `@1.0.0` for a stable release, `@1.0.0-rc.1` to test a release candidate. `@latest` skips candidates. Mod releases are tagged `v0.Y.Z` or `v0.Y.Z-rc.N` in this repository, apart from the application's releases; `mtpm` finds the release that carries the requested version. The keyring of this repository is [`release/federation/keyring.json`](../release/federation/keyring.json); confirm its key through an independent channel as described in [Release trust](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/trust.md). [`policy-authority.pub.pem`](../release/federation/policy-authority.pub.pem) beside it is the public key to pin for later `mtpm trust rotate --authority` updates.
 
 ## Migrate from the ZIP install
 
@@ -88,7 +88,21 @@ It listens on `127.0.0.1:8000`. `MT_CARGO_BIND` changes the address; there is no
 
 ## Development
 
-Federation bundles `mod/ProductionExport/` as it is; there is no build step. The [Build and release](../.github/workflows/manual.yml) workflow passes that directory to Federation's [reusable workflow](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/github-actions.md), which signs the mod and attaches it to the Companion Release as `mtmod-federation.zip`. When the mod changes, raise `[mod] version` in `creator-release.toml`.
+Federation bundles `mod/ProductionExport/` as it is; there is no build step. The [Release dedicated mod](../.github/workflows/mod.yml) workflow runs the tests and passes that directory to Federation's [reusable workflow](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/github-actions.md). It is independent of the Companion [Build and release](../.github/workflows/manual.yml) workflow. Only the repository owner can run it, on `main`:
+
+```sh
+gh workflow run mod.yml --ref main -f channel=snapshot
+gh workflow run mod.yml --ref main -f channel=rc -f tag=v0.1.0-rc.1
+gh workflow run mod.yml --ref main -f channel=stable -f tag=v0.1.0 -f promote-from=v0.1.0-rc.1
+```
+
+| Channel | Result | Package version |
+| --- | --- | --- |
+| `snapshot` | Signed workflow artifact `mtmod-federation-<commit>`, nothing published | `1.0.0-snapshot.g<commit>` |
+| `rc` | GitHub prerelease `v0.Y.Z-rc.N` with `mtmod-federation.zip` | `1.0.0-rc.N` |
+| `stable` | GitHub release `v0.Y.Z` with the promoted candidate, not rebuilt | `1.0.0` |
+
+The examples assume `[mod] version = "1.0.0"` in `creator-release.toml`. The workflow creates the release and its tag; do not create them beforehand. The tag numbers the mod's release line, not the package version: Federation requires `vX.Y.Z`, and major 0 keeps these tags apart from the application's. Keep one `v0.Y.Z` for one `[mod]` version and raise `N` for each further candidate. When the mod changes after a stable release, raise `[mod] version` and use the next `v0.Y.Z`.
 
 Run the offline tests from the repository root. They use Lua test doubles, not the game:
 
