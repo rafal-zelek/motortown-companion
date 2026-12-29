@@ -11,6 +11,10 @@ local resumeLimit = 600
 local doubtLimit = 60
 -- Consecutive unreadable vehicle lists after which the readable part is saved.
 local indexLimit = 3
+-- A saved AI driver waits this long for the trailer its truck was saved with.
+local trailerLimit = 120
+-- Farther apart than this (25 m), a trailer is not hitched and a player who drives on has left it.
+local hitchRange = 2500
 local sessions = {}
 local world
 local report=function() end
@@ -164,13 +168,62 @@ local function recoverCargo(state,pc,actor,saved,sent)
     return false
 end
 
+-- The saved hitches of this login. A link lasts until the trailer was seen hitched
+-- once, or until the player shows that it is over. While it lasts, a trailer
+-- standing alone means "not hitched yet", not "unhitched".
+local function begin(s,rows)
+    s.previous,s.login,s.links,s.workers=rows,{},{},{}
+    for _,r in ipairs(rows) do
+        s.login[rowKey(r)]=r
+        if r[1]=="worker" then s.workers[r[2]]=true
+        elseif r[12]~="" then s.links[r[2]]=r end
+    end
+end
+local function byId(owned,c)
+    local actors,vehicles={},{}
+    for _,a in ipairs(owned) do actors[tostring(a.Net_VehicleId)]=a end
+    if c then for i=1,#c.Vehicles do local v=c.Vehicles[i];vehicles[tostring(v.VehicleId)]=v end end
+    return actors,vehicles
+end
+local function apart(a,b)
+    local p,q=a:K2_GetActorLocation(),b:K2_GetActorLocation()
+    return math.sqrt((p.X-q.X)^2+(p.Y-q.Y)^2+(p.Z-q.Z)^2)
+end
+-- The tractor's actor, whether it is in the player's own company, and whether the AI has it.
+local function tractorOf(id,actors,vehicles)
+    local v=vehicles[id]
+    local hired=v and valid(v.VehicleActor) and tostring(v.VehicleActor.Net_VehicleId)==id
+    return actors[id] or hired and v.VehicleActor or nil,hired,hired and v.VehicleState==2
+end
+local function observeLinks(s,ps,actors,vehicles)
+    if not next(s.links) then return end
+    local function over(id) s.links[id]=nil;s.hitched[id]=true end
+    local towing={}
+    for id,a in pairs(actors) do
+        if valid(a) and valid(a.Net_Tractor) then
+            if s.links[id] then s.linked[id]=true;over(id) end
+            local saved=s.login["personal:"..id]
+            local tractor=tostring(a.Net_Tractor.Net_VehicleId)
+            if not saved or saved[12]~=tractor then towing[tractor]=true end
+        end
+    end
+    local driven=seated(ps) and ps.Character.Net_Seat:GetOwner()
+    for id,r in pairs(s.links) do
+        local trailer,tractor=actors[id],tractorOf(r[12],actors,vehicles)
+        -- The tractor pulls something else now, or the player drove it away alone.
+        if towing[r[12]] or valid(trailer) and valid(tractor) and valid(driven)
+            and driven:GetAddress()==tractor:GetAddress() and apart(trailer,tractor)>hitchRange then over(id) end
+    end
+end
+
 -- Read one player's fleet. Whatever could not be read keeps its row from s.last:
 -- only a positive observation may remove something from a checkpoint.
 -- Millimetre and 0.01 degree precision: a parked vehicle compares equal.
-local function collect(owned,owner,c,origin,s,index,now)
+local function collect(owned,owner,c,origin,s,index,now,ps)
     local rows,last,seen,present,keep={},{},{},{},{}
     local broken,brief,allWorkers=index.partial,index.doubt,not c
     for _,r in ipairs(s.last) do last[rowKey(r)]=r end
+    s.heldCargo={}
     local function add(kind,a,model,company,route,stamp,position,identity)
         local id=tostring(a.Net_VehicleId)
         local before=last[kind..":"..id]
@@ -183,10 +236,22 @@ local function collect(owned,owner,c,origin,s,index,now)
         if before and (not parent or parent=="" and last["personal:"..before[12]] and not present[before[12]]) then
             parent=before[12]
         end
+        local cargo=""
+        if kind=="personal" then
+            -- An unfinished resume is no evidence: keep the saved hitch and cargo.
+            local link=s.links[id]
+            if link and not last["personal:"..link[12]] and not last["worker:"..link[12]] then s.links[id],link=nil,nil end
+            if link and parent=="" then parent=link[12] end
+            cargo=manifest(a,before and before[15])
+            if cargo~="" then s.loaded[id]=true
+            elseif before and not s.loaded[id] and (link or not s.done) and (before[15] or "")~="" then
+                cargo,s.heldCargo[id]=before[15],true
+            end
+        end
         rows[#rows+1]={kind,id,model,company,route,stamp,tostring(position),
             string.format("%.1f",p.X+origin.X),string.format("%.1f",p.Y+origin.Y),string.format("%.1f",p.Z+origin.Z),
             string.format("%.2f,%.2f,%.2f",r.Pitch,r.Yaw,r.Roll),
-            parent or "",owner,account,kind=="personal" and manifest(a,before and before[15]) or ""}
+            parent or "",owner,account,cargo}
         seen[kind..":"..id]=true
     end
     -- An unreadable vehicle does not stop the others from being saved.
@@ -198,6 +263,8 @@ local function collect(owned,owner,c,origin,s,index,now)
     for _,a in ipairs(owned) do
         if not pcall(function() present[tostring(a.Net_VehicleId)]=true end) then broken=true end
     end
+    -- If this fails, the links stay as they are and so do the saved hitches.
+    each("hitches",function() observeLinks(s,ps,byId(owned,c)) end)
     for _,a in ipairs(owned) do
         local id
         if not each("vehicle",function()
@@ -314,13 +381,68 @@ local unattendedTrailer={
     CaravanTrailer_C=true, Flanker3_C=true, Eastwood_C=true,
     Conter_Rear_40ft_C=true, Conter_Lead_40ft_C=true,
 }
+-- Native login may restore both actors independently. Recover their saved hitch, once.
+-- The game may also start a saved AI driver by itself, within seconds and before the
+-- player is on foot, so its truck is served first; early means "only those".
+local function hitch(pc,account,owner,c,s,actors,vehicles,allowPersonal,now,early)
+    local requested,blocked,deferred=0,0,false
+    for _,r in ipairs(s.previous) do
+        local id,parent=r[2],r[12]
+        if r[1]=="personal" and parent~="" then
+            local trailer,tractor,hired,ai=actors[id],tractorOf(parent,actors,vehicles)
+            if early and not ai then goto nextHitch end
+            -- Seen hitched to anything: leave it alone if the player unhitches it.
+            if valid(trailer) and valid(trailer.Net_Tractor) then s.hitched[id]=true end
+            local function wait(reason)
+                if s.links[id] then s.why["trailer "..id.." -> truck "..parent]=reason end
+            end
+            if not valid(trailer) then wait("trailer not in the world");goto nextHitch end
+            if not valid(tractor) then wait("truck not in the world");goto nextHitch end
+            local character,company=guid(tractor.Net_OwnerCharacterId.CharacterGuid),guid(tractor.Net_OwnerCompanyGuid)
+            if pc and guid(trailer.Net_OwnerCharacterId.CharacterGuid)==owner
+                and (character==owner or hired and character=="")
+                and (company=="" or hired and company==guid(c.Guid))
+                and guid(trailer.Net_OwnerCompanyGuid)=="" and not valid(trailer.Net_Tractor)
+                and not mounted(trailer) and (ai or not mounted(tractor)) then
+                local distance=apart(trailer,tractor)
+                if s.hitched[id] then wait("hitch requested, not confirmed")
+                elseif distance>hitchRange then
+                    wait(string.format("truck is %.0f m away",distance/100))
+                else
+                    if account~=r[14] then wait("account not proven");blocked=blocked+1;goto nextHitch end
+                    if ai then
+                        -- Leave the game a moment to hitch it, and never hitch to a moving truck.
+                        s.loose[id]=s.loose[id] or now
+                        if now-s.loose[id]<3 then deferred=true;goto nextHitch end
+                        local v=tractor:GetVelocity()
+                        if v.X^2+v.Y^2>300^2 then wait("truck is moving");blocked=blocked+1;goto nextHitch end
+                    elseif not allowPersonal and not (hired and s.workers[parent]) then
+                        wait("waiting for the player to be on foot");deferred=true;goto nextHitch
+                    end
+                    wait("hitch requested, not confirmed")
+                    s.hitched[id]=true
+                    pc:ServerAttachTrailer(tractor,trailer)
+                end
+                requested=requested+1
+            elseif not valid(trailer.Net_Tractor) then
+                wait(mounted(tractor) and "truck is in use" or "not eligible (owner, company or seat)")
+            end
+        end
+        ::nextHitch::
+    end
+    return requested,blocked,deferred
+end
 local function attempt(state,ps,owner,c,s,origin,allowPersonal,now,owned)
+    s.why={}
     local pc,account,requester=identify(ps,owner,c,owned,s)
     if s.refused then return 0,0,1,false end
     if #s.previous>0 then s.resumed=true end
-    local actors,vehicles={},{}
-    for _,a in ipairs(owned) do actors[tostring(a.Net_VehicleId)]=a end
-    if c then for i=1,#c.Vehicles do local v=c.Vehicles[i];vehicles[tostring(v.VehicleId)]=v end end
+    local actors,vehicles=byId(owned,c)
+    observeLinks(s,ps,actors,vehicles)
+    -- The trailer which this truck was saved with and which is not back on it yet.
+    local function awaited(truck)
+        for id,r in pairs(s.links) do if r[12]==truck then return id end end
+    end
     local active,requested,blocked=0,0,0
     local deferred=false
     local cargoRequested=false
@@ -335,6 +457,7 @@ local function attempt(state,ps,owner,c,s,origin,allowPersonal,now,owned)
             if v and c and guid(c.Guid)==company and v.VehicleKey:ToString()==model then match,fingerprint=routeFor(v,c) end
             local truck=v and valid(v.VehicleActor) and v.VehicleActor
             local controller=truck and valid(truck.Controller) and truck.Controller
+            local function wait(reason) s.why["driver "..id]=reason end
             -- Either the AI has it, or the player took it since: this row is spent.
             if v and v.VehicleState==2 then s.settled[key]=true
             elseif truck and not (s.sent[key] and now-s.sent[key]<12) and (mounted(truck)
@@ -343,19 +466,35 @@ local function attempt(state,ps,owner,c,s,origin,allowPersonal,now,owned)
             -- another disconnect. Once native data is present, changed routes win.
             if s.settled[key] then
                 if v and v.VehicleState==2 then active=active+1 end
-            elseif not c then unresolved[key]=r;blocked=blocked+1
-            elseif match~=route or fingerprint~=stamp then blocked=blocked+1
-            elseif not account or (r[14]~="" and r[14]~=account) then unresolved[key]=r;blocked=blocked+1
-            elseif s.sent[key] then unresolved[key]=r;requested=requested+1
+            elseif not c then wait("company not loaded");unresolved[key]=r;blocked=blocked+1
+            elseif match~=route or fingerprint~=stamp then wait("route changed");blocked=blocked+1
+            elseif not account or (r[14]~="" and r[14]~=account) then
+                wait("account not proven");unresolved[key]=r;blocked=blocked+1
+            elseif s.sent[key] then
+                wait("requested, not confirmed");unresolved[key]=r;requested=requested+1
+                if now-s.sent[key]<12 then deferred=true end
             elseif v.VehicleState==1 and truck and guid(truck.Net_OwnerCompanyGuid)==company and not controller then
                 -- Native route and route-point index take precedence. Never assign
                 -- an old route, teleport an existing actor, or enter its seat.
                 unresolved[key]=r
-                s.sent[key]=now
-                c.OwnerPC:ServerHandoverToCompanyAI(truck)
-                requested=requested+1
-            else unresolved[key]=r;blocked=blocked+1 end
+                local trailer=awaited(id)
+                if trailer and now-(s.deadline-resumeLimit)<trailerLimit then
+                    -- Once the AI has the truck it drives off, with or without its trailer.
+                    wait("waiting for trailer "..trailer)
+                    blocked,deferred=blocked+1,true
+                else
+                    if trailer then
+                        report(string.format("fleet resume %s: driver %s starts without trailer %s, not hitched after %d s",
+                            owner,id,trailer,trailerLimit))
+                    end
+                    wait("requested, not confirmed")
+                    s.sent[key]=now
+                    c.OwnerPC:ServerHandoverToCompanyAI(truck)
+                    requested,deferred=requested+1,true
+                end
+            else wait("truck not available");unresolved[key]=r;blocked=blocked+1 end
         elseif kind=="personal" and r[13]==owner then
+            local function wait(reason) s.why["vehicle "..id]=reason end
             local registered=vehicles[id]
             if registered and valid(registered.VehicleActor) then s.settled[key]=true;active=active+1
             elseif valid(a) then
@@ -367,27 +506,32 @@ local function attempt(state,ps,owner,c,s,origin,allowPersonal,now,owned)
                         local current=manifest(a)
                         -- Cargo seen aboard is recovered. If it leaves again, the player unloaded it.
                         for name in current:gmatch(";%d+@%d+@[^@;]+@([^@;]+)") do s.cargoSent[name]=true end
+                        if current~="" then s.loaded[id]=true end
                         if allowPersonal and account==r[14] and not cargoRequested and current~=r[15] then
                             cargoRequested=recoverCargo(state,pc,a,r[15],s.cargoSent)
                             deferred=deferred or cargoRequested
                         end
                     end
-                else blocked=blocked+1 end
+                else wait("owner or model differs");blocked=blocked+1 end
             elseif s.settled[key] then
                 -- It was here during this login and is gone: the player's doing.
             elseif account and account~=r[14] then
                 -- Another account's vehicle: never request it, never drop its record.
+                wait("saved for another account")
                 unresolved[key]=r
                 blocked=blocked+1
             else
                 unresolved[key]=r
                 if not unattendedTrailer[model] then
+                    wait("not returned by the game, cannot be requested")
                     blocked=blocked+1
                 elseif s.sent[key] then
                     -- Keep the checkpoint if the game rejects or delays a spawn.
+                    wait("requested, not confirmed")
                     if now-s.sent[key]<12 then deferred=true end
                     requested=requested+1
                 elseif not allowPersonal or now < (s.nextSpawn or 0) or not requester then
+                    wait(not requester and "account not proven" or "waiting for the player to be on foot")
                     deferred=true
                 else
                     local pitch,yaw,roll=r[11]:match("^([^,]+),([^,]+),([^,]+)$")
@@ -395,6 +539,7 @@ local function attempt(state,ps,owner,c,s,origin,allowPersonal,now,owned)
                     local rot={Pitch=tonumber(pitch),Yaw=tonumber(yaw),Roll=tonumber(roll)}
                     s.sent[key]=now
                     s.nextSpawn=now+3
+                    wait("requested, not confirmed")
                     pc:ClientSpawnVehicle(tonumber(id),pos,rot,0,requester)
                     requested=requested+1
                     deferred=true
@@ -402,31 +547,32 @@ local function attempt(state,ps,owner,c,s,origin,allowPersonal,now,owned)
             end
         end
     end
-    -- Native login may restore both actors independently. Recover their saved hitch.
-    for _,r in ipairs(s.previous) do
-        local id,parent=r[2],r[12]
-        if r[1]=="personal" and parent~="" then
-            local trailer,tractor=actors[id],actors[parent]
-            -- Seen hitched to anything: leave it alone if the player unhitches it.
-            if valid(trailer) and valid(trailer.Net_Tractor) then s.hitched[id]=true end
-            if valid(trailer) and valid(tractor) and pc and guid(trailer.Net_OwnerCharacterId.CharacterGuid)==owner
-                and guid(tractor.Net_OwnerCharacterId.CharacterGuid)==owner and guid(tractor.Net_OwnerCompanyGuid)==""
-                and guid(trailer.Net_OwnerCompanyGuid)=="" and not valid(trailer.Net_Tractor)
-                and not mounted(trailer) and not mounted(tractor) then
-                local p,q=trailer:K2_GetActorLocation(),tractor:K2_GetActorLocation()
-                if (p.X-q.X)^2+(p.Y-q.Y)^2+(p.Z-q.Z)^2 <= 2500^2 and not s.hitched[id] then
-                    if account~=r[14] then blocked=blocked+1;goto nextHitch end
-                    if not allowPersonal then deferred=true;goto nextHitch end
-                    s.hitched[id]=true
-                    pc:ServerAttachTrailer(tractor,trailer)
-                end
-                requested=requested+1
-            end
-        end
-        ::nextHitch::
-    end
+    local asked,refusedHitches,waiting=hitch(pc,account,owner,c,s,actors,vehicles,allowPersonal,now)
+    requested,blocked,deferred=requested+asked,blocked+refusedHitches,deferred or waiting
     s.unresolved=unresolved
     return active,requested,blocked,deferred
+end
+-- One line per login, once resuming has ended or the player has left.
+local function summarize(owner,s)
+    if s.summarized or not s.resumed then return end
+    s.summarized=true
+    local back,vehicles,working,drivers,hitched,trailers=0,0,0,0,0,0
+    for key,r in pairs(s.login) do
+        local live=s.settled[key] and 1 or 0
+        if r[1]=="worker" then drivers,working=drivers+1,working+live
+        else
+            vehicles,back=vehicles+1,back+live
+            if r[12]~="" then trailers,hitched=trailers+1,hitched+(s.linked[r[2]] and 1 or 0) end
+        end
+    end
+    local waiting={}
+    for what,reason in pairs(s.why) do waiting[#waiting+1]=what..": "..reason end
+    table.sort(waiting)
+    local count=#waiting
+    if count>12 then waiting[13]="and "..(count-12).." more" end
+    report(string.format("fleet resume %s: restored %d of %d vehicles, %d of %d AI drivers, hitched %d of %d trailers; "
+        .."%d pending or blocked%s",owner,back,vehicles,working,drivers,hitched,trailers,count,
+        count>0 and " ("..table.concat(waiting,"; ",1,math.min(count,13))..")" or ""))
 end
 local function includePending(rows,s)
     local observed={}
@@ -497,8 +643,9 @@ local function newSession(owner,now)
     end
     if problem then report("fleet checkpoint "..owner..": "..problem) end
     if not rows then return {locked=true} end
-    local s={previous=rows,last=rows,save=save,refresh=refresh,joined=now,sent={},hitched={},cargoSent={},
-        settled={},missing={},unresolved={},bound=accountsIn(rows),done=#rows==0}
+    local s={last=rows,save=save,refresh=refresh,joined=now,sent={},hitched={},cargoSent={},
+        linked={},loose={},loaded={},why={},settled={},missing={},unresolved={},bound=accountsIn(rows),done=#rows==0}
+    begin(s,rows)
     for _,r in ipairs(rows) do s.unresolved[rowKey(r)]=r end
     return s
 end
@@ -519,7 +666,8 @@ local function adopt(owner,s,found,now)
     end
     s.last=includePending(table.move(s.last,1,#s.last,1,{}),s)
     if not s.resumed then
-        s.previous,s.done,s.sampled,s.deadline,s.joined=previous,#previous==0,false,nil,now
+        begin(s,previous)
+        s.done,s.sampled,s.deadline,s.joined=#previous==0,false,nil,now
     end
 end
 local function persist(owner,s,now)
@@ -530,6 +678,7 @@ end
 -- The last write for a connection. There is no later sample to merge into.
 local function finish(owner,s,now)
     if s.locked or s.waiting or s.refused then return end
+    summarize(owner,s)
     if persist(owner,s,now) and not s.refused then persist(owner,s,now) end
 end
 -- Vehicles stamped with an account the checkpoint does not know are not recorded:
@@ -553,12 +702,12 @@ local function sample(p,origin,now,getIndex)
     local index=getIndex()
     if index.suspended then return end
     s.sampledAt=now
-    s.last=includePending(ownRows(collect(index.owners[owner] or {},owner,p.company,origin,s,index,now),owner,s,now),s)
+    s.last=includePending(ownRows(collect(index.owners[owner] or {},owner,p.company,origin,s,index,now,ps),owner,s,now),s)
     if persist(owner,s,now) then return end
     guarded("slow checkpoint "..owner,s.refresh)
     local loads={}
     for _,row in ipairs(s.last) do
-        if row[15] and row[15]~="" then loads[#loads+1]=row[2]..":"..row[15] end
+        if row[15] and row[15]~="" and not s.heldCargo[row[2]] then loads[#loads+1]=row[2]..":"..row[15] end
     end
     table.sort(loads)
     local signature=table.concat(loads,"|")
@@ -627,10 +776,14 @@ local function tick()
                             .."they stay in the checkpoint for the next login",owner,left,resumeLimit))
                     end
                 end
+                if s.done then summarize(owner,s) end
                 s.sampled=true
             else
-                identify(ps,owner,c,owned,s)
+                local player,account=identify(ps,owner,c,owned,s)
                 if s.refused then blocked=blocked+1;return end
+                local actors,vehicles=byId(owned,c)
+                observeLinks(s,ps,actors,vehicles)
+                hitch(player,account,owner,c,s,actors,vehicles,false,now,true)
             end
         end
         -- Preserve unresolved startup intents while native sync arrives.

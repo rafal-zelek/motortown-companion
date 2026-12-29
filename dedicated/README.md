@@ -68,6 +68,12 @@ Two recent generations and a slow copy, refreshed about every ten minutes, are k
 
 Resuming requires the platform account behind the live controller, read from the player's own company or from a vehicle of that character which the controller is using. Without it, or when sources disagree, nothing is requested and the saved fleet is kept. A player without a company may therefore have to use one of their own vehicles before missing trailers return.
 
+A trailer that was saved hitched is hitched again when it and its truck both return loose within 25 m of each other. This is requested once per login. For a truck whose AI driver the game already started, the mod asks as early as possible and only while the truck is nearly standing; it cannot stop a truck that has left and never moves a trailer to it. If the mod itself hands a truck back to its AI driver, it first waits up to two minutes for the trailer and logs `starts without trailer` if that time runs out.
+
+Until the hitch has been seen once, the checkpoint keeps the saved truck and cargo record of the trailer, also for later logins. The player ends this by hitching the trailer to anything, hitching another trailer to the truck, or driving the truck away without it. The cargo record is only used to reload cargo still loose in the same server process; after a restart only the game can bring cargo back.
+
+Each login with a saved fleet writes one `fleet resume` line to `production-probe.log`: vehicles restored, AI drivers working, trailers hitched, and what is still pending and why. It appears when resuming ends or the player leaves.
+
 Resuming stops ten minutes after it begins; vehicles not restored stay saved for the next login. If the live account differs from the saved one, that login is neither resumed nor saved. If the same character is connected twice, neither connection is resumed or saved until one leaves.
 
 `resume-all.sh` asks a running server to resume all online players and prints the reply. Run it on the server host with the data directory as its argument (needs `flock` and `python`):

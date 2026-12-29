@@ -36,9 +36,15 @@ local function player(id)
     local ps = addressed({CharacterGuid = G(id or 7), OwnCompanyGuid = G(8), Character = obj({})})
     local pc = addressed({PlayerState = ps})
     pc.ClientSpawnVehicle = function(_, vehicleId) called("spawn", vehicleId) end
-    pc.ServerAttachTrailer = function(_, _, trailer) called("hitch", trailer.Net_VehicleId) end
+    pc.ServerAttachTrailer = function(_, tractor, trailer)
+        called("hitch", trailer.Net_VehicleId)
+        if ps.onHitch then ps.onHitch(tractor, trailer) end
+    end
     pc.ServerLoadCargo = function(_, cargo) called("cargo", cargo.Net_DeliveryId) end
-    pc.ServerHandoverToCompanyAI = function(_, a) called("worker", a.Net_VehicleId) end
+    pc.ServerHandoverToCompanyAI = function(_, a)
+        called("worker", a.Net_VehicleId)
+        if ps.onHandover then ps.onHandover(a) end
+    end
     pc.ClientSaveVehicles = function() end
     ps.GetPlayerController = function() return pc end
     ps.pc = pc
@@ -452,6 +458,90 @@ case("the world is scanned once per tick even while it fails", function()
     scene(crowd[1], {}); state.PlayerArray = crowd
     state.Vehicles = {setmetatable({}, {__index = function() scans = scans + 1; error("broken") end})}
     boot(); tick(1); eq(scans, 1)
+end)
+
+-- 8. A truck saved with an AI driver and a trailer. The game returns both unhitched.
+-- As on the real server the truck has a worker row and a personal row, because the
+-- game leaves it owned by the player while the AI drives it.
+local oldCargo = "1_old;1@123@Logs@Cargo_1"
+local function rig(state0, hired)
+    remove(temp .. name(0))
+    write(name(1), file(1, row(21), row(25, nil, 21, oldCargo), worker(21)))
+    local ps = player(); local c = company(ps, "steam7", 21); local v = c.Vehicles[1]
+    local truck, trailer = v.VehicleActor, vehicle(25)
+    v.VehicleState = state0; truck.speed = 0
+    if not hired then truck.Net_OwnerCompanyGuid = G(0) end
+    truck.GetVelocity = function() return {X = truck.speed, Y = 0, Z = 0} end
+    ps.onHitch = function(a, b) b.Net_Tractor = a end
+    scene(ps, {truck, trailer}, c)
+    return ps, truck, trailer, v, c
+end
+local function link() return rows()["25"][12] end
+-- The AI sits in the truck and leaves for good; a hitched trailer goes with it.
+local function drive(truck, trailer, seconds)
+    for _ = 1, seconds do
+        truck.speed, truck.x = 1500, truck.x + 1500
+        if trailer.Net_Tractor then trailer.x = truck.x end
+        tick()
+    end
+end
+case("the game starts the AI by itself: the trailer is hitched before it leaves", function()
+    local _, truck, trailer = rig(2); truck.Net_Seats = {{bHasCharacter = true}}
+    boot(); tick(6); drive(truck, trailer, 60)
+    eq(count("hitch"), 1); eq(link(), "21"); eq(rows()["25"][8], rows()["21"][8], "the trailer did not leave with the truck")
+    eq(count("worker"), 0); eq(logged("restored 2 of 2 vehicles, 1 of 1 AI drivers, hitched 1 of 1 trailers; 0 pending"), 1, table.concat(log, "\n"))
+end)
+case("the mod hands the truck to the AI only after its trailer is hitched", function()
+    local ps, truck, trailer, v = rig(1, true); local hitchedFirst, away
+    ps.onHandover = function() hitchedFirst = trailer.Net_Tractor ~= nil; away = true; v.VehicleState = 2 end
+    boot(); for _ = 1, 60 do if away then drive(truck, trailer, 1) else tick() end end
+    eq(count("worker"), 1); eq(hitchedFirst, true, "handed over without its trailer"); eq(count("hitch"), 1); eq(link(), "21")
+    trailer.Net_Tractor = nil; tick(30); eq(count("hitch"), 1); eq(link(), "", "unhitched after the hitch was confirmed")
+end)
+case("a truck already gone keeps the saved link and cargo, now and at the next login", function()
+    local _, truck, trailer = rig(2); truck.Net_Seats = {{bHasCharacter = true}}; truck.x = 90000
+    boot(); tick(700)
+    eq(count("hitch"), 0, "hitched across the map"); eq(link(), "21", "link erased"); eq(rows()["25"][15], oldCargo, "cargo erased")
+    eq(logged("trailer 25 -> truck 21: truck is 898 m away"), 1, table.concat(log, "\n")); eq(logged("fleet resume"), 1, "summary lines")
+    boot(); tick(700); eq(link(), "21", "second login"); eq(rows()["25"][15], oldCargo)
+    truck.x = trailer.x + 800; boot(); tick(20); eq(count("hitch"), 1, "together again"); eq(link(), "21")
+end)
+case("a moving AI truck is never hitched", function()
+    local _, truck = rig(2); truck.speed = 400; boot(); tick(60); eq(count("hitch"), 0); eq(link(), "21")
+    eq(logged("truck is moving"), 1)
+end)
+case("the game hitching the trailer itself needs no request", function()
+    local _, truck, trailer = rig(2); boot(); tick(2); trailer.Net_Tractor = truck; tick(60)
+    eq(count("hitch"), 0); eq(link(), "21"); eq(logged("hitched 1 of 1"), 1)
+end)
+case("the AI waits for a missing trailer only for a while and says so", function()
+    local ps, truck, _, v = rig(1, true); state.Vehicles = {truck}; ps.onHandover = function() v.VehicleState = 2 end
+    boot(); tick(100); eq(count("worker"), 0, "left without its trailer")
+    tick(60); eq(count("worker"), 1); eq(logged("driver 21 starts without trailer 25"), 1); eq(link(), "21")
+    tick(100); eq(logged("starts without"), 1); eq(logged("1 of 1 AI drivers, hitched 0 of 1"), 1, table.concat(log, "\n"))
+end)
+case("an AI truck needs the saved account and a free truck", function()
+    local ps, truck, _, _, c = rig(2)
+    c.OwnerCharacterId.UniqueNetId, truck.Net_OwnerCharacterId.UniqueNetId = str("steam666"), str("steam666")
+    boot(); tick(60); eq(count("hitch"), 0, "wrong account")
+    ps, truck = rig(1); seat(ps, truck); truck.Net_Seats = {{bHasCharacter = true}}
+    boot(); tick(60); eq(count("hitch"), 0, "driven by the player"); eq(link(), "21")
+end)
+case("the player ends a saved hitch by leaving the trailer or using the truck", function()
+    for _, how in ipairs({"driven away", "hitched and unhitched", "another trailer"}) do
+        local ps, truck, trailer = rig(2); truck.x = 90000; boot(); tick(60); eq(link(), "21")
+        if how == "driven away" then seat(ps, truck)
+        elseif how == "another trailer" then state.Vehicles[3] = vehicle(26); state.Vehicles[3].Net_Tractor = truck
+        else trailer.Net_Tractor = truck; tick(6); eq(link(), "21"); trailer.Net_Tractor = nil end
+        tick(6); eq(link(), "", how); eq(rows()["25"][15], "", how .. " cargo"); eq(count("hitch"), 0)
+    end
+end)
+case("cargo which returned and was unloaded is not kept", function()
+    local _, truck, trailer = rig(2); truck.x = 90000
+    local item = addressed({Net_DeliveryId = 9, Net_CargoKey = str("Logs"), GetFullName = function() return "Cargo_9" end})
+    local space = obj({Net_Cargos = {item}, Net_DroppedCargos = {}}); trailer.CargoSpaces = {space}
+    boot(); tick(20); assert(rows()["25"][15]:find("Cargo_9", 1, true)); space.Net_Cargos = {}; tick(6)
+    eq(rows()["25"][15], ""); eq(link(), "21")
 end)
 
 if #failures > 0 then error(#failures .. " of " .. total .. " cases failed:\n" .. table.concat(failures, "\n"), 0) end
