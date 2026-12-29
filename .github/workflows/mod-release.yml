@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FEDERATION_COMMIT: 80483c642516493c7ab67146a22e471457a96af9
+  FEDERATION_COMMIT: 300bd11c1fcdca337e89a198e2fda6b8773471b6
   FEDERATION_TOOL_REPO: ssh://git@github.com/rafal-zelek/motortown-mod-federation.git
   RELEASE_REPOSITORY: https://github.com/rafal-zelek/motortown-companion
   TRUST_KEYRING: release/federation/keyring.json
@@ -93,6 +93,9 @@ jobs:
           curl --fail --location --retry 3 -o dist/UE4SS_v4.0.0.zip https://github.com/UE4SS-RE/RE-UE4SS/releases/download/v4.0.0/UE4SS_v4.0.0.zip
           python3 dedicated/package.py --version "$version"
           python3 dedicated/tests/verify.py dist/dedicated
+
+      - name: Test the Federation package contract
+        run: python3 tests/package-contract/verify.py --input dist/dedicated --mtmod "$RUNNER_TEMP/mtmod"
 
       - name: Verify the previous signed Federation release
         env:
