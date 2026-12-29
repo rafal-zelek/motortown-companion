@@ -97,7 +97,11 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: rafal-zelek/motortown-mod-federation/.github/workflows/mod-release.yml@089bb9a827fc686c3065ca57f4880397756a8268
+      # GitHub attests the release. mtpm accepts the attestation only when the
+      # workflow below is called by a Federation release tag, not a commit.
+      id-token: write
+      attestations: write
+    uses: rafal-zelek/motortown-mod-federation/.github/workflows/mod-release.yml@v0.0.1-rc.6
     with:
       channel: ${{ inputs.channel }}
       tag: ${{ inputs.tag }}
