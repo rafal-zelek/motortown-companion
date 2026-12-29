@@ -59,15 +59,25 @@ Keep operator server saves, `DedicatedServerConfig.json`, fleet checkpoints, and
 
 ## Build and verify
 
-Use the repository's Federation release workflow to rebuild the legacy ZIPs, normalize the packages, and bind the SPDX 2.3 inventory and in-toto SLSA provenance statement into the signed root. Provenance records the verified legacy input ZIP hashes, pinned UE4SS digest, source commit, actual creator binary digest, builder and available toolchain details. The package adapter copies the built native payloads and delegates ZIP normalization to `mtmod pack`.
+The dedicated build produces `dist/dedicated/dedicated-prod.zip` and `dedicated-dev.zip`. The checked-in `creator-release.toml` describes which files and game paths belong to each of the 13 packages, the prod/dev dependencies, and the typed settings. Edit that recipe when the dedicated distribution changes. The bundler compares the common files in both ZIPs and rejects unassigned ZIP members.
 
-For an offline check with existing legacy ZIPs and a locally built `mtmod`:
+From the repository root, build a release from existing dedicated ZIPs with a trusted keyring and its matching publisher signing key:
+
+```sh
+mtmod bundle ./dist/dedicated --version "$(jq -r .dedicated release/versions.json)" \
+  --commit "$(git rev-parse HEAD)" --key-file /path/to/publisher.pem --output dist/federation/release
+mtmod release verify --directory dist/federation/release --keyring release/federation/keyring.json
+```
+
+The Federation release workflow runs these operations using the public `rafalzelek/mtmod` image. It downloads the previous Federation release and passes the directory with `--previous-release` so mtmod verifies the baseline signature and checks compatibility. Select **bootstrap** for the first publication. The optional **vt_lookup** input enables hash lookup. The **publish** input sends the verified release files to GitHub. All packaging, SPDX inventory, provenance and signatures are produced by mtmod.
+
+Run the offline contract against the real dedicated inputs and a disposable test key:
 
 ```sh
 python3 tests/package-contract/verify.py --input dist/dedicated --mtmod /path/to/mtmod
 ```
 
-The check uses an isolated ephemeral signing key, verifies the release signature and inventory, compares packaged binaries with the legacy sources, and exercises the launcher against a synthetic entrypoint. The checked-in keyring contains the publisher public key data. The matching private key is supplied only to the workflow's signing step.
+The contract checks each package against the original dedicated ZIPs, both dependency closures, the release metadata and the launcher's settings. It also checks reproducibility, tamper detection and a signed upgrade. The signing key used for a real release is provided only to the workflow's bundle step.
 
 ## Rotate the publisher keyring
 

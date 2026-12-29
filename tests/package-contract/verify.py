@@ -1,4 +1,4 @@
-"""Verify the Federation adapter with real legacy dedicated ZIPs, offline."""
+"""Compare an mtmod release to the dedicated ZIPs and verify both variants offline."""
 
 import argparse
 import base64
@@ -16,7 +16,11 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "https://github.com/rafal-zelek/motortown-companion"
 WIN64 = "MotorTown/Binaries/Win64/"
-MOD = "Win64/ue4ss/Mods/ProductionExport/"
+COMMON = {
+    "cargo-api", "checkpoint-entrypoint", "launcher", "resume-all", "ue4ss-backends",
+    "ue4ss-license", "ue4ss-proxy", "ue4ss-runtime", "ue4ss-signatures",
+}
+DEV_ONLY = {"dev-reload", "dev-watcher"}
 
 
 def digest(data):
@@ -55,8 +59,7 @@ def compare_binary(zip_path, mapping, legacy):
 
 def verify_packages(bundled, distributions, version):
     root = json.loads((bundled / "release-manifest.json").read_bytes())
-    topology = json.loads((ROOT / "release/federation/packages.json").read_bytes())
-    expected_paths = {*topology["common"], *topology["dev"], "launcher", "dedicated-prod", "dedicated-dev"}
+    expected_paths = COMMON | DEV_ONLY | {"dedicated-prod", "dedicated-dev"}
     assert {item["packagePath"] for item in root["artifacts"]} == expected_paths
     packages = {}
     for item in root["artifacts"]:
@@ -72,10 +75,11 @@ def verify_packages(bundled, distributions, version):
 
     for flavor in ("prod", "dev"):
         path, manifest = packages[f"dedicated-{flavor}"]
-        dependencies = {*topology["common"], "launcher", *(topology["dev"] if flavor == "dev" else ())}
+        dependencies = COMMON if flavor == "prod" else COMMON | DEV_ONLY
         assert manifest["dependencies"] == {packages[name][1]["id"]: version for name in dependencies}
         legacy_name = distributions / f"dedicated-{flavor}.zip"
         with ZipFile(legacy_name) as legacy:
+            assert json.loads(legacy.read("manifest.json"))["version"] == version
             compare_binary(path, manifest["managed_paths"][0], legacy)
             for name in sorted(dependencies - {"launcher"}):
                 child, child_manifest = packages[name]
@@ -149,20 +153,6 @@ def verify_launcher(archive, directory):
     assert invalid.returncode != 0 and b"resume must be a boolean" in invalid.stderr
 
 
-def verify_reproducibility(cmd, out, directory, mtmod):
-    rebuilt = directory / "rebuilt"
-    repeated = cmd.copy()
-    repeated[repeated.index("--output") + 1] = rebuilt
-    repeated.extend(["--previous-dir", out / "manifests"])
-    subprocess.run(repeated, check=True, stdout=subprocess.DEVNULL)
-    original = {file.name: digest(file.read_bytes()) for file in (out / "packages").iterdir()}
-    assert original == {file.name: digest(file.read_bytes()) for file in (rebuilt / "packages").iterdir()}
-    spec = rebuilt / "creator-release.toml"
-    previous = tomllib.loads(spec.read_text())["artifacts"]
-    assert all(Path(artifact["previous"]).is_file() for artifact in previous)
-    subprocess.run([mtmod, "release", "validate", "--file", spec], check=True)
-
-
 def verify_mutation_rejected(mtmod, bundled, ring):
     archive = bundled / "dedicated-prod.zip"
     with archive.open("r+b") as output:
@@ -176,42 +166,46 @@ def verify_mutation_rejected(mtmod, bundled, ring):
     assert checked.returncode != 0 and b"dedicated-prod.zip" in checked.stderr
 
 
+def verify_contract(bundled, distributions, version, commit, temp):
+    for line in (bundled / "SHA256SUMS").read_text().splitlines():
+        checksum, filename = line.split("  ", 1)
+        assert digest((bundled / filename).read_bytes()) == checksum
+    verify_metadata(bundled, distributions, commit)
+    verify_launcher(verify_packages(bundled, distributions, version), temp)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True)
-    parser.add_argument("--mtmod", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--mtmod", type=Path, help="build and verify a release with a disposable signing key")
+    mode.add_argument("--release", type=Path, help="inspect an already signature-verified bundle")
     args = parser.parse_args()
-    args.mtmod = args.mtmod.resolve()
-    args.input = args.input.resolve()
-    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    with ZipFile(args.input / "dedicated-prod.zip") as archive:
-        version = json.loads(archive.read("manifest.json"))["version"]
+    inputs = args.input.resolve()
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    version = json.loads((ROOT / "release/versions.json").read_bytes())["dedicated"]
     with tempfile.TemporaryDirectory(prefix="companion-package-contract-") as work:
-        directory = Path(work).resolve()
-        seed, ring = keyring(directory)
-        out = directory / "prepared"
-        cmd = [
-            sys.executable, ROOT / "release/federation/prepare.py", "--input", args.input,
-            "--mtmod", args.mtmod, "--output", out, "--repository", REPO,
-            "--commit", head, "--tag", f"federation-v{version}", "--keyring", ring,
-        ]
-        subprocess.run(cmd, check=True)
-        verify_reproducibility(cmd, out, directory, args.mtmod)
-        spec = out / "creator-release.toml"
-        bundled = out / "release"
-        subprocess.run([
-            args.mtmod, "bundle", out / "packages", "--file", spec, "--output", bundled,
-            "--key-file", seed,
-        ], check=True)
-        subprocess.run([args.mtmod, "release", "verify", "--directory", bundled, "--keyring", ring], check=True)
-        for line in (bundled / "SHA256SUMS").read_text().splitlines():
-            sha256, filename = line.split("  ", 1)
-            assert digest((bundled / filename).read_bytes()) == sha256
-        verify_metadata(bundled, args.input, head)
-        launcher = verify_packages(bundled, args.input, version)
-        verify_launcher(launcher, directory)
-        verify_mutation_rejected(args.mtmod, bundled, ring)
-    print("Both signed dedicated variants, provenance, SPDX, legacy binary layout and runtime feature consumption passed")
+        temp = Path(work).resolve()
+        if args.release:
+            verify_contract(args.release.resolve(), inputs, version, commit, temp)
+        else:
+            mtmod = args.mtmod.resolve()
+            seed, ring = keyring(temp)
+            out = temp / "release"
+            binary = [mtmod, "bundle", inputs, "--file", ROOT / "creator-release.toml",
+                      "--commit", commit, "--keyring", ring, "--key-file", seed, "--vt", "off"]
+            subprocess.run([*binary, "--version", version, "--output", out], check=True)
+            subprocess.run([mtmod, "release", "verify", "--directory", out, "--keyring", ring], check=True)
+            verify_contract(out, inputs, version, commit, temp)
+            rebuilt = temp / "rebuilt"
+            subprocess.run([*binary, "--version", version, "--output", rebuilt], check=True)
+            assert (out / "SHA256SUMS").read_bytes() == (rebuilt / "SHA256SUMS").read_bytes()
+            # Exercise compatible upgrades against a signed prior release.
+            next_version = version.rsplit(".", 1)[0] + "." + str(int(version.split(".")[-1]) + 1)
+            subprocess.run([*binary, "--version", next_version, "--previous-release", out,
+                            "--output", temp / "upgrade"], check=True)
+            verify_mutation_rejected(mtmod, out, ring)
+    print("Both dedicated variants, dependency payloads, SPDX, provenance and launcher settings passed")
 
 
 if __name__ == "__main__":
