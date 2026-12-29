@@ -58,8 +58,7 @@ def build(version, output, loader):
             mods += "ProductionExportReload : 1\n"
             files["Win64/ue4ss/Mods/ProductionExportReload/Scripts/main.lua"] = (SOURCE / "dev/watcher.lua").read_bytes()
             files[MOD + "Scripts/main.lua"] += (SOURCE / "dev/ack.lua").read_bytes()
-            for path in (SOURCE / "dev").glob("*.sh"):
-                files["dev/" + path.name] = path.read_bytes()
+            files["dev/reload.py"] = (SOURCE / "dev/reload.py").read_bytes()
         files["Win64/ue4ss/Mods/mods.txt"] = mods.encode()
         files["manifest.json"] = json.dumps({
             "version": version, "flavor": flavor, "cargoProtocol": 1, "nativeBuild": build_id,
