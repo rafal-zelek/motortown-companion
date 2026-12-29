@@ -4,14 +4,14 @@
 
 ## Install
 
-Follow [Getting started](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/getting-started.md#server-operator) to set up `mtpm`, the server profile and the publisher keyring. With the server stopped, run:
+Follow [Getting started](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/getting-started.md#server-operator) to set up `mtpm` and the server profile. With the server stopped, run:
 
 ```sh
-mtpm add https://github.com/rafal-zelek/motortown-companion/dedicated@1.0.0 \
-  --file server.toml --keyring trusted.json --feature auto_repair=true
+mtpm add https://github.com/rafal-zelek/motortown-companion/dedicated@1.0.0-rc.4 \
+  --file server.toml --feature auto_repair=true
 ```
 
-The version after `@` is the mod's package version, not a GitHub tag: `@1.0.0` for a stable release, `@1.0.0-rc.1` to test a release candidate. `@latest` skips candidates. Mod releases are tagged `v0.Y.Z` or `v0.Y.Z-rc.N` in this repository, apart from the application's releases; `mtpm` finds the release that carries the requested version. The keyring of this repository is [`release/federation/keyring.json`](../release/federation/keyring.json); confirm its key through an independent channel as described in [Release trust](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/trust.md). [`policy-authority.pub.pem`](../release/federation/policy-authority.pub.pem) beside it is the public key to pin for later `mtpm trust rotate --authority` updates.
+The version after `@` is the mod's package version, not a GitHub tag. Only release candidates exist so far; `@latest` skips candidates, so name the candidate. Mod releases are tagged `v0.Y.Z` or `v0.Y.Z-rc.N` in this repository, apart from the application's releases; `mtpm` finds the release that carries the requested version. `mtpm` checks that GitHub attests the release was built from this repository; there is no key to fetch.
 
 ## Migrate from the ZIP install
 

@@ -90,7 +90,7 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 
 - Set `CI_RUNNER`, `VT_API_KEY` and the Ed25519 PEM secret `COMPANION_UPDATE_KEY`. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
 - Set the separate Ed25519 PEM secret `COMPANION_POLICY_KEY` for [automatic renewal and revocation](updates/README.md). The renewal job requires OpenSSL 3.
-- Set the publisher key `MTMOD_SIGNING_KEY_PEM` for the [dedicated mod](dedicated/README.md#development). Only the called Federation workflow receives it. The mod is released by its own [workflow](.github/workflows/mod.yml), independently of the Companion Release.
+- The [dedicated mod](dedicated/README.md#development) is released by its own [workflow](.github/workflows/mod.yml), independently of the Companion Release. It needs no key: GitHub attests each release. `VT_API_KEY` makes it upload the mod package to VirusTotal, which is public.
 - Update the base version in the frontend package and lockfile, and add its heading in `RELEASE_NOTES.md`.
 - **Build** submits the Windows EXE to standard VirusTotal for reporting. Artifacts remain downloadable if scanning fails, with a warning. Treat the upload as shared.
 - **Pre-release** publishes all three components and their versioned hash manifest after the Windows scan and compatibility tests pass.
