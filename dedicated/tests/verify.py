@@ -17,6 +17,8 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
+from dev_management import verify_dev_commands
+
 SOURCE = Path(__file__).resolve().parents[1]
 MOD = "Win64/ue4ss/Mods/ProductionExport/"
 
@@ -103,6 +105,8 @@ def verify(output):
             lua(SOURCE / "tests/package.lua", root, flavor, temp)
             if flavor == "prod":
                 cargo(root / "cargo-api", temp)
+            else:
+                verify_dev_commands(root, base / "dev-runtime")
         fleet = base / "fleet"
         fleet.mkdir()
         lua(SOURCE / "tests/checkpoint.lua", fleet)
