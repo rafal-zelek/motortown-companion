@@ -31,13 +31,6 @@ echo 'test executable' > MotorTownCompanion.exe
 sha256sum MotorTownCompanion.exe > SHA256SUMS
 echo test-web > companion-web.tar.gz
 tar -czf market-api.tar.gz -C .. market-api/package.json
-python3 - <<'PYZIP'
-import json
-from zipfile import ZipFile
-for flavor in ("prod", "dev"):
-    with ZipFile(f"dedicated-{flavor}.zip", "w") as archive:
-        archive.writestr("manifest.json", json.dumps({"version": "1.0.0", "flavor": flavor, "cargoProtocol": 1}))
-PYZIP
 python3 ../release/manifest.py create .
 manifest=$(sha256sum release-manifest.json | cut -d' ' -f1)
 hash=$(sha256sum SHA256SUMS | cut -d' ' -f1)
@@ -53,11 +46,16 @@ reject() {
 RC=v1.0.0-rc.1.1 reject 'invalid version'
 git -c user.name=Test -c user.email=test@example.org tag -a v1.0.0-rc.2 -m "SHA256SUMS:$hash"
 RC=v1.0.0-rc.2 reject 'legacy single-artifact tag'
-cp files/dedicated-prod.zip original.zip
-echo changed >> files/dedicated-prod.zip
-reject 'modified prod distribution'
-cp original.zip files/dedicated-prod.zip
+cp files/companion-web.tar.gz original.tar.gz
+echo changed >> files/companion-web.tar.gz
+reject 'modified web distribution'
+cp original.tar.gz files/companion-web.tar.gz
 cp files/release-manifest.json original.json
+jq '.components["dedicated-prod"] = .components.web' original.json > files/release-manifest.json
+old=$(sha256sum files/release-manifest.json | cut -d' ' -f1)
+git -c user.name=Test -c user.email=test@example.org tag -a v1.0.0-rc.3 -m "SHA256SUMS:$hash MANIFEST:$old"
+RC=v1.0.0-rc.3 reject 'candidate that still contains dedicated ZIPs'
+cp original.json files/release-manifest.json
 echo ' ' >> files/release-manifest.json
 reject 'replaced split manifest'
 cp original.json files/release-manifest.json

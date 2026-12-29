@@ -1,0 +1,30 @@
+name: Tests
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Test the dedicated mod and Cargo service
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mod-tests"
+          source "$RUNNER_TEMP/mod-tests/bin/activate"
+          pip install --only-binary :all: lupa==2.9
+          python dedicated/tests/verify.py
+      - name: Test Market API
+        if: ${{ !cancelled() }}
+        working-directory: market-api
+        run: npm test

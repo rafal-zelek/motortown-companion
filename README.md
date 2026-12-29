@@ -38,7 +38,7 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 | --- | --- | --- |
 | Companion | Windows GPS and the same Vue map as a static website. Open **Market** for the cargo network. The map and cargo catalog are available offline. | [Server profiles and release files](docs/split-releases.md) |
 | Market API | Public read API over the operator’s official Motor Town Web API, plus a SQLite history collector that runs with the browser closed. | [Run Market API](market-api/README.md) |
-| Dedicated integration | Optional production recipes, vehicle telemetry and private Cargo API. Production and development use separate packages. | [Install the dedicated integration](dedicated/README.md) |
+| Dedicated server mod | Optional production and vehicle telemetry, company vehicle repair and fleet recovery. Installed with `mtpm` from MotorTown Mod Federation. | [Install the dedicated mod](dedicated/README.md) |
 
 Keep the game API key on the Market host. To serve the website and Market together on Kubernetes, use the [operator deployment guide](deploy/k3s/market/README.md).
 
@@ -90,9 +90,10 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 
 - Set `CI_RUNNER`, `VT_API_KEY` and the Ed25519 PEM secret `COMPANION_UPDATE_KEY`. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
 - Set the separate Ed25519 PEM secret `COMPANION_POLICY_KEY` for [automatic renewal and revocation](updates/README.md). The renewal job requires OpenSSL 3.
+- Set the publisher key `MTMOD_SIGNING_KEY_PEM` for the [dedicated mod](dedicated/README.md#development). Only the called Federation workflow receives it. That job runs after the Companion Release is published and can be retried separately.
 - Update the base version in the frontend package and lockfile, and add its heading in `RELEASE_NOTES.md`.
 - **Build** submits the Windows EXE to standard VirusTotal for reporting. Artifacts remain downloadable if scanning fails, with a warning. Treat the upload as shared.
-- **Pre-release** publishes all five components and their versioned hash manifest after the Windows scan and compatibility tests pass.
+- **Pre-release** publishes all three components and their versioned hash manifest after the Windows scan and compatibility tests pass.
 - **Release** verifies the EXE against the manifest pinned to the tested RC tag, rescans the file, signs its version and checksum and promotes it without rebuilding.
 - **Release with known issue** only accepts the reviewed Bkav `W32.Malware.B29D261D` and Symantec `ML.Attribute.HighConfidence` findings for the pinned 1.0.0 EXE hash. Select it separately for each publication. Other findings block publication.
 

@@ -5,7 +5,8 @@ from typing import Any
 
 
 def parse(path: Path) -> dict[str, Any]:
-    rows = path.read_text().splitlines()
+    # Split on "\n" only: names may hold other characters that splitlines() treats as breaks.
+    rows = path.read_text(encoding="utf-8").removesuffix("\n").split("\n")
     if not rows or not rows[-1].startswith("end\t"):
         raise ValueError("Incomplete shipping sample")
     observed = int(rows[0].removeprefix("time\t"))
@@ -74,9 +75,9 @@ def player_rewards(directory: Path) -> list[dict[str, Any]]:
     return rewards[-100:][::-1]
 
 
-def snapshot() -> dict[str, Any]:
+def snapshot(directory: Path) -> dict[str, Any]:
     samples = []
-    for path in Path("/production").glob("shipping-[01].tsv"):
+    for path in directory.glob("shipping-[01].tsv"):
         try:
             samples.append(parse(path))
         except (OSError, ValueError, IndexError):
@@ -84,5 +85,5 @@ def snapshot() -> dict[str, Any]:
     if not samples:
         raise ValueError("Shipping telemetry unavailable")
     result = max(samples, key=lambda sample: sample["observedAt"])
-    result["playerRewards"] = player_rewards(Path("/production"))
+    result["playerRewards"] = player_rewards(directory)
     return result

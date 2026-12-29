@@ -1,4 +1,3 @@
 {
-  "dedicated": "1.0.0",
   "protocols": { "market": 1, "cargo": 1 }
 }

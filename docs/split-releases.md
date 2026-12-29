@@ -10,19 +10,19 @@ Hosted Vue uses its own origin's `/api/market/` by default. For another API doma
 
 ## Release record
 
-The existing manual Build, Pre-release and Release workflow builds the five components and attaches them with `release-manifest.json`. The top-level release is the stable target version, including during candidate testing. The artifact versions, SHA-256 digests and integer Market/Cargo protocol majors are separate fields. Companion and hosted Vue share the frontend package version; Market owns its package version; the two dedicated flavors use the version in `release/versions.json`. A component-only update can deploy any subset of the recorded files with compatible protocol majors. Compare hashes to keep byte-identical installed files.
+The existing manual Build, Pre-release and Release workflow builds the three components and attaches them with `release-manifest.json`. The top-level release is the stable target version, including during candidate testing. The artifact versions, SHA-256 digests and integer Market/Cargo protocol majors are separate fields. Companion and hosted Vue share the frontend package version; Market owns its package version; the protocol majors come from `release/versions.json`. A component-only update can deploy any subset of the recorded files with compatible protocol majors. Compare hashes to keep byte-identical installed files.
 
 | Component | Release asset |
 |---|---|
 | Companion with embedded Vue | MotorTownCompanion.exe |
 | Hosted Vue | companion-web.tar.gz |
 | Standalone Node Market | market-api.tar.gz |
-| Dedicated prod with Cargo API | dedicated-prod.zip |
-| Dedicated dev with Cargo API | dedicated-dev.zip |
 
-Each candidate and stable annotated tag records both the SHA-256 of `release-manifest.json` and the digest of the Windows updater's one-file `SHA256SUMS`. Promotion verifies all downloaded bytes against the original tag, rescans the original EXE, signs its existing update payload, and attaches the original release manifest. To finish a pending single-EXE candidate after this change, run **Pre-release** with the same base version and the next unused RC number (e.g. rc.2 after rc.1). Test the complete new candidate, then run **Release** with its RC tag. Direct promotion of the old candidate fails because its tag never committed to the additional artifacts. The workflow does not contact a game host.
+The [dedicated server mod](../dedicated/README.md) is not a component of this record. It has its own version and Federation signature, and is attached to the same Release as `mtmod-federation.zip`.
 
-After downloading all five artifacts and the manifest from one release, verify them with Python 3.11+ in a checkout containing the corresponding tag:
+Each candidate and stable annotated tag records both the SHA-256 of `release-manifest.json` and the digest of the Windows updater's one-file `SHA256SUMS`. Promotion verifies all downloaded bytes against the original tag, rescans the original EXE, signs its existing update payload, and attaches the original release manifest. A candidate built with a different component set, such as a single EXE or one that still contains the dedicated ZIPs, cannot be promoted. Run **Pre-release** with the same base version and the next unused RC number (e.g. rc.2 after rc.1). Test the complete new candidate, then run **Release** with its RC tag. The workflow does not contact a game host.
+
+After downloading all three artifacts and the manifest from one release, verify them with Python 3.11+ in a checkout containing the corresponding tag:
 
 ```sh
 tag=v1.0.0

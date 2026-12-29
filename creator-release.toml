@@ -10,15 +10,14 @@ mod_loader = "1.x"
 
 [entrypoints]
 lua = "Scripts/main.lua"
-native = "native/production.dll"
-
-[native_reload]
-contract = "stateless-sampler-v1"
-symbol = "mt_production_sample"
 
 [features]
 resume = { type = "boolean", default = false }
 auto_repair = { type = "boolean", default = false }
+telemetry = { type = "boolean", default = true }
 
 [config.auto_repair]
 threshold = { type = "number", default = 0.10, min = 0, max = 1 }
+
+[config.resume]
+checkpoint_interval = { type = "integer", default = 5, min = 5, max = 300 }

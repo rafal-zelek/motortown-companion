@@ -6,14 +6,11 @@ from pathlib import Path
 import re
 import sys
 import tarfile
-import zipfile
 
 FILES = {
     "companion": "MotorTownCompanion.exe",
     "web": "companion-web.tar.gz",
     "market": "market-api.tar.gz",
-    "dedicated-prod": "dedicated-prod.zip",
-    "dedicated-dev": "dedicated-dev.zip",
 }
 VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 
@@ -33,19 +30,12 @@ def validate(manifest, directory):
     ):
         raise ValueError("Invalid protocol majors")
     if set(manifest["components"]) != set(FILES):
-        raise ValueError("Incomplete component inventory")
+        raise ValueError("Component inventory differs from " + ", ".join(FILES))
     for name, file in FILES.items():
         part = manifest["components"][name]
         if (part["file"] != file or not VERSION.fullmatch(part["version"])
                 or part["sha256"] != digest(directory / file)):
             raise ValueError(f"Invalid metadata or digest for {name}")
-    for flavor in ("prod", "dev"):
-        part = manifest["components"][f"dedicated-{flavor}"]
-        with zipfile.ZipFile(directory / part["file"]) as bundle:
-            native = json.loads(bundle.read("manifest.json"))
-        if (native["version"] != part["version"] or native["flavor"] != flavor
-                or native["cargoProtocol"] != manifest["protocols"]["cargo"]):
-            raise ValueError(f"Dedicated package metadata mismatch: {flavor}")
     part = manifest["components"]["market"]
     with tarfile.open(directory / part["file"], "r:gz") as bundle:
         member = bundle.getmember("market-api/package.json")
@@ -70,8 +60,7 @@ def main():
     versions = json.loads((root / "release/versions.json").read_text())
     client = json.loads((root / "frontend/package.json").read_text())["version"]
     market = json.loads((root / "market-api/package.json").read_text())["version"]
-    component_versions = {"companion": client, "web": client, "market": market,
-                          "dedicated-prod": versions["dedicated"], "dedicated-dev": versions["dedicated"]}
+    component_versions = {"companion": client, "web": client, "market": market}
     manifest = {
         "schema": 1, "release": client, "protocols": versions["protocols"],
         "components": {name: {"version": component_versions[name], "file": file,
@@ -85,5 +74,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, KeyError, TypeError, ValueError, tarfile.TarError, zipfile.BadZipFile) as error:
+    except (OSError, KeyError, TypeError, ValueError, tarfile.TarError) as error:
         sys.exit(f"Release manifest: {error}")

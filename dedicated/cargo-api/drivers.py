@@ -30,7 +30,8 @@ def actor_fields(fields: list[str]) -> dict[str, Any]:
 
 
 def parse(path: Path) -> dict[str, Any]:
-    rows = path.read_text().splitlines()
+    # Split on "\n" only: names may hold other characters that splitlines() treats as breaks.
+    rows = path.read_text(encoding="utf-8").removesuffix("\n").split("\n")
     stamp = int(rows[0].removeprefix("time\t"))
     if rows[-1] != f"end\t{len(rows) - 2}" or not 0 <= time.time() - stamp <= 15:
         raise ValueError("Stale or incomplete driver sample")
@@ -52,9 +53,9 @@ def parse(path: Path) -> dict[str, Any]:
     return {"observedAt": stamp, "drivers": list(actors.values())}
 
 
-def snapshot() -> dict[str, Any]:
+def snapshot(directory: Path) -> dict[str, Any]:
     frames = []
-    for path in Path("/production").glob("drivers-[01].tsv"):
+    for path in directory.glob("drivers-[01].tsv"):
         try:
             frames.append(parse(path))
         except (OSError, ValueError, IndexError, KeyError):

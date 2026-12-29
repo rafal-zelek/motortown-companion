@@ -17,8 +17,7 @@ manifest=${BASH_REMATCH[2]}
 mkdir -p dist
 cd dist
 gh release download "$RC" --pattern SHA256SUMS --pattern MotorTownCompanion.exe \
-  --pattern release-manifest.json --pattern companion-web.tar.gz --pattern market-api.tar.gz \
-  --pattern dedicated-prod.zip --pattern dedicated-dev.zip
+  --pattern release-manifest.json --pattern companion-web.tar.gz --pattern market-api.tar.gz
 test "$(sha256sum release-manifest.json | cut -d' ' -f1)" = "$manifest"
 python3 ../release/manifest.py verify .
 test "$(jq -er .release release-manifest.json)" = "$version"

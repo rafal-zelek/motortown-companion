@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import sys
 import threading
 import time
 from datetime import UTC, datetime
@@ -10,7 +11,6 @@ from typing import Any
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import drivers
-import native
 import production
 import shipping
 
@@ -82,17 +82,24 @@ def current() -> Snapshot:
         return snapshot
 
 
+class CargoServer(ThreadingHTTPServer):
+    def __init__(self, address: tuple[str, int], data_dir: Path) -> None:
+        super().__init__(address, CargoAPI)
+        self.data_dir = data_dir
+
+
 class CargoAPI(BaseHTTPRequestHandler):
+    server: CargoServer
+
     def do_GET(self) -> None:
         telemetry = {
-            "/cargo/native": native.snapshot,
             "/cargo/drivers": drivers.snapshot,
             "/cargo/production": production.snapshot,
             "/cargo/shipping": shipping.snapshot,
         }.get(self.path)
         if telemetry:
             try:
-                self.write_json(telemetry())
+                self.write_json(telemetry(self.server.data_dir))
             except ValueError:
                 self.send_error(503, "Game telemetry unavailable")
             return
@@ -129,4 +136,8 @@ class CargoAPI(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer((os.getenv("MT_CARGO_BIND", "127.0.0.1"), 8000), CargoAPI).serve_forever()
+    # The mod's data directory: <game-root>/mtmod/data/<mod-id>.
+    data_dir = os.getenv("MT_CARGO_DATA_DIR")
+    if not data_dir:
+        sys.exit("MT_CARGO_DATA_DIR is required: the mod's data directory <game-root>/mtmod/data/<mod-id>")
+    CargoServer((os.getenv("MT_CARGO_BIND", "127.0.0.1"), 8000), Path(data_dir)).serve_forever()
