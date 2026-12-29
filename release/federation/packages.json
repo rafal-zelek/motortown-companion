@@ -1,0 +1,16 @@
+{
+  "common": {
+    "ue4ss-proxy": ["Win64/dwmapi.dll", "MotorTown/Binaries/Win64/dwmapi.dll"],
+    "ue4ss-runtime": ["Win64/ue4ss/UE4SS.dll", "MotorTown/Binaries/Win64/ue4ss/UE4SS.dll"],
+    "ue4ss-license": ["Win64/ue4ss/LICENSE", "MotorTown/Binaries/Win64/ue4ss/LICENSE"],
+    "ue4ss-backends": ["Win64/ue4ss/UE4SS_SDK_Backends/", "MotorTown/Binaries/Win64/ue4ss/UE4SS_SDK_Backends"],
+    "ue4ss-signatures": ["Win64/ue4ss/UE4SS_Signatures/", "MotorTown/Binaries/Win64/ue4ss/UE4SS_Signatures"],
+    "cargo-api": ["cargo-api/", "cargo-api"],
+    "checkpoint-entrypoint": ["checkpoint-entrypoint.py", "checkpoint-entrypoint.py"],
+    "resume-all": ["resume-all.sh", "resume-all.sh"]
+  },
+  "dev": {
+    "dev-reload": ["dev/", "dev"],
+    "dev-watcher": ["Win64/ue4ss/Mods/ProductionExportReload/", "MotorTown/Binaries/Win64/ue4ss/Mods/ProductionExportReload"]
+  }
+}
