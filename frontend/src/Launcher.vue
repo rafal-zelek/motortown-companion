@@ -17,6 +17,7 @@ import {
   Route,
   ChevronRight,
 } from "@lucide/vue";
+import MarketProfiles from "./connection/MarketProfiles.vue";
 import PhoneShortcuts from "./PhoneShortcuts.vue";
 import ConnectionForm, {
   type Settings as ReceiverSettings,
@@ -30,7 +31,7 @@ const send = (command: string) =>
       chrome?: { webview?: { postMessage: (s: string) => void } };
     }
   ).chrome?.webview?.postMessage(token + " " + command);
-const tab = ref<"home" | "connection" | "shortcuts">("home");
+const tab = ref<"home" | "connection" | "market" | "shortcuts">("home");
 const connection = ref<{
   udp: ReceiverSettings;
   gameAvailable: boolean;
@@ -197,7 +198,9 @@ onMounted(async () => {
         >
           <Gamepad2 :size="16" />Shortcuts
         </button>
+        <button :disabled="saving" :aria-pressed="tab === 'market'" @click="tab = 'market'">Market</button>
       </nav>
+      <MarketProfiles v-if="tab === 'market'" :token="token" />
       <PhoneShortcuts v-if="tab === 'shortcuts'" :send="send" />
       <section v-show="tab === 'connection'">
         <ConnectionForm
