@@ -1,0 +1,295 @@
+{
+  "static": {
+    "graphEdge": [
+      "Factory_Toy",
+      "Store_SantaCabin",
+      "ToyBoxes"
+    ],
+    "observedOrders": null
+  },
+  "official": {
+    "/delivery/sites": {
+      "succeeded": true,
+      "data": {
+        "santa": {
+          "guid": "0000000000000000000000000000000a",
+          "name": "Santa's Cabin",
+          "location": "X=-76686.047 Y=63139.523",
+          "InputInventory": {
+            "CornPallet": {
+              "cargo": {
+                "cargo_key": "CornPallet"
+              },
+              "amount": 10,
+              "max_amount": 100
+            },
+            "ToyBoxes": {
+              "cargo": {
+                "cargo_key": "ToyBoxes"
+              },
+              "amount": 0,
+              "max_amount": 100
+            }
+          },
+          "OutputInventory": {
+            "GiftBox_01": {
+              "cargo": {
+                "cargo_key": "GiftBox_01"
+              },
+              "amount": 0,
+              "max_amount": 100
+            }
+          }
+        },
+        "warehouse": {
+          "guid": "0000000000000000000000000000000b",
+          "name": "Seongsan Warehouse",
+          "location": "X=306478.595 Y=-14710.128",
+          "InputInventory": {
+            "CornPallet": {
+              "cargo": {
+                "cargo_key": "CornPallet"
+              },
+              "amount": 0,
+              "max_amount": 50
+            }
+          },
+          "OutputInventory": {
+            "CornPallet": {
+              "cargo": {
+                "cargo_key": "CornPallet",
+                "payment_per1km": 200
+              },
+              "amount": 7,
+              "max_amount": 50
+            }
+          },
+          "Deliveries": {
+            "1": {
+              "id": 1,
+              "sender_point": "0000000000000000000000000000000b",
+              "receiver_point": "0000000000000000000000000000000a",
+              "num_cargos": "7/7",
+              "cargo_type": "Pallet",
+              "base_payment": 9580
+            }
+          }
+        },
+        "toyFactory": {
+          "guid": "0000000000000000000000000000000c",
+          "name": "Toy Factory",
+          "location": "X=237418.109 Y=-177890.062",
+          "InputInventory": {},
+          "OutputInventory": {
+            "ToyBoxes": {
+              "cargo": {
+                "cargo_key": "ToyBoxes"
+              },
+              "amount": 0,
+              "max_amount": 100
+            }
+          }
+        }
+      }
+    },
+    "/company/list": {
+      "succeeded": true,
+      "data": {
+        "companies": [
+          {
+            "guid": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "name": "Company A",
+            "owner": "Owner A",
+            "vehicles": [
+              {
+                "vehicle_id": 24,
+                "vehicle_name": "FL1"
+              }
+            ]
+          },
+          {
+            "guid": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+            "name": "Company B",
+            "owner": "Owner B",
+            "vehicles": [
+              {
+                "vehicle_id": 24,
+                "vehicle_name": "Liliput"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "/player/list": {
+      "succeeded": true,
+      "data": {
+        "C": {
+          "name": "Player C",
+          "location": "X=300 Y=400",
+          "character_guid": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+        }
+      }
+    },
+    "/town/list": {
+      "succeeded": true,
+      "data": {
+        "towns": []
+      }
+    }
+  },
+  "cargo": {
+    "/cargo/production": {
+      "source": "dedicated-entity",
+      "observedAt": 1798502372,
+      "sites": {
+        "0000000000000000000000000000000A": {
+          "configs": [
+            {
+              "slot": 1,
+              "seconds": 60,
+              "inputs": {
+                "ToyBoxes": 1
+              },
+              "inputTypes": {
+                "3": 1
+              },
+              "outputs": {
+                "GiftBox_01": 10
+              },
+              "outputTypes": {},
+              "speedMultiplier": 1
+            },
+            {
+              "slot": 2,
+              "seconds": 120,
+              "inputs": {
+                "ToyBoxes": 5
+              },
+              "inputTypes": {
+                "9": 1
+              },
+              "outputs": {
+                "GiftBox_01": 50
+              },
+              "outputTypes": {},
+              "speedMultiplier": 1
+            }
+          ],
+          "statuses": [
+            {
+              "slot": 1,
+              "progress": 0,
+              "speed": 1.012158036232,
+              "flags": 3
+            },
+            {
+              "slot": 2,
+              "progress": 0,
+              "speed": 1.012158036232,
+              "flags": 3
+            }
+          ],
+          "tightSpace": false
+        }
+      }
+    },
+    "/cargo/shipping": {
+      "observedAt": 1798502372,
+      "orders": {
+        "1": {
+          "from": "0000000000000000000000000000000b",
+          "to": "0000000000000000000000000000000a",
+          "cargo": "CornPallet",
+          "distanceCm": 696905.8125,
+          "climbCm": 19934.671875
+        }
+      },
+      "receipts": [],
+      "companies": {},
+      "companyCount": 0
+    },
+    "/cargo/drivers": {
+      "observedAt": 1798502372,
+      "coverage": "all",
+      "drivers": [
+        {
+          "id": "player:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+          "kind": "player",
+          "name": "Player C",
+          "x": 300,
+          "y": 400
+        },
+        {
+          "id": "ai:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA:24",
+          "kind": "ai",
+          "name": "AI",
+          "x": 100,
+          "y": 200,
+          "cargo": [],
+          "days": [
+            {
+              "ago": 3,
+              "income": 0,
+              "cost": 523,
+              "delivered": 0,
+              "passengers": 0
+            },
+            {
+              "ago": 2,
+              "income": 3598,
+              "cost": 715,
+              "delivered": 4,
+              "passengers": 0
+            },
+            {
+              "ago": 1,
+              "income": 0,
+              "cost": 812,
+              "delivered": 0,
+              "passengers": 0
+            },
+            {
+              "ago": 0,
+              "income": 3668,
+              "cost": 351,
+              "delivered": 4,
+              "passengers": 0
+            }
+          ]
+        },
+        {
+          "id": "ai:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB:24",
+          "kind": "ai",
+          "name": "AI",
+          "x": 200,
+          "y": 400,
+          "cargo": []
+        },
+        {
+          "id": "ai:24",
+          "kind": "ai",
+          "name": "Unscoped duplicate",
+          "x": 0,
+          "y": 0
+        }
+      ]
+    }
+  },
+  "historyGap": {
+    "kind": "driver",
+    "id": "ai:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA:24",
+    "key": "dayProfit",
+    "intervalSeconds": 30,
+    "points": [
+      [
+        1798502372,
+        3317
+      ],
+      [
+        1798502462,
+        3317
+      ]
+    ]
+  }
+}
