@@ -1,12 +1,11 @@
-import { createHash } from "node:crypto";
+import { serverKey } from "./status.ts";
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
-import type { ViteDevServer } from "vite";
-import type { DriverFrame } from "./src/market/drivers";
-import type { Snapshot } from "./src/market/economy";
+import type { DriverFrame } from "./types.ts";
+import type { Snapshot } from "./types.ts";
 
 const intervalSeconds = 30;
 const retentionSeconds = 86400;
@@ -23,6 +22,9 @@ const metricInfo: Record<string, [string, string]> = {
   available: ["Available cargo", "units"], total: ["Contract quantity", "units"],
   base: ["Base payment", "cr"], companyAi: ["Player-company AI drivers", "drivers"], players: ["Players", "players"],
   speed: ["Speed", "km/h"], heading: ["Heading", "°"], cargo: ["Cargo on board", "units"],
+  dayProfit: ["Net earnings · current game day", "cr"], dayIncome: ["Income · current game day", "cr"],
+  dayCost: ["Operating costs · current game day", "cr"], dayDelivered: ["Cargo delivered · current game day", "units"],
+  dayPassengers: ["Passengers · current game day", "people"],
   liquid: ["Liquid on board", "volume"], x: ["Position X", "cm"], y: ["Position Y", "cm"],
 };
 function describe(key: string): [string, string] {
@@ -110,6 +112,15 @@ export class MarketHistory {
         PRIMARY KEY(kind, shard, at, source)
       ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS frames_time ON frames(at);`);
+    // Existing Vite databases acquire their identity on the first standalone start.
+    this.batch(() => {
+      this.db.exec("CREATE TABLE IF NOT EXISTS market_identity (id INTEGER PRIMARY KEY CHECK(id=1), server_key TEXT NOT NULL)");
+      const identity = serverKey();
+      this.db.prepare("INSERT OR IGNORE INTO market_identity VALUES (1, ?)").run(identity);
+      if (this.db.prepare("SELECT server_key FROM market_identity WHERE id=1").get()?.server_key !== identity) {
+        throw Error("History file belongs to another server");
+      }
+    });
     this.insert = this.db.prepare("INSERT OR REPLACE INTO frames VALUES (?, ?, ?, ?, ?)");
     this.query = this.db.prepare("SELECT at,source,payload FROM frames WHERE kind=? AND shard=? AND at BETWEEN ? AND ? ORDER BY at");
     this.purge = this.db.prepare("DELETE FROM frames WHERE at < ?");
@@ -163,6 +174,14 @@ export class MarketHistory {
       add(metrics, "y", driver.y);
       add(metrics, "speed", driver.speedKmh);
       add(metrics, "heading", driver.heading);
+      const today = driver.days?.find(day => day.ago === 0);
+      if (today) {
+        add(metrics, "dayIncome", today.income);
+        add(metrics, "dayCost", today.cost);
+        add(metrics, "dayProfit", today.income - today.cost);
+        add(metrics, "dayDelivered", today.delivered);
+        add(metrics, "dayPassengers", today.passengers);
+      }
       if (driver.cargo && driver.cargo.every(item => Number.isFinite(item.qty) && item.qty >= 0)) {
         metrics.cargo = 0;
         for (const item of driver.cargo) {
@@ -199,16 +218,17 @@ export class MarketHistory {
     if (kind === "poi") result.sort((a,b) => Number(!a.key.includes("/")) - Number(!b.key.includes("/")));
     return {kind, id, from, to, intervalSeconds, series: result};
   }
+  latest() {
+    return this.db.prepare("SELECT MAX(at) AS at FROM frames").get()!.at as number | null;
+  }
   prune(now = Math.floor(Date.now()/1000)) { this.purge.run(now - retentionSeconds); }
   close() { this.db.close(); }
 }
 
 function defaultPath() {
-  const serverKey = createHash("sha256").update(process.env.MOTORTOWN_SERVER_ID || process.env.MOTORTOWN_API_URL || "local").digest("hex").slice(0,16);
-  return join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "motortown-companion", "market-" + serverKey + ".sqlite");
+  return join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "motortown-companion", "market-" + serverKey() + ".sqlite");
 }
-export function installMarketHistory(server: ViteDevServer, market: () => Promise<Snapshot>,
-  drivers: () => Promise<DriverFrame | undefined>) {
+export function startHistory(market: () => Promise<Snapshot>, drivers: () => Promise<DriverFrame>) {
   const store = new MarketHistory(process.env.MOTORTOWN_HISTORY_DB || defaultPath());
   let stopped = false;
   function collect<T>(load: () => Promise<T>, save: (frame: T) => void) {
@@ -219,7 +239,7 @@ export function installMarketHistory(server: ViteDevServer, market: () => Promis
       try {
         const frame = await load();
         if (!stopped) save(frame);
-      } catch (error) { server.config.logger.warn("Market history sample skipped: " + String(error)); }
+      } catch { console.warn("Market history sample skipped"); }
       finally { busy = false; }
     };
   }
@@ -229,30 +249,24 @@ export function installMarketHistory(server: ViteDevServer, market: () => Promis
     void sampleMarket();
     void sampleDrivers();
     try { store.prune(); }
-    catch (error) { server.config.logger.warn("Market history retention failed: " + String(error)); }
+    catch { console.warn("Market history retention failed"); }
   }
   tick();
   const timer = setInterval(tick, intervalSeconds * 1000);
   timer.unref();
-  server.httpServer?.once("close", () => {
-    stopped = true;
-    clearInterval(timer);
-    store.close();
-  });
-  server.middlewares.use("/api/market/history", (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    if (req.method !== "GET") { res.writeHead(405, {Allow:"GET"}).end(); return; }
-    const p = new URL(req.url ?? "/", "http://localhost").searchParams;
-    const kind = p.get("kind") as Kind, id = p.get("id"), seconds = Number(p.get("seconds") ?? 3600);
-    if (!kinds.includes(kind) || !id || id.length > 512 || !Number.isInteger(seconds) || seconds < 60 || seconds > retentionSeconds) {
-      res.writeHead(400).end("Invalid history query"); return;
+  return {
+    close() {
+      stopped = true;
+      clearInterval(timer);
+      store.close();
+    },
+    latest: () => store.latest(),
+    read(p: URLSearchParams) {
+      const kind = p.get("kind") as Kind, id = p.get("id"), seconds = Number(p.get("seconds") ?? 3600);
+      if (!kinds.includes(kind) || !id || id.length > 512 || !Number.isInteger(seconds) || seconds < 60 || seconds > retentionSeconds) {
+        return undefined;
+      }
+      return store.read(kind, id, seconds);
     }
-    try {
-      const frame = store.read(kind, id, seconds);
-      res.setHeader("Content-Type","application/json");
-      res.end(JSON.stringify(frame));
-    } catch {
-      res.writeHead(503).end("History unavailable");
-    }
-  });
+  };
 }

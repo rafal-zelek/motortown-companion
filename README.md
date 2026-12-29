@@ -32,11 +32,21 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 
 **Trusted LAN only.** HTTP listens on all IPv4 interfaces on port `33331`. Anyone with access can see your position and change the route. HTTP and UDP are unencrypted. Keep ports 33330 and 33331 private.
 
+## Market and dedicated servers
+
+| Component | What it provides | Operator guide |
+| --- | --- | --- |
+| Companion | Windows GPS and the same Vue map as a static website. Open **Market** for the cargo network. The map and cargo catalog are available offline. | [Server profiles and release files](docs/split-releases.md) |
+| Market API | Public read API over the operator’s official Motor Town Web API, plus a SQLite history collector that runs with the browser closed. | [Run Market API](market-api/README.md) |
+| Dedicated integration | Optional production recipes, vehicle telemetry and private Cargo API. Production and development use separate packages. | [Install the dedicated integration](dedicated/README.md) |
+
+Keep the game API key on the Market host. To serve the website and Market together on Kubernetes, use the [operator deployment guide](deploy/k3s/market/README.md).
+
 ## Build and update security
 
 - **Build access.** Only the repository owner can start the [build and release workflow](.github/workflows/manual.yml) on `main`. Pull requests cannot trigger it. Actions are pinned to commit SHAs. The [packager](mod/package.py) checks the UE4SS archive against a fixed SHA-256 before bundling it.
 - **VirusTotal.** Publication requires a completed scan for the exact EXE hash. Suspicious or malicious findings block publication, with one [explicit exception](.github/scripts/verdict.jq) for the reviewed Bkav and Symantec findings on one specific binary. The maintainer must opt in for each publication. A false positive has not been confirmed. Failed scans can still produce test artifacts marked with a warning.
-- **Same binary.** The release candidate tag records the SHA-256 of its checksum file. Stable promotion [verifies the candidate](.github/scripts/candidate.sh), rescans the original EXE and publishes it without rebuilding.
+- **Same binary.** Candidate and stable tags pin the EXE checksum file and the complete distribution manifest. Promotion verifies every artifact and rescans the original EXE. See [server profiles and split releases](docs/split-releases.md).
 - **Signed updates.** After you approve an update, the launcher verifies the Ed25519 signature over the version and `SHA256SUMS`, then checks the downloaded EXE against that manifest. This signature is separate from Windows Authenticode.
 - **Revocation.** The launcher checks a [separately signed policy](updates/README.md) before and after downloading the EXE. Retired keys, blocked hashes, expired policies and revisions older than the last verified one stop installation. Existing copies keep running.
 
@@ -82,7 +92,7 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 - Set the separate Ed25519 PEM secret `COMPANION_POLICY_KEY` for [automatic renewal and revocation](updates/README.md). The renewal job requires OpenSSL 3.
 - Update the base version in the frontend package and lockfile, and add its heading in `RELEASE_NOTES.md`.
 - **Build** submits the Windows EXE to standard VirusTotal for reporting. Artifacts remain downloadable if scanning fails, with a warning. Treat the upload as shared.
-- **Pre-release** publishes a Windows release candidate after the scan meets the policy above.
+- **Pre-release** publishes all five components and their versioned hash manifest after the Windows scan and compatibility tests pass.
 - **Release** verifies the EXE against the manifest pinned to the tested RC tag, rescans the file, signs its version and checksum and promotes it without rebuilding.
 - **Release with known issue** only accepts the reviewed Bkav `W32.Malware.B29D261D` and Symantec `ML.Attribute.HighConfidence` findings for the pinned 1.0.0 EXE hash. Select it separately for each publication. Other findings block publication.
 

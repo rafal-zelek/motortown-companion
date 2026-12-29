@@ -83,6 +83,7 @@ func main() {
 	}
 	go s.run()
 	mux := http.NewServeMux()
+	registerMarketProfiles(mux, filepath.Join(filepath.Dir(file), "market-profiles.json"))
 	if setupIntegration != nil {
 		setupIntegration(mux, filepath.Dir(file))
 	}
@@ -173,7 +174,11 @@ func main() {
 			http.Error(w, "Expected JSON", http.StatusUnsupportedMediaType)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 1024)
+		limit := int64(1024)
+		if r.URL.Path == "/api/market-profiles" {
+			limit = 65536
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		mux.ServeHTTP(w, r)
 	})
 	http.Handle("/", mux)

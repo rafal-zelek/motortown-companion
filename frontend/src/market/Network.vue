@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, onMounted, onUnmounted, watch } from "vue";
+import { computed, provide, nextTick, ref, shallowRef, onMounted, onUnmounted, watch } from "vue";
 import {
   ArrowRight,
   Focus,
@@ -13,6 +13,10 @@ import {
 import { Camera, gestures } from "../map/camera";
 import { renderer } from "../map/render";
 import {regions, regionAt, type Town} from "./regions";
+import { marketRequest, type MarketStatus, type Feature } from "./client";
+import { requestKey } from "./session";
+import StaticConnections from "./StaticConnections.vue";
+import VehicleReport from "./VehicleReport.vue";
 import DriverMarkers from "./DriverMarkers.vue";
 import TelemetryHistory from "./TelemetryHistory.vue";
 import type { Driver, DriverFrame } from "./drivers";
@@ -55,17 +59,23 @@ function locateFinderRoute(order:Snapshot["Orders"][number]) {
   inspectOrder(order);
   fit();
 }
+const props = defineProps<{base:string; serverId:string; status?:MarketStatus; note:string}>();
+const lifetime = new AbortController();
+const request = marketRequest(props.base, props.serverId, lifetime.signal);
+provide(requestKey, request);
+// Older servers lack /status. Their response payloads determine coverage.
+const available = (feature:Feature) => !!props.base && !props.note && (props.status?.capabilities[feature].available ?? true);
 const params = new URLSearchParams(location.search);
-const dedicated = params.has("dedicated");
+const dedicated = params.has("dedicated") || (!import.meta.env.DEV && !params.has("replay") && !params.has("live"));
 const showRegions = ref(false);
 const townStats = shallowRef(new Map<string,Town>());
 const townStatus = ref("");
-watch(showRegions,(enabled,_,cleanup) => {
+watch(() => showRegions.value && available("official"),(enabled,_,cleanup) => {
   if (!enabled) return;
   const controller = new AbortController();
   const refresh = async () => {
     try {
-      const response = await fetch("/api/market/regions",{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(9000)])});
+      const response = await request("regions",{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(9000)])});
       if (!response.ok) throw Error();
       const towns: Town[] = await response.json();
       if (controller.signal.aborted) return;
@@ -123,7 +133,18 @@ const savedAt = computed(() =>
       })
     : "",
 );
-const snapshot = shallowRef<Snapshot>(),
+const rawSnapshot = shallowRef<Snapshot>();
+const snapshot = computed(() => {
+  const frame = rawSnapshot.value;
+  if (!frame || !dedicated) return frame;
+  const production = available("production") && (!frame.ProductionObservedAt || now.value / 1000 - frame.ProductionObservedAt <= 40);
+  const shipping = available("shipping") && (!frame.Ledger || now.value / 1000 - frame.Ledger.observedAt <= 40);
+  if (production && shipping) return frame;
+  return {...frame, ProductionObservedAt: production ? frame.ProductionObservedAt : undefined,
+    Points: production ? frame.Points : Object.fromEntries(Object.entries(frame.Points).map(([id,point]) => [id, {...point, Entity:undefined}])),
+    Ledger: shipping ? frame.Ledger : undefined, Orders: shipping ? frame.Orders : frame.Orders.map(order => ({...order, CargoKey:undefined, companyAiLoaded:undefined, TariffPerKm:undefined, ClimbCm:undefined, Distance:0}))};
+});
+const
   now = ref(Date.now()),
   filter = ref(""),
   stockedOnly = ref(false),
@@ -140,23 +161,14 @@ const age = computed(() =>
   ),
 );
 const live = computed(
-  () => !replay && snapshot.value && age.value < 14 && !error.value,
+  () => !replay && (!dedicated || available("official")) && snapshot.value && age.value < 14 && !error.value,
 );
-const expiredProduction = computed(() => dedicated && !!snapshot.value?.ProductionObservedAt &&
-  now.value / 1000 - snapshot.value.ProductionObservedAt > 40);
-const data = computed(() => {
-  const frame = snapshot.value;
-  if (!frame) return;
-  if (!expiredProduction.value) return network(frame, !dedicated);
-  const points = Object.fromEntries(Object.entries(frame.Points).map(([id, point]) =>
-    [id, {...point, Entity: undefined}]));
-  return network({...frame, Points: points}, !dedicated);
-});
+const data = computed(() => snapshot.value && network(snapshot.value, !dedicated));
 const planFocus=ref<PlanFocus>();
 const selectedLegId=ref("");
 const legId=(leg:PlanLeg)=>JSON.stringify([leg.from,leg.to,leg.key,leg.slot,!!leg.clearance]);
 const selectedStep=computed(()=>planLegs.value.findIndex(l=>legId(l)===selectedLegId.value));
-const planner=computed(()=>dedicated && live.value && snapshot.value?.ProductionObservedAt && !expiredProduction.value ? supplyPlanner(snapshot.value) : undefined);
+const planner=computed(()=>dedicated && live.value && snapshot.value?.ProductionObservedAt ? supplyPlanner(snapshot.value) : undefined);
 const expandedPlan=computed(()=>planFocus.value && planner.value?.expand(planFocus.value));
 const planLegs=computed(()=>expandedPlan.value?.legs ?? (inspectChain.value && center.value && !route.value
   ? planner.value?.direct(center.value,filter.value) ?? [] : []));
@@ -500,7 +512,7 @@ const important = (p:Node) => chosen.value?.from === p || chosen.value?.to === p
   (inspectChain.value && p.id === hub.value?.id);
 const orderedSites = computed(() => [...mapSites.value].sort((a,b) => Number(important(b))-Number(important(a))));
 function draw() {
-  if (raf) return;
+  if (raf || lifetime.signal.aborted) return;
   raf = requestAnimationFrame(() => {
     raf = 0;
     view.paint(undefined, undefined, new Set<string>(), [], false);
@@ -663,22 +675,23 @@ watch([filter, query], () => {
 watch([snapshot,planFocus], draw);
 async function poll() {
   now.value = Date.now();
-  if (loading) return;
+  if (loading || (dedicated && !available("official"))) return;
   loading = true;
   try {
-    const res = await fetch(
+    const res = await (dedicated ? request : fetch)(
       replay
         ? "/market-snapshot.json"
-        : dedicated ? "/api/market/dedicated" : "/node_modules/.market/live.json?t=" + Date.now(),
+        : dedicated ? "dedicated" : "/node_modules/.market/live.json?t=" + Date.now(),
       {
         cache: "no-store",
         signal: AbortSignal.timeout(dedicated ? 22000 : 3000),
       },
     );
+    if (!res.ok) throw Error();
     const s: Snapshot = await res.json();
     if (s.State !== "ok" || !s.Orders || !s.PointCount) throw Error();
     const initial = !snapshot.value;
-    if (snapshot.value?.timestamp !== s.timestamp) snapshot.value = s;
+    if (snapshot.value?.timestamp !== s.timestamp) rawSnapshot.value = s;
     error.value = "";
     if (initial) {
       center.value = hub.value?.id ?? "";
@@ -699,7 +712,7 @@ const selectedDriver = shallowRef<Driver>();
 const historyOrder = ref<number>();
 const historyOpen = ref(false);
 const historyKind = ref("overview");
-const currentDrivers = computed(() => driverFrame.value && now.value / 1000 - driverFrame.value.observedAt <= 20 ? driverFrame.value.drivers : []);
+const currentDrivers = computed(() => driverFrame.value && now.value / 1000 - driverFrame.value.observedAt <= 20 ? driverFrame.value.drivers.filter(d => available(d.kind === "player" ? "players" : "companyFleet")) : []);
 const driver = computed(() => currentDrivers.value.find(d => d.id === selectedDriver.value?.id));
 const historyOptions = computed(() => [
   ...(selectedDriver.value ? [{kind:"driver",id:selectedDriver.value.id,name:selectedDriver.value.name}] : []),
@@ -727,11 +740,11 @@ function inspectHistory(id:number) {
 let driverRequest: AbortController | undefined;
 let driverTimer = 0;
 async function pollDrivers() {
-  if (driverRequest) return;
+  if (driverRequest || (!available("players") && !available("companyFleet"))) return;
   const controller = new AbortController();
   driverRequest = controller;
   try {
-    const res = await fetch("/api/market/drivers", {cache:"no-store",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(9000)])});
+    const res = await request("drivers", {cache:"no-store",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(9000)])});
     if (res.ok) driverFrame.value = await res.json();
   } catch {
     // Drop old markers as their sample expires.
@@ -787,11 +800,12 @@ onMounted(() => {
   );
   window.addEventListener("resize", fit);
   if (dedicated) { void pollDrivers(); driverTimer = window.setInterval(pollDrivers, 2500); }
-  void view.load();
+  void view.load().catch(() => { if (!lifetime.signal.aborted) error.value = "Could not load Jeju roads"; });
   void poll();
   if (!replay) timer = window.setInterval(poll, 2500);
 });
 onUnmounted(() => {
+  lifetime.abort();
   clearInterval(timer);
   clearInterval(driverTimer);
   driverRequest?.abort();
@@ -842,7 +856,7 @@ onUnmounted(() => {
     <span v-if="planLegs.some(leg => !leg.order)"><i class="waiting"/>Allowed · awaiting pickup</span>
   </aside>
   <div class="tools">
-    <button v-if="dedicated" aria-label="Regional development" title="Regional development" :aria-pressed="showRegions" @click="showRegions=!showRegions"><Layers/></button>
+    <button v-if="dedicated && available('official')" aria-label="Regional development" title="Regional development" :aria-pressed="showRegions" @click="showRegions=!showRegions"><Layers/></button>
     <button
       aria-label="Fit network"
       @click="
@@ -870,8 +884,13 @@ onUnmounted(() => {
             ? "● Live · " + age + "s"
             : snapshot
               ? "Stale · " + age + "s"
-              : "Waiting for game"
+              : note || (status && !available("official") ? "Official feed unavailable" : "Waiting for game")
       }}</span>
+    </div>
+    <div class="market-links">
+      <a :href="params.has('phone') ? '/?phone' : '/'">GPS map</a>
+      <span v-if="status">{{status.serverId}} · protocol {{status.protocolVersion}}</span>
+      <span v-if="status?.observedAt">Observed {{new Date(status.observedAt * 1000).toLocaleTimeString()}}</span>
     </div>
     <div v-if="dedicated" class="sheet-tabs" role="navigation" aria-label="Supply views">
       <button :aria-pressed="panelTab==='network'" @click="panelTab='network'">Supply network</button>
@@ -883,6 +902,7 @@ onUnmounted(() => {
       <template v-if="driver">
         <div>{{ driver.vehicle || (driver.kind==='player' ? 'On foot' : 'Vehicle unreported') }}<template v-if="driver.speedKmh !== undefined"> · {{ Math.round(driver.speedKmh) }} km/h</template></div>
         <div>{{ driver.cargo?.length ? driver.cargo.map(c=>label(c.key) + ' × ' + c.qty).join(', ') : driver.cargo ? 'No cargo' : 'Cargo unreported' }}</div>
+        <VehicleReport v-if="driver.days?.length" :key="driver.id" :days="driver.days"/>
       </template>
       <div v-else>No current position</div>
     </section>
@@ -893,7 +913,7 @@ onUnmounted(() => {
       <div v-if="showRegions">Pickup {{ townRate(regionAt(pinned.from.x,pinned.from.y)) }} → Drop-off {{ townRate(regionAt(pinned.to.x,pinned.to.y)) }}</div>
       <div v-if="dedicated">{{ aiLabel(pinned.from.id,pinned.to.id,pinned.key,pinned.companyAiLoaded) }}</div>
       <div>{{ label(pinned.key) }} · {{ pinned.qty }} cargo available · {{ pinned.n }} {{ pinned.n===1 ? "contract" : "contracts" }}</div>
-      <button v-if="dedicated" class="history-link" @click="openHistory('route')">Route history</button>
+      <button v-if="dedicated && available('history')" class="history-link" @click="openHistory('route')">Route history</button>
       <label v-if="pinOptions.length>1">Connections here
         <select aria-label="Connections here" :value="pinned.id" @change="pinnedId=($event.target as HTMLSelectElement).value; highlight([])">
           <option v-for="l in pinOptions" :key="l.id" :value="l.id">{{ l.from.name }} → {{ l.to.name }} · {{ label(l.key) }}</option>
@@ -963,20 +983,21 @@ onUnmounted(() => {
         <small v-for="note in expandedPlan?.notes" :key="note">{{ note }}</small>
         <small v-if="!planLegs.length">{{ planner ? 'No confirmed shipment needed or available.' : 'Waiting for fresh recipe telemetry.' }}</small>
       </section>
-      <div v-if="dedicated" class="telemetry-panel">
+      <div v-if="dedicated && base" class="telemetry-panel">
         <small v-if="!driverFrame || now / 1000 - driverFrame.observedAt > 20">Driver telemetry unavailable</small>
-        <small v-else>{{ currentDrivers.filter(d=>d.kind==='player').length }} players · {{ driverFrame.coverage==='players' ? 'Company AI unavailable' : currentDrivers.filter(d=>d.kind==='ai').length + ' company AI' }}</small>
-        <details :open="historyOpen" @toggle="historyOpen = ($event.currentTarget as HTMLDetailsElement).open">
+        <small v-else>{{ currentDrivers.filter(d=>d.kind==='player').length }} players · {{ driverFrame.coverage==='players' || !available('companyFleet') ? 'Company AI unavailable' : currentDrivers.filter(d=>d.kind==='ai').length + ' company AI' }}</small>
+        <details v-if="available('history')" :open="historyOpen" @toggle="historyOpen = ($event.currentTarget as HTMLDetailsElement).open">
           <summary>Telemetry history</summary>
           <select v-if="historyOptions.length>1" v-model="historyKind" aria-label="History entity"><option v-for="t in historyOptions" :key="t.kind" :value="t.kind">{{ t.name }}</option></select>
           <TelemetryHistory v-if="historyOpen" :kind="historyTarget.kind" :id="historyTarget.id"/>
         </details>
       </div>
-      <div v-if="!snapshot" class="hint">
+      <StaticConnections v-if="dedicated"/>
+      <div v-if="!snapshot && (!dedicated || !note)" class="hint">
         {{ error || "Loading snapshot…" }}.
         <a href="/?market&demo">Open simulation</a>
       </div>
-      <template v-else>
+      <template v-if="snapshot">
         <div v-if="!replay && !live" class="warn">
           Last snapshot only · live feed unavailable
         </div>
@@ -992,24 +1013,24 @@ onUnmounted(() => {
             ><button @click="select(chosen.to)">Next hub →</button>
           </div>
         </div>
-        <OrderBoard v-if="dedicated" :preview-id="previewLine ? previewId : undefined" @preview="previewConnection" :recipe-routes="recipeRoutes" v-model:stocked-only="stockedOnly" :frame="snapshot" :site="center" :cargo="filter" :search="query" :now="now" @inspect="inspectOrder" @history="inspectHistory" />
+        <OrderBoard v-if="dedicated" :history-available="available('history')" :preview-id="previewLine ? previewId : undefined" @preview="previewConnection" :recipe-routes="recipeRoutes" v-model:stocked-only="stockedOnly" :frame="snapshot" :site="center" :cargo="filter" :search="query" :now="now" @inspect="inspectOrder" @history="inspectHistory" />
         <section id="panel-site" aria-label="Site and supply chain">
           <div v-if="hub && hubs.length">
-            <button v-if="dedicated" class="history-link" @click="openHistory('poi')">Site history</button>
+            <button v-if="dedicated && available('history')" class="history-link" @click="openHistory('poi')">Site history</button>
             <label v-if="colocated.length > 1" class="location-picker">Sites at this location
               <select aria-label="Sites at this location" :value="hub.id" @change="select(nodes.get(($event.target as HTMLSelectElement).value)!)">
                 <option v-for="id in colocated" :key="id" :value="id">{{ nodes.get(id)?.name }} · {{ id.slice(-6) }}</option>
               </select>
             </label>
             <p class="route-hint">Solid routes have orders and pickup stock. {{ compactRoutes ? 'Tap a line or pick a connection above to see its details.' : 'Click a dashed red dependency to plan the chain.' }}</p>
-            <SiteChain @plan="openPlan" :frame="dedicated && live ? snapshot : undefined" @pin="pinRoutes" :site="hub" :active="activeRoutes" :style="{'--inbound':inboundColor,'--outbound':outboundColor}" @highlight="highlight" :sides="sides" :cargo="filter" :observed-at="snapshot.ProductionObservedAt" @select="select" />
+            <SiteChain @plan="openPlan" :frame="dedicated && live ? snapshot : undefined" @pin="pinRoutes" :history-available="available('history')" :site="hub" :active="activeRoutes" :style="{'--inbound':inboundColor,'--outbound':outboundColor}" @highlight="highlight" :sides="sides" :cargo="filter" :observed-at="snapshot.ProductionObservedAt" @select="select" />
           </div>
           <p v-else-if="dedicated && hubs.length" class="hint">Select a site to inspect its supply chain. Click or tap a route for details.</p>
           <p v-else>No matching hubs</p>
         </section>
         <details id="panel-opportunities">
           <summary>Ingredient shortages · {{ cards.length }}</summary>
-          <Opportunities :telemetry-missing="dedicated && (!snapshot?.ProductionObservedAt || expiredProduction)" :cards="cards" :selected="chosen" @show="show" @pickup="pickup" @chain="select" />
+          <Opportunities :telemetry-missing="dedicated && !snapshot?.ProductionObservedAt" :cards="cards" :selected="chosen" @show="show" @pickup="pickup" @chain="select" />
         </details>
         <p class="hint">
           {{ replay ? "Saved snapshot" : dedicated ? "Dedicated server Web API" : "Client snapshot" }} ·
@@ -1025,7 +1046,7 @@ onUnmounted(() => {
 .finder-preview{position:fixed;inset:0;width:100%;height:100dvh;pointer-events:none}
 .sheet-tabs{display:flex;gap:4px;margin:4px 0;flex:none}.sheet-tabs button{border:0;border-bottom:2px solid transparent;background:none;padding:6px 8px;font:600 13px system-ui;color:#536978;cursor:pointer}.sheet-tabs button[aria-pressed=true]{border-color:#087568;color:#075c53}
 
-.route-picker{display:grid;gap:4px;margin:6px 0}.route-picker select,.route-picker button{max-width:100%;min-width:0;padding:7px;font:inherit}.plan-panel{padding:9px 0;font-size:13px}.plan-panel ol{padding-left:23px;margin:6px 0}.plan-panel li{padding:4px;color:#0c6957}.plan-panel li.waiting{color:#993332}.plan-panel li.focused{background:#e2eef0}.plan-panel small{display:block}
+.market-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:4px 8px;font-size:12px}.route-picker{display:grid;gap:4px;margin:6px 0}.route-picker select,.route-picker button{max-width:100%;min-width:0;padding:7px;font:inherit}.plan-panel{padding:9px 0;font-size:13px}.plan-panel ol{padding-left:23px;margin:6px 0}.plan-panel li{padding:4px;color:#0c6957}.plan-panel li.waiting{color:#993332}.plan-panel li.focused{background:#e2eef0}.plan-panel small{display:block}
 .history-link{cursor:pointer;border:0;background:none;color:#075d6a;text-decoration:underline;font:inherit;padding:4px 0}
 .driver-info,.telemetry-panel{font-size:13px;padding:7px 8px}.driver-info{background:#edf4fa;border-left:4px solid #194c98}.telemetry-panel small{color:#496477}.telemetry-panel summary{cursor:pointer;font-weight:650;margin:5px 0}.telemetry-panel select{max-width:100%}
 .sheet-handle,.collapsed-context{display:none}.route-hint{color:#496477;font-size:12px}.route-details{flex:none;padding:7px 8px;border-left:4px solid var(--route-color);background:#f1f5f6;font-size:12px;line-height:1.35}.route-details strong{display:block}.route-details select{max-width:100%;font-size:12px}.contract-list{max-height:90px;overflow:auto}.contract-list .inspected{background:#dcefeb;font-weight:650}.contract-list summary{cursor:pointer}.unpin{float:right;padding:3px;background:none;border:0;cursor:pointer}

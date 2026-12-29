@@ -40,9 +40,9 @@ function dismiss() {
     document.activeElement.blur();
   return true;
 }
-const marketDev = import.meta.env.DEV && !phone;
+const hosted = import.meta.env.MODE === "static";
 function market() {
-  location.assign("/?market");
+  location.assign(phone ? "/?market&dedicated&phone" : "/?market&dedicated");
 }
 const el = ref<HTMLCanvasElement>(),
   mode = ref("free"),
@@ -403,7 +403,7 @@ onMounted(async () => {
       hovered.value = hit?.length === 1 ? hit[0] : undefined;
     },
   );
-  if (marketDev) {
+  {
     const link = new URLSearchParams(location.search);
     if (link.has("pickup")) {
       const [x, y] = link.get("pickup")!.split(",").map(Number);
@@ -450,7 +450,7 @@ onMounted(async () => {
   window.addEventListener("resize", draw);
   raf = requestAnimationFrame(animate);
   try {
-    void connect();
+    if (!hosted) void connect();
     await view.load();
     turn.value = frame.value && nextTurn(frame.value);
   } catch (e) {
@@ -520,7 +520,7 @@ onUnmounted(() => {
     >
       <MapPin :size="19" /><span>POI</span>
     </button>
-    <button v-if="marketDev" aria-label="Cargo market" @click="market">
+    <button aria-label="Cargo market" @click="market">
       <ChartNoAxesCombined :size="19" /><span>Market</span>
     </button>
     <button aria-label="Zoom in" @click="zoom(1)">
@@ -599,7 +599,7 @@ onUnmounted(() => {
     :p="(selected || hovered)!"
     :selected="!!selected"
     :game-target="gameTarget"
-    :read-only="!!frame?.gameGPS && !gameTarget"
+    :read-only="hosted || (!!frame?.gameGPS && !gameTarget)"
     :placing="placing"
     @choose="destination(selected)"
     @cancel="dismiss"

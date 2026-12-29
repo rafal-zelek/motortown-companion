@@ -211,7 +211,10 @@ func readNavigation() (routes []gameRoute) {
 }
 
 func init() {
-	localGameRunning = func() bool { return gamePID() != 0 }
+	localNavigationReady = func() (ready bool) {
+		withLocalGame(func(h gameMemory, base uintptr) { slots, pc := h.navigation(base); ready = slots != 0 && pc != 0 })
+		return
+	}
 	nativeGPS = readNavigation
 	canPlaceWaypoint = func() (allowed bool) {
 		withLocalGame(func(h gameMemory, base uintptr) {
