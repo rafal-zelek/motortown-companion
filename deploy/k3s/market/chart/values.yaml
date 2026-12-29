@@ -1,0 +1,19 @@
+enabled: false
+lanPort: 0
+serverId: ""
+webImage: ""
+marketImage: ""
+apiKeySecret: motortown-market
+cargo: false
+writer: true
+allowedOrigins: []
+sources:
+  namespace: ""
+  official:
+    service: ""
+    labels: {}
+  cargo:
+    service: ""
+    labels: {}
+lanCIDRs: []
+imagePullSecrets: []
