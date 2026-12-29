@@ -1,0 +1,192 @@
+name: Verify Federation mod release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: Allow the first Federation release when no prior Federation release exists
+        type: boolean
+        default: false
+      vt_lookup:
+        description: Record advisory VirusTotal hash lookups without uploads, subject to API rate limits
+        type: boolean
+        default: false
+      publish:
+        description: Publish the verified artifact as a new Federation GitHub Release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: federation-mod-release
+  cancel-in-progress: false
+
+env:
+  FEDERATION_COMMIT: 80483c642516493c7ab67146a22e471457a96af9
+  FEDERATION_TOOL_REPO: ssh://git@github.com/rafal-zelek/motortown-mod-federation.git
+  RELEASE_REPOSITORY: https://github.com/rafal-zelek/motortown-companion
+  TRUST_KEYRING: release/federation/keyring.json
+
+jobs:
+  verify:
+    if: >-
+      github.repository_id == '1508953090' &&
+      github.actor_id == '39090390' &&
+      github.triggering_actor == github.repository_owner &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.dedicated.outputs.tag }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch pinned Federation tooling
+        env:
+          FEDERATION_READ_KEY: ${{ secrets.MT_FEDERATION_READ_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$FEDERATION_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          test -n "$FEDERATION_READ_KEY"
+          umask 077
+          ssh_dir=$(mktemp -d "$RUNNER_TEMP/federation-ssh.XXXXXX")
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$FEDERATION_READ_KEY" > "$ssh_dir/key"
+          unset FEDERATION_READ_KEY
+          # GitHub's published Ed25519 host key.
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$ssh_dir/known_hosts"
+          printf -v GIT_SSH_COMMAND 'ssh -F /dev/null -i %q -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=%q -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519' "$ssh_dir/key" "$ssh_dir/known_hosts"
+          export GIT_SSH_COMMAND
+          git init --quiet "$RUNNER_TEMP/federation"
+          git -C "$RUNNER_TEMP/federation" fetch --no-tags --depth=1 "$FEDERATION_TOOL_REPO" "$FEDERATION_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/federation" rev-parse FETCH_HEAD)" = "$FEDERATION_COMMIT"
+
+      - name: Check out verified tool revision
+        run: git -C "$RUNNER_TEMP/federation" checkout --detach "$FEDERATION_COMMIT"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ runner.temp }}/federation/go.mod
+          cache: false
+
+      - name: Build Federation creator CLI
+        working-directory: ${{ runner.temp }}/federation
+        run: go build -mod=readonly -trimpath -o "$RUNNER_TEMP/mtmod" ./cmd/mtmod
+
+      - name: Build and verify dedicated distributions
+        id: dedicated
+        run: |
+          set -euo pipefail
+          version=$(jq -er .dedicated release/versions.json)
+          [[ "$version" =~ ^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "tag=federation-v$version" >> "$GITHUB_OUTPUT"
+          sudo apt-get -qq update
+          sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64 lua5.4
+          mkdir -p dist
+          curl --fail --location --retry 3 -o dist/UE4SS_v4.0.0.zip https://github.com/UE4SS-RE/RE-UE4SS/releases/download/v4.0.0/UE4SS_v4.0.0.zip
+          python3 dedicated/package.py --version "$version"
+          python3 dedicated/tests/verify.py dist/dedicated
+
+      - name: Verify the previous signed Federation release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_TAG: ${{ steps.dedicated.outputs.tag }}
+          BOOTSTRAP: ${{ inputs.bootstrap }}
+        run: bash .github/scripts/federation-previous.sh
+
+      - name: Prepare reproducible Federation packages
+        env:
+          TAG: ${{ steps.dedicated.outputs.tag }}
+          VT_LOOKUP: ${{ inputs.vt_lookup }}
+        run: |
+          set -euo pipefail
+          export SOURCE_DATE_EPOCH
+          SOURCE_DATE_EPOCH=$(git show -s --format=%ct "$GITHUB_SHA")
+          previous=()
+          if [[ -d "$RUNNER_TEMP/previous-manifests" ]]; then
+            previous=(--previous-dir "$RUNNER_TEMP/previous-manifests")
+          fi
+          vt_policy=off
+          if [[ "$VT_LOOKUP" == true ]]; then
+            vt_policy=lookup-only
+          fi
+          python3 release/federation/prepare.py --input dist/dedicated --output dist/federation \
+            --repository "$RELEASE_REPOSITORY" --commit "$GITHUB_SHA" --tag "$TAG" \
+            --mtmod "$RUNNER_TEMP/mtmod" --keyring "$TRUST_KEYRING" --vt-policy "$vt_policy" "${previous[@]}"
+
+      - name: Bundle and sign with the publisher key
+        env:
+          MTMOD_SIGNING_KEY_PEM: ${{ secrets.MTMOD_SIGNING_KEY_PEM }}
+          MOTORTOWN_VT_API_KEY: ${{ inputs.vt_lookup && secrets.VT_API_KEY || '' }}
+        run: |
+          set -euo pipefail
+          test -n "$MTMOD_SIGNING_KEY_PEM"
+          umask 077
+          private_key=$(mktemp "$RUNNER_TEMP/federation-signing.XXXXXX")
+          trap 'rm -f -- "$private_key"' EXIT
+          printf '%s\n' "$MTMOD_SIGNING_KEY_PEM" > "$private_key"
+          unset MTMOD_SIGNING_KEY_PEM
+          "$RUNNER_TEMP/mtmod" bundle dist/federation/packages \
+            --file dist/federation/creator-release.toml --output dist/federation/release \
+            --key-file "$private_key"
+
+      - name: Verify the signed release bundle
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/mtmod" release verify --directory dist/federation/release --keyring "$TRUST_KEYRING"
+          (cd dist/federation/release && sha256sum --strict --check SHA256SUMS)
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: MotorTownFederation-${{ steps.dedicated.outputs.tag }}-${{ github.run_id }}
+          path: dist/federation/release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: verify
+    if: >-
+      inputs.publish &&
+      github.repository_id == '1508953090' &&
+      github.actor_id == '39090390' &&
+      github.triggering_actor == github.repository_owner &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Publish the exact verified artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          ARTIFACT_ID: ${{ needs.verify.outputs.artifact }}
+          ARTIFACT_DIGEST: ${{ needs.verify.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^federation-v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ && "$ARTIFACT_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          work=$(mktemp -d "$RUNNER_TEMP/federation-publish.XXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$work/artifact.zip"
+          printf '%s  %s\n' "$ARTIFACT_DIGEST" "$work/artifact.zip" | sha256sum --strict --check -
+          unzip -q "$work/artifact.zip" -d "$work/payload"
+          cd "$work/payload"
+          sha256sum --strict --check SHA256SUMS
+          jq -e --arg repo "$RELEASE_REPOSITORY" --arg commit "$GITHUB_SHA" --arg tag "$TAG" \
+            '.repository == $repo and .commit == $commit and .tag == $tag' release-manifest.json > /dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          # Creation is atomic with respect to the tag name and fails if it already exists.
+          gh api --silent --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+            --title "MotorTown Companion Federation $TAG" --notes "Signed MotorTown Federation packages." ./*
