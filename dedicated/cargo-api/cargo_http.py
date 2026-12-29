@@ -129,4 +129,4 @@ class CargoAPI(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("", 8000), CargoAPI).serve_forever()
+    ThreadingHTTPServer((os.getenv("MT_CARGO_BIND", "127.0.0.1"), 8000), CargoAPI).serve_forever()
