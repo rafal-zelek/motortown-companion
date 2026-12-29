@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -49,6 +50,20 @@ def build(version, output, loader):
         common[name] = (SOURCE / name).read_bytes()
 
     output.mkdir(parents=True, exist_ok=True)
+    # The common Federation host supplies UE4SS and registers this mod. Build
+    # directly from the same golden domain files as the conventional archives.
+    federation = output / "federation"
+    if federation.exists():
+        shutil.rmtree(federation)
+    payload = {name[len(MOD):]: data for name, data in common.items() if name.startswith(MOD)}
+    payload["Scripts/NativeProduction.lua"] = (SOURCE / "prod/NativeProduction.lua").read_bytes()
+    payload.update({name: data for name, data in common.items()
+                    if name.startswith("cargo-api/") or name in ("checkpoint-entrypoint.py", "resume-all.sh")})
+    for name, data in sorted(payload.items()):
+        path = federation / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        path.chmod(0o755 if name.endswith(".sh") else 0o644)
     for flavor in ("prod", "dev"):
         files = common.copy()
         files[MOD + "Scripts/NativeProduction.lua"] = (SOURCE / flavor / "NativeProduction.lua").read_bytes()

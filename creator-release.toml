@@ -1,186 +1,20 @@
-schema = "motortown/creator/v1"
-
-[release]
-repository = "https://github.com/rafal-zelek/motortown-companion"
-version = "1.0.0"
-tag_prefix = "federation-v"
-
-[bundle]
-sign = "required"
-vt = "off"
-
-[signing]
-keyring = "release/federation/keyring.json"
-
-[defaults]
-license = "MIT"
-
-[defaults.engine]
-game = "MotorTown"
-loader = "ue4ss"
-loader_version = "4.0.0"
-platforms = ["linux-wine-x86_64"]
-
-[ignore_members]
-"dedicated-prod.zip" = ["manifest.json", "README.md"]
-"dedicated-dev.zip" = ["manifest.json", "README.md"]
-
-[[packages]]
-path = "ue4ss-proxy"
-files = [{ input = "dedicated-prod.zip", source = "Win64/dwmapi.dll", also_from = ["dedicated-dev.zip"] }]
-[packages.manifest]
-id = "rafal.dedicated-ue4ss-proxy"
-managed_paths = [
-  { source = "Win64/dwmapi.dll", target = "MotorTown/Binaries/Win64/dwmapi.dll", strategy = "file" },
-]
-
-[[packages]]
-path = "ue4ss-runtime"
-files = [{ input = "dedicated-prod.zip", source = "Win64/ue4ss/UE4SS.dll", also_from = ["dedicated-dev.zip"] }]
-[packages.manifest]
-id = "rafal.dedicated-ue4ss-runtime"
-managed_paths = [
-  { source = "Win64/ue4ss/UE4SS.dll", target = "MotorTown/Binaries/Win64/ue4ss/UE4SS.dll", strategy = "file" },
-]
-
-[[packages]]
-path = "ue4ss-license"
-files = [{ input = "dedicated-prod.zip", source = "Win64/ue4ss/LICENSE", also_from = ["dedicated-dev.zip"] }]
-[packages.manifest]
-id = "rafal.dedicated-ue4ss-license"
-managed_paths = [
-  { source = "Win64/ue4ss/LICENSE", target = "MotorTown/Binaries/Win64/ue4ss/LICENSE", strategy = "file" },
-]
-
-[[packages]]
-path = "ue4ss-backends"
-files = [
-  { input = "dedicated-prod.zip", source = "Win64/ue4ss/UE4SS_SDK_Backends/", also_from = ["dedicated-dev.zip"] },
-]
-[packages.manifest]
-id = "rafal.dedicated-ue4ss-backends"
-managed_paths = [
-  { source = "Win64/ue4ss/UE4SS_SDK_Backends", target = "MotorTown/Binaries/Win64/ue4ss/UE4SS_SDK_Backends", strategy = "directory" },
-]
-
-[[packages]]
-path = "ue4ss-signatures"
-files = [
-  { input = "dedicated-prod.zip", source = "Win64/ue4ss/UE4SS_Signatures/", also_from = ["dedicated-dev.zip"] },
-]
-[packages.manifest]
-id = "rafal.dedicated-ue4ss-signatures"
-managed_paths = [
-  { source = "Win64/ue4ss/UE4SS_Signatures", target = "MotorTown/Binaries/Win64/ue4ss/UE4SS_Signatures", strategy = "directory" },
-]
-
-[[packages]]
-path = "cargo-api"
-files = [{ input = "dedicated-prod.zip", source = "cargo-api/", also_from = ["dedicated-dev.zip"] }]
-[packages.manifest]
-id = "rafal.dedicated-cargo-api"
-managed_paths = [{ source = "cargo-api", target = "cargo-api", strategy = "directory" }]
-
-[[packages]]
-path = "checkpoint-entrypoint"
-files = [{ input = "dedicated-prod.zip", source = "checkpoint-entrypoint.py", also_from = ["dedicated-dev.zip"] }]
-[packages.manifest]
-id = "rafal.dedicated-checkpoint-entrypoint"
-managed_paths = [{ source = "checkpoint-entrypoint.py", target = "checkpoint-entrypoint.py", strategy = "file" }]
-
-[[packages]]
-path = "resume-all"
-files = [{ input = "dedicated-prod.zip", source = "resume-all.sh", also_from = ["dedicated-dev.zip"] }]
-[packages.manifest]
-id = "rafal.dedicated-resume-all"
-managed_paths = [{ source = "resume-all.sh", target = "resume-all.sh", strategy = "file" }]
-
-[[packages]]
-path = "launcher"
-depends_on = ["checkpoint-entrypoint"]
-files = [{ source = "release/federation/launch.py", target = "mtpm-launch.py" }]
-[packages.manifest]
-id = "rafal.dedicated-launcher"
-managed_paths = [{ source = "mtpm-launch.py", target = "mtpm-launch.py", strategy = "file" }]
-
-[[packages]]
-path = "dev-reload"
-files = [{ input = "dedicated-dev.zip", source = "dev/" }]
-[packages.manifest]
-id = "rafal.dedicated-dev-reload"
-managed_paths = [{ source = "dev", target = "dev", strategy = "directory" }]
-
-[[packages]]
-path = "dev-watcher"
-files = [
-  { input = "dedicated-dev.zip", source = "Win64/ue4ss/Mods/ProductionExportReload/" },
-  { input = "dedicated-dev.zip", source = "Win64/ue4ss/Mods/mods.txt" },
-]
-[packages.manifest]
-id = "rafal.dedicated-dev-watcher"
-managed_paths = [
-  { source = "Win64/ue4ss/Mods/ProductionExportReload", target = "MotorTown/Binaries/Win64/ue4ss/Mods/ProductionExportReload", strategy = "directory" },
-  { source = "Win64/ue4ss/Mods/mods.txt", target = "MotorTown/Binaries/Win64/ue4ss/Mods/mods.txt", strategy = "owned-lines", lines = ["ProductionExportReload : 1"] },
-]
-
-[[packages]]
-path = "dedicated-prod"
-depends_on = [
-  "cargo-api", "checkpoint-entrypoint", "launcher", "resume-all",
-  "ue4ss-backends", "ue4ss-license", "ue4ss-proxy", "ue4ss-runtime",
-  "ue4ss-signatures",
-]
-files = [
-  { input = "dedicated-prod.zip", source = "Win64/ue4ss/Mods/ProductionExport/" },
-  { input = "dedicated-prod.zip", source = "Win64/ue4ss/UE4SS-settings.ini" },
-  { input = "dedicated-prod.zip", source = "Win64/ue4ss/Mods/mods.txt" },
-  { source = "release/federation/config-schema.json", target = "config/schema.json" },
-  { source = "release/federation/features.json", target = "config/features.json" },
-]
-[packages.manifest]
+[mod]
 id = "rafal.production-export"
-managed_paths = [
-  { source = "Win64/ue4ss/Mods/ProductionExport", target = "MotorTown/Binaries/Win64/ue4ss/Mods/ProductionExport", strategy = "directory" },
-  { source = "Win64/ue4ss/UE4SS-settings.ini", target = "MotorTown/Binaries/Win64/ue4ss/UE4SS-settings.ini", strategy = "ini-keys", keys = ["EnableHotReloadSystem", "EnableAutoReloadingLuaMods", "ConsoleEnabled", "GuiConsoleEnabled", "GuiConsoleVisible"] },
-  { source = "Win64/ue4ss/Mods/mods.txt", target = "MotorTown/Binaries/Win64/ue4ss/Mods/mods.txt", strategy = "owned-lines", lines = ["ProductionExport : 1"] },
-  { source = "config/features.json", target = "mtpm-production-export.json", strategy = "json-keys", keys = ["/resume", "/auto_repair"] },
-]
-[packages.manifest.features]
-resume = { type = "boolean", default = false, requires_restart = true }
-auto_repair = { type = "boolean", default = false, requires_restart = true }
-[packages.manifest.config]
-schema = "config/schema.json"
-render = [
-  { path = "mtpm-production-export.json", format = "json", keys = { resume = "feature.resume", auto_repair = "feature.auto_repair" } },
-]
+name = "Production Export"
+target = "dedicated"
+version = "1.0.0"
 
-[[packages]]
-path = "dedicated-dev"
-depends_on = [
-  "cargo-api", "checkpoint-entrypoint", "dev-reload", "dev-watcher",
-  "launcher", "resume-all", "ue4ss-backends", "ue4ss-license",
-  "ue4ss-proxy", "ue4ss-runtime", "ue4ss-signatures",
-]
-files = [
-  { input = "dedicated-dev.zip", source = "Win64/ue4ss/Mods/ProductionExport/" },
-  { input = "dedicated-dev.zip", source = "Win64/ue4ss/UE4SS-settings.ini" },
-  { input = "dedicated-dev.zip", source = "Win64/ue4ss/Mods/mods.txt" },
-  { source = "release/federation/config-schema.json", target = "config/schema.json" },
-  { source = "release/federation/features.json", target = "config/features.json" },
-]
-[packages.manifest]
-id = "rafal.production-export-dev"
-managed_paths = [
-  { source = "Win64/ue4ss/Mods/ProductionExport", target = "MotorTown/Binaries/Win64/ue4ss/Mods/ProductionExport", strategy = "directory" },
-  { source = "Win64/ue4ss/UE4SS-settings.ini", target = "MotorTown/Binaries/Win64/ue4ss/UE4SS-settings.ini", strategy = "ini-keys", keys = ["EnableHotReloadSystem", "EnableAutoReloadingLuaMods", "ConsoleEnabled", "GuiConsoleEnabled", "GuiConsoleVisible"] },
-  { source = "Win64/ue4ss/Mods/mods.txt", target = "MotorTown/Binaries/Win64/ue4ss/Mods/mods.txt", strategy = "owned-lines", lines = ["ProductionExport : 1"] },
-  { source = "config/features.json", target = "mtpm-production-export.json", strategy = "json-keys", keys = ["/resume", "/auto_repair"] },
-]
-[packages.manifest.features]
-resume = { type = "boolean", default = false, requires_restart = true }
-auto_repair = { type = "boolean", default = false, requires_restart = true }
-[packages.manifest.config]
-schema = "config/schema.json"
-render = [
-  { path = "mtpm-production-export.json", format = "json", keys = { resume = "feature.resume", auto_repair = "feature.auto_repair" } },
-]
+[compatibility]
+game_builds = ["0.7.21-B1194"]
+mod_loader = "1.x"
+
+[entrypoints]
+lua = "Scripts/main.lua"
+native = "native/production.dll"
+
+[features]
+resume = { type = "boolean", default = false }
+auto_repair = { type = "boolean", default = false }
+
+[config.auto_repair]
+threshold = { type = "number", default = 0.10, min = 0, max = 1 }

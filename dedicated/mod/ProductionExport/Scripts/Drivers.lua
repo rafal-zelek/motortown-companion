@@ -1,7 +1,18 @@
 -- Only server-side actor state; route jobs and vehicle ownership are not manifests.
-local base = "Z:/runtime/production-export/drivers-"
+local runtime = rawget(_G, "mtmod_context") and mtmod_context.runtime_root or "Z:/runtime"
+local base = runtime .. "/production-export/drivers-"
 local revision = 0
-local autoRepair = os.getenv("MT_ENABLE_AUTO_REPAIR") == "1"
+local context = rawget(_G, "mtmod_context")
+local config = context and {
+    auto_repair = context.features.auto_repair,
+    repair_threshold = context.config.auto_repair.threshold,
+} or {auto_repair = os.getenv("MT_ENABLE_AUTO_REPAIR") == "1", repair_threshold = 0.1}
+local autoRepair = config.auto_repair == true
+local repairThreshold = config.repair_threshold or 0.1
+assert(type(repairThreshold) == "number" and repairThreshold >= 0 and repairThreshold <= 1,
+    "repair_threshold must be between 0 and 1")
+-- Compare with the float32 value used by the game (including the boundary).
+repairThreshold = string.unpack("f", string.pack("f", repairThreshold))
 
 local function valid(obj)
     return obj and obj:IsValid()
@@ -100,7 +111,7 @@ local repairPending = {}
 local function serviceCompanyVehicle(company, entry, vehicle, id, note)
     local condition = vehicle.NetLC_VehicleState.Condition
     if type(condition) ~= "number" or not (condition >= 0 and condition <= 1) then return end
-    if condition > 0x1.99999ap-4 then -- 0.1 rounded to the game's float32
+    if condition > repairThreshold then -- 0.1 rounded to the game's float32
         if repairPending[id] then
             repairPending[id] = nil
             note(string.format("auto-repair recovered %s condition=%.4f", id, condition))
@@ -173,7 +184,7 @@ local function read(note)
 end
 
 return function(note)
-    if autoRepair then note("auto-repair enabled threshold=10% billing=game-maintenance") end
+    if autoRepair then note(string.format("auto-repair enabled threshold=%.6g%% billing=game-maintenance", repairThreshold * 100)) end
     local lastError
     LoopInGameThreadWithDelay(3000,function()
         local ok, err = pcall(read, note)

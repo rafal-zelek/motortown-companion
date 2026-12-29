@@ -27,3 +27,37 @@ Dev enables the manual loader shortcut and ships a separate watcher so a complet
 ## Offline verification
 
 The dedicated-integration workflow builds both ZIPs, verifies package identities and policies, exercises both sampled native selection paths and Lua watcher callbacks through Lua 5.4 test doubles, and runs the checkpoint RPC fixtures. The operator-command test stages actual Lua tarstreams and native libraries, drives the packaged watcher with test scheduling callbacks, and checks acknowledgement and rollback in the same Lua process. It compiles the sampler source with a POSIX file/PID adapter for this host test. Its additional Wine smoke test opens each packaged sampler with an actual Windows Lua 5.4 process, attempts a native replacement, and checks the process ID, sampled build and rollback. In-game verification additionally requires a separately installed Motor Town dedicated server with the matching game build.
+
+## Federation payload
+
+The same build also writes `OUTPUT/federation/`. Pass that directory to the
+Federation bundler with `creator-release.toml`. It contains the five domain Lua
+modules, native sampler and private Cargo/checkpoint tools; the common host owns
+the loader and registration. The conventional prod/dev ZIPs remain available.
+
+The host supplies `mtmod_context.features`, `mtmod_context.config`, and
+Wine-visible `mod_root`, `game_root`, `runtime_root` before executing
+`Scripts/main.lua`. It must add the installed `Scripts/?.lua` to this mod's Lua
+search path and create the writable state directories described above. For this
+native sampler, `runtime_root` is `Z:/runtime` (the native output path is fixed).
+The host reads `mtmod/config/rafal.production-export.json` at the game root:
+
+```json
+{"features":{"resume":false,"auto_repair":false},"config":{"auto_repair":{"threshold":0.1}}}
+```
+
+Run the installed `checkpoint-entrypoint.py` from that game root, passing the
+usual Wine command. It reads the same effective JSON, including UTF-8 BOM output
+from Windows tools. When the file is absent, conventional deployments retain the
+`MT_ENABLE_RESUME` / `MT_ENABLE_AUTO_REPAIR` environment behavior. A present,
+invalid configuration fails rather than silently using environment values.
+The repair threshold is the remaining-condition fraction, inclusive after
+float32 conversion; the game performs maintenance and billing.
+
+Before switching a conventional installation to Federation, stop the game and
+remove its old `ProductionExport` / `ProductionExportReload` mod directories and
+their owned `mods.txt` lines. Keep shared UE4SS files needed by other mods. Do not
+activate the conventional and Federation exporter together: both would register
+callbacks and write the same telemetry/checkpoint files. Persist existing state;
+no automatic adoption or deletion of old loader files is attempted. Federation
+production reload behavior requires a separate runtime integration test.

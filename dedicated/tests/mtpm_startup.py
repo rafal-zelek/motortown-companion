@@ -1,35 +1,37 @@
-"""Check the mtpm launcher's environment, command arguments and invalid settings."""
+"""Validate the shared effective settings and conventional environment fallback."""
 
+import importlib.util
 import json
 import os
 from pathlib import Path
-import shutil
-import subprocess
-import sys
 import tempfile
+from unittest.mock import patch
 
 
 def verify(directory):
-    launcher = directory / "mtpm-launch.py"
-    source = Path(__file__).resolve().parents[2] / "release/federation/launch.py"
-    shutil.copyfile(source, launcher)
-    stub = directory / "checkpoint-entrypoint.py"
-    stub.write_text(
-        'import json, os, sys\n'
-        'print(json.dumps([os.getcwd(), os.getenv("MT_ENABLE_RESUME"), '
-        'os.getenv("MT_ENABLE_AUTO_REPAIR"), sys.argv[1:]]))\n',
-    )
-    settings = directory / "mtpm-production-export.json"
-    env = dict(os.environ, MT_ENABLE_RESUME="0", MT_ENABLE_AUTO_REPAIR="1")
-    for resume, repair in ((True, False), (False, True)):
-        settings.write_text(json.dumps({"resume": resume, "auto_repair": repair, "unrelated": 42}))
-        out = subprocess.check_output([sys.executable, launcher, "fake game command", "--arg"], env=env)
-        assert json.loads(out) == [str(directory), str(int(resume)), str(int(repair)), ["fake game command", "--arg"]]
-    settings.write_text('{"resume":"true","auto_repair":false}')
-    invalid = subprocess.run([sys.executable, launcher, "unused"], capture_output=True)
-    assert invalid.returncode != 0 and b"resume must be a boolean" in invalid.stderr
+    source = Path(__file__).resolve().parents[1] / "checkpoint-entrypoint.py"
+    spec = importlib.util.spec_from_file_location("checkpoint_entrypoint", source)
+    wrapper = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(wrapper)
+    with patch.dict(os.environ, {"MT_ENABLE_RESUME": "1"}):
+        assert wrapper.effective_config(directory)["resume"] is True
+        settings = directory / "mtmod/config/rafal.production-export.json"
+        settings.parent.mkdir(parents=True)
+        for resume, repair in ((True, False), (False, True)):
+            settings.write_text(json.dumps({"features": {"resume": resume, "auto_repair": repair},
+                "config": {"auto_repair": {"threshold": 0.1}}}), encoding="utf-8-sig")
+            assert wrapper.effective_config(directory) == {"resume": resume, "auto_repair": repair}
+        for invalid in ("true", None, 1):
+            settings.write_text(json.dumps({"features": {"resume": invalid, "auto_repair": False}}))
+            try:
+                wrapper.effective_config(directory)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("invalid boolean accepted")
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as work:
         verify(Path(work).resolve())
+    print("Shared effective settings and conventional fallback passed")

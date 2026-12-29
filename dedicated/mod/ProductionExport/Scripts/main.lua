@@ -1,4 +1,5 @@
-local base = "Z:/runtime/production-export/production-"
+local runtime = rawget(_G, "mtmod_context") and mtmod_context.runtime_root or "Z:/runtime"
+local base = runtime .. "/production-export/production-"
 local function note(msg)
     local f = assert(io.open(base .. "probe.log", "a"))
     f:write(os.time(), " ", tostring(msg), "\n")
@@ -25,7 +26,7 @@ local function safeText(value)
 end
 
 -- Keep only cargo-reward amounts; do not export player identifiers or chat.
-local receiptsPath = "Z:/runtime/production-export/cargo-rewards.tsv"
+local receiptsPath = runtime .. "/production-export/cargo-rewards.tsv"
 local function recordReward(_, param)
     local reward = param:get()
     if reward.TransactionType ~= 1 then return end
@@ -85,7 +86,7 @@ local function shipping(state, system)
             end
         end
     end
-    local f = assert(io.open("Z:/runtime/production-export/shipping-" .. (epoch%2) .. ".tsv", "w"))
+    local f = assert(io.open(runtime .. "/production-export/shipping-" .. (epoch%2) .. ".tsv", "w"))
     f:write("time\t", os.time(), "\n", table.concat(rows,"\n"), "\nend\t",epoch,"\n")
     f:close()
 end
@@ -135,4 +136,7 @@ local registered, reason = pcall(RegisterHook, "/Script/MotorTown.MotorTownPlaye
 note(registered and "cargo reward observer registered" or reason)
 
 require("Drivers")(note)
-if os.getenv("MT_ENABLE_RESUME") == "1" then require("Checkpoint").start(note) end
+local context = rawget(_G, "mtmod_context")
+local resume = context and context.features.resume == true
+    or (not context and os.getenv("MT_ENABLE_RESUME") == "1")
+if resume then require("Checkpoint").start(note) end
