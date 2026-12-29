@@ -195,7 +195,8 @@ jobs:
           sha256sum --check SHA256SUMS
           test "$(wc -l < SHA256SUMS)" -eq 1
           test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq 'length')" = 0
+          # matching-refs matches by prefix (v1.0.0 also returns v1.0.0-rc.1): count only the exact ref.
+          test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq "map(select(.ref == \"refs/tags/$TAG\")) | length")" = 0
           manifest=$(sha256sum release-manifest.json | cut -d' ' -f1)
           for file in MotorTownCompanion.exe "${parts[@]}"; do
             expected=$(jq -er --arg file "$file" '.components[] | select(.file == $file) | .sha256' release-manifest.json)
