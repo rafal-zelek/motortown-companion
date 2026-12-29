@@ -113,6 +113,11 @@ def verify(output):
             else:
                 verify_dev_commands(root, base / "dev-runtime")
         assert native_builds[0] == native_builds[1], "the variants have different source builds"
+        federation = output / "federation"
+        assert (federation / "Scripts/main.lua").is_file()
+        assert (federation / "native/production.dll").read_bytes() == (base / "prod" / MOD / "native/production.dll").read_bytes()
+        assert not any((federation / name).exists() for name in ("Win64", "dev", "manifest.json", "README.md"))
+        lua(SOURCE / "tests/effective-config.lua", federation)
         fleet = base / "fleet"
         fleet.mkdir()
         lua(SOURCE / "tests/checkpoint.lua", fleet)

@@ -61,6 +61,25 @@ def checkpoint(directory: Path, process: subprocess.Popen[bytes]) -> None:
     print("Fleet checkpoint acknowledgement unavailable", file=sys.stderr)
 
 
+def effective_config(root: Path) -> dict:
+    path = root / "mtmod/config/rafal.production-export.json"
+    if not path.exists():
+        return {"resume": os.getenv("MT_ENABLE_RESUME") == "1"}
+    values = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(values, dict):
+        raise ValueError("effective config must be an object")
+    features = values.get("features")
+    if not isinstance(features, dict):
+        raise ValueError("features must be an object")
+    for key in ("resume", "auto_repair"):
+        if type(features.get(key)) is not bool:
+            raise ValueError(f"{key} must be a boolean")
+    threshold = values.get("config", {}).get("auto_repair", {}).get("threshold", 0.1)
+    if type(threshold) not in (int, float) or not 0 <= threshold <= 1:
+        raise ValueError("repair_threshold must be between 0 and 1")
+    return features
+
+
 def run(argv: list[str], directory: Path) -> int:
     terminating = False
 
@@ -70,7 +89,7 @@ def run(argv: list[str], directory: Path) -> int:
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    resume = os.getenv("MT_ENABLE_RESUME") == "1"
+    resume = effective_config(Path.cwd())["resume"]
     process = subprocess.Popen(argv)
     while process.poll() is None and not terminating:
         if resume:

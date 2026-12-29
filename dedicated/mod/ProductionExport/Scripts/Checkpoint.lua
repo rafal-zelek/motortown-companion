@@ -1,5 +1,6 @@
 local store = require("CheckpointStore")
-local base = "Z:/runtime/fleet-checkpoints/"
+local runtime = rawget(_G, "mtmod_context") and mtmod_context.runtime_root or "Z:/runtime"
+local base = runtime .. "/fleet-checkpoints/"
 local sessions = {}
 local world
 local function valid(obj) return obj and obj:IsValid() end
