@@ -133,7 +133,7 @@ func (s *Server) receive(conn *net.UDPConn) {
 	}
 }
 
-var localGameRunning func() bool
+var localNavigationReady func() bool
 
 func (s *Server) run() {
 	ticker := time.NewTicker(400 * time.Millisecond)
@@ -143,8 +143,8 @@ func (s *Server) run() {
 
 	var nextGameCheck time.Time
 	for range ticker.C {
-		if localGameRunning != nil && time.Now().After(nextGameCheck) {
-			active := localGameRunning()
+		if localNavigationReady != nil && time.Now().After(nextGameCheck) {
+			active := localNavigationReady()
 			s.Lock()
 			s.setGameGPS(active)
 			s.Unlock()

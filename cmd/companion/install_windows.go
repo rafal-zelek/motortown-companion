@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"time"
@@ -23,7 +24,8 @@ import (
 
 const gameDigest = "61874400cacab743400d21cdc7f20afc8f8161a3ebff1a76e75550a14680acb6"
 
-var findGame = func() string {
+var findGame = func() (string, bool) {
+	verified := false
 	found := ""
 	for _, d := range discoverGPS() {
 		dir := filepath.Clean(filepath.Join(d, "../../.."))
@@ -35,24 +37,29 @@ var findGame = func() string {
 		_, err = io.Copy(h, exe)
 		exe.Close()
 		digest := fmt.Sprintf("%x", h.Sum(nil))
-		if err != nil || (digest != gameDigest && digest != "692521dc247bbfe3a18f2a4ba285a4879b65f37e141e98120769f48937eaa478") {
+		if err != nil {
 			continue
 		}
 		if found != "" {
-			return ""
+			return "", false
 		}
 		found = dir
+		verified = digest == gameDigest || digest == "692521dc247bbfe3a18f2a4ba285a4879b65f37e141e98120769f48937eaa478"
 	}
-	return found
+	return found, verified
 }
 
 type integration struct {
-	Installed bool   `json:"installed"`
-	Supported bool   `json:"supported"`
-	Running   bool   `json:"running"`
-	Status    string `json:"status"`
-	Off       bool   `json:"off"`
-	Pending   bool   `json:"pending"`
+	Unverified bool                   `json:"unverified"`
+	Update     bool                   `json:"update"`
+	Removable  bool                   `json:"removable"`
+	Issue      *gameinstall.FileIssue `json:"issue,omitempty"`
+	Installed  bool                   `json:"installed"`
+	Supported  bool                   `json:"supported"`
+	Running    bool                   `json:"running"`
+	Status     string                 `json:"status"`
+	Off        bool                   `json:"off"`
+	Pending    bool                   `json:"pending"`
 }
 
 func (m *integration) run(store, action string) (err error) {
@@ -70,14 +77,54 @@ func (m *integration) run(store, action string) (err error) {
 	}
 	defer windows.CloseHandle(h)
 	*m = integration{Off: true}
-	dir := findGame()
-	m.Supported = dir != ""
+	dir, verified := findGame()
+	m.Unverified = dir != "" && !verified
+	m.Supported = verified
+	rec, e := gameinstall.LoadRecord(store)
+	if e != nil {
+		return e
+	}
+	if rec.Root != "" && (dir == "" || action == "uninstall") {
+		dir = rec.Root
+	}
+	if dir == "" && len(rec.Files) > 0 {
+		// Older receipts stored hashes only. Identify a single library by a matching managed file.
+		for _, gps := range discoverGPS() {
+			candidate := filepath.Clean(filepath.Join(gps, "../../.."))
+			matched := false
+			for name, hash := range rec.Files {
+				data, err := os.ReadFile(filepath.Join(candidate, filepath.FromSlash(name)))
+				if err == nil && fmt.Sprintf("%x", sha256.Sum256(data)) == hash {
+					matched = true
+					break
+				}
+			}
+			if matched {
+				if dir != "" {
+					return errors.New("Multiple Steam libraries match the installation record.")
+				}
+				dir = candidate
+			}
+		}
+	}
+	m.Removable = len(rec.Files) > 0 && dir != ""
 	if dir == "" {
 		return errors.New("Expected one Motor Town Steam installation (build 27589408 or 27623177).")
+	}
+	if m.Unverified && action == "install" {
+		return errors.New("Choose experimental installation to continue on this build.")
+	}
+	if !m.Supported && !m.Unverified && action != "uninstall" {
+		return errors.New("Game build unavailable for installation. The recorded integration can be removed.")
 	}
 	i := gameinstall.Installer{Dir: dir, Store: store, Bundle: companion.GameBundle}
 	if action == "" {
 		err = i.Inspect()
+		if errors.Is(err, gameinstall.ErrUpdate) {
+			m.Update = true
+			m.Status = err.Error()
+			return nil
+		}
 		if errors.Is(err, gameinstall.ErrMissing) {
 			m.Status = err.Error()
 			return nil
@@ -91,12 +138,14 @@ func (m *integration) run(store, action string) (err error) {
 			return err
 		}
 		if action == "uninstall" {
+			m.Removable = false
 			m.Status = "Game integration removed."
 			return nil
 		}
 	}
 	m.Off = false
 	m.Installed = true
+	m.Removable = true
 	m.Status = "UE4SS + MTGPS installed · Set markers on your game GPS."
 	return nil
 }
@@ -112,7 +161,8 @@ func init() {
 			requested = action
 			if err := state.run(store, action); err != nil {
 				log.Print(err)
-				state.Status = "Integration failed. Check file permissions."
+				state.Status = err.Error()
+				errors.As(err, &state.Issue)
 				state.Supported = false
 				if state.Pending {
 					state.Status = "Pending · Close Motor Town and leave Companion running."
@@ -145,11 +195,25 @@ func init() {
 					return
 				}
 				var action string
-				if json.NewDecoder(r.Body).Decode(&action) != nil || action != "install" && action != "uninstall" {
+				if json.NewDecoder(r.Body).Decode(&action) != nil || action != "install" && action != "experimental" && action != "uninstall" && action != "recheck" && action != "folder" {
 					http.Error(w, "Invalid action", 400)
 					return
 				}
-				update(action)
+				switch action {
+				case "recheck":
+					update("")
+				case "folder":
+					if state.Issue == nil {
+						http.Error(w, "No reported path", 400)
+						return
+					}
+					if err := exec.Command("explorer.exe", filepath.Dir(state.Issue.Path)).Start(); err != nil {
+						http.Error(w, "Cannot open folder", 500)
+						return
+					}
+				default:
+					update(action)
+				}
 			} else if r.Method != "GET" {
 				w.WriteHeader(405)
 				return
