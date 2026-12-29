@@ -8,4 +8,4 @@ mkdir -p "$dst"
 dst=$(cd "$dst" && pwd)
 cd "$(dirname "$0")"
 x86_64-w64-mingw32-g++ -std=c++17 -O2 -Wall -Wextra -Werror -shared -static -s \
-  -Wl,--no-insert-timestamp "-DBUILD_ID=\"$build\"" production.cpp -o "$dst/$build.dll"
+  -Wl,--no-insert-timestamp,--image-base,0x180000000 "-DBUILD_ID=\"$build\"" production.cpp -o "$dst/$build.dll"
