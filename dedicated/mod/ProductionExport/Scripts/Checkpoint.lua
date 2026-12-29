@@ -5,8 +5,33 @@ local base = root .. "/"
 local interval = context.config.resume.checkpoint_interval
 assert(type(interval) == "number" and interval >= 5 and interval <= 300 and interval == math.floor(interval),
     "checkpoint_interval must be a whole number between 5 and 300")
+-- Login-time rows are applied for at most this long; the rest waits for the next login.
+local resumeLimit = 600
+-- A vehicle missing beside entries that could not be attributed is kept this long.
+local doubtLimit = 60
+-- Consecutive unreadable vehicle lists after which the readable part is saved.
+local indexLimit = 3
 local sessions = {}
 local world
+local report=function() end
+local reported={}
+-- Contain a failure to its own player or step. Log it once, not on every tick,
+-- until that step succeeds again.
+local function guarded(key,fn)
+    local ok,err=pcall(fn)
+    err=not ok and tostring(err) or nil
+    if err and err~=reported[key] then report("fleet "..key..": "..err) end
+    reported[key]=err
+end
+-- For events which can recur: at most one line per key in ten minutes.
+local announced={}
+local function announce(key,message,now)
+    local last=announced[key]
+    if last and now>=last and now-last<600 then return end
+    announced[key]=now
+    report("fleet "..key..": "..message)
+end
+local function rowKey(r) return r[1]..":"..r[2] end
 local function valid(obj) return obj and obj:IsValid() end
 local function yes(v) return v == true or v == 1 end
 local function guid(g)
@@ -46,14 +71,20 @@ local function routeFor(v,company)
         end
     end
 end
+-- nil means "not observed", never "has no company". One unreadable company must
+-- not hide everybody else's.
 local function companyFor(state,owner)
     local companies=state.Net_CompanySystem.Server_Companies
-    for i=1,#companies do
+    local function matching(i)
         local c=companies[i]
         if not yes(c.bIsCorporation) and not yes(c.bDeactivated) and guid(c.OwnerCharacterId.CharacterGuid)==owner
             and valid(c.OwnerPC) and valid(c.OwnerPC.PlayerState)
             and guid(c.OwnerPC.PlayerState.CharacterGuid)==owner
             and guid(c.OwnerPC.PlayerState.OwnCompanyGuid)==guid(c.Guid) then return c end
+    end
+    for i=1,#companies do
+        local ok,c=pcall(matching,i)
+        if ok and c then return c end
     end
 end
 local function mounted(actor)
@@ -67,22 +98,32 @@ end
 -- Only recover an original delivery actor which is still loose beside this rig.
 -- The session stamp prevents an actor name being reused after a process restart.
 local cargoSession=tostring(os.time()).."_"..tostring({}):gsub("%W","")
-local function manifest(vehicle)
-    local items={}
+-- before is the last known manifest: slots which cannot be read keep its items.
+local function manifest(vehicle,before)
+    local items,known={},{}
     for i=1,#vehicle.CargoSpaces do
         local space=vehicle.CargoSpaces[i]
         if valid(space) then
             local seen={}
+            known[i]=true
             for _,list in ipairs({space.Net_Cargos,space.Net_DroppedCargos}) do
                 for j=1,#list do
                     local cargo=list[j]
-                    if valid(cargo) and not seen[cargo:GetAddress()] and cargo.Net_DeliveryId>0 then
+                    if not valid(cargo) then known[i]=nil
+                    elseif not seen[cargo:GetAddress()] and cargo.Net_DeliveryId>0 then
                         seen[cargo:GetAddress()]=true
                         items[#items+1]=table.concat({i,cargo.Net_DeliveryId,encode(cargo.Net_CargoKey:ToString()),
                             encode(cargo:GetFullName())},"@")
                     end
                 end
             end
+        end
+    end
+    if before and before:match("^([^;]+)")==cargoSession then
+        local have={}
+        for _,item in ipairs(items) do have[item]=true end
+        for item,slot in before:gmatch(";((%d+)@[^;]+)") do
+            if not known[tonumber(slot)] and not have[item] then items[#items+1]=item end
         end
     end
     table.sort(items)
@@ -123,31 +164,92 @@ local function recoverCargo(state,pc,actor,saved,sent)
     return false
 end
 
+-- Read one player's fleet. Whatever could not be read keeps its row from s.last:
+-- only a positive observation may remove something from a checkpoint.
 -- Millimetre and 0.01 degree precision: a parked vehicle compares equal.
-local function collect(owned,owner,c,origin)
-    local rows={}
-    local function add(kind,a,model,company,route,stamp,index)
-        if a.Net_VehicleId <= 0 then return end
+local function collect(owned,owner,c,origin,s,index,now)
+    local rows,last,seen,present,keep={},{},{},{},{}
+    local broken,brief,allWorkers=index.partial,index.doubt,not c
+    for _,r in ipairs(s.last) do last[rowKey(r)]=r end
+    local function add(kind,a,model,company,route,stamp,position,identity)
+        local id=tostring(a.Net_VehicleId)
+        local before=last[kind..":"..id]
         local p,r=a:K2_GetActorLocation(),a:K2_GetActorRotation()
-        local tractor=a.Net_Tractor
-        rows[#rows+1]={kind,tostring(a.Net_VehicleId),model,company,route,stamp,tostring(index),
+        local account=identity.UniqueNetId:ToString()
+        if account=="" and before then account=before[14] end
+        local tractor,parent=a.Net_Tractor,""
+        if valid(tractor) then parent=tractor.Net_VehicleId>0 and tostring(tractor.Net_VehicleId) end
+        -- A tractor which left the world first does not prove that it was unhitched.
+        if before and (not parent or parent=="" and last["personal:"..before[12]] and not present[before[12]]) then
+            parent=before[12]
+        end
+        rows[#rows+1]={kind,id,model,company,route,stamp,tostring(position),
             string.format("%.1f",p.X+origin.X),string.format("%.1f",p.Y+origin.Y),string.format("%.1f",p.Z+origin.Z),
             string.format("%.2f,%.2f,%.2f",r.Pitch,r.Yaw,r.Roll),
-            valid(tractor) and tostring(tractor.Net_VehicleId) or "",owner,kind=="personal" and a.Net_OwnerCharacterId.UniqueNetId:ToString() or "",
-            kind=="personal" and manifest(a) or ""}
+            parent or "",owner,account,kind=="personal" and manifest(a,before and before[15]) or ""}
+        seen[kind..":"..id]=true
+    end
+    -- An unreadable vehicle does not stop the others from being saved.
+    local function each(what,fn)
+        local ok,err=pcall(fn)
+        if not ok then announce("checkpoint "..owner,what.." unreadable, keeping its saved state: "..tostring(err),now) end
+        return ok
     end
     for _,a in ipairs(owned) do
-        if guid(a.Net_OwnerCompanyGuid)=="" then
-            add("personal",a,a:GetClass():GetFName():ToString(),"","","",-1)
+        if not pcall(function() present[tostring(a.Net_VehicleId)]=true end) then broken=true end
+    end
+    for _,a in ipairs(owned) do
+        local id
+        if not each("vehicle",function()
+            if a.Net_VehicleId<=0 then brief=true;return end
+            id="personal:"..tostring(a.Net_VehicleId)
+            if guid(a.Net_OwnerCompanyGuid)=="" then
+                add("personal",a,a:GetClass():GetFName():ToString(),"","","",-1,a.Net_OwnerCharacterId)
+            end
+        end) then
+            if id then keep[id]=true else broken=true end
         end
     end
-    if c then for i=1,#c.Vehicles do
-        local v=c.Vehicles[i]
-        if v.VehicleState==2 and valid(v.VehicleActor) then
-            local route,stamp=routeFor(v,c)
-            if route then add("worker",v.VehicleActor,v.VehicleKey:ToString(),guid(c.Guid),route,stamp,v.RoutePointIndex) end
+    if c and not each("company fleet",function()
+        for i=1,#c.Vehicles do
+            local id
+            if not each("company vehicle",function()
+                local v=c.Vehicles[i]
+                id="worker:"..tostring(v.VehicleId)
+                local a=v.VehicleActor
+                if v.VehicleState==2 then
+                    local route,stamp=routeFor(v,c)
+                    if route and valid(a) and a.Net_VehicleId>0 then
+                        add("worker",a,v.VehicleKey:ToString(),guid(c.Guid),route,stamp,v.RoutePointIndex,c.OwnerCharacterId)
+                    elseif guid(v.Setting.RouteGuid)~="" then keep[id]=true end
+                elseif v.VehicleState==0 then keep[id]=now-(s.missing[id] or now)<doubtLimit
+                elseif s.unresolved[id] and valid(a) and mounted(a) and not (s.sent[id] and now-s.sent[id]<12) then
+                    -- The player drives it: the saved AI assignment is over.
+                    s.settled[id],s.unresolved[id]=true,nil
+                end
+            end) then
+                if id then keep[id]=true else allWorkers=true end
+            end
         end
-    end end
+    end) then allWorkers=true end
+    -- Rows seen live need no further recovery, now or later in this session.
+    for id in pairs(seen) do s.unresolved[id],s.missing[id],s.settled[id]=nil,nil,true end
+    for id,r in pairs(last) do
+        if not seen[id] and not s.unresolved[id] then
+            local since=s.missing[id] or now
+            local kept=keep[id]
+            if allWorkers and r[1]=="worker" then kept,since=true,nil
+            elseif r[1]=="worker" then -- The company was read: keep alone decides.
+            elseif broken then kept,since=true,nil
+            elseif not kept and not present[r[2]] then
+                -- Vehicles leave the world one by one at logout. Believe an absence
+                -- only when the next sample shows it too.
+                kept=since==now or ((brief or index.ownerless[r[2]]) and now-since<doubtLimit)
+            end
+            s.missing[id]=since
+            if kept then rows[#rows+1]=r else s.missing[id]=nil end
+        end
+    end
     return rows
 end
 -- Which platform account is behind this live controller? The game exposes it to
@@ -176,17 +278,32 @@ local function liveIdentity(ps,pc,owner,c,owned)
     end
     return bound and account or nil
 end
+-- The accounts which a checkpoint already names for its character.
+local function accountsIn(rows)
+    local found={}
+    for _,r in ipairs(rows) do if r[14]~="" then found[r[14]]=true end end
+    return found
+end
+-- A character belongs to the account it was saved with. Another account showing
+-- the same character may neither use nor overwrite the checkpoint.
+local function refuse(owner,s)
+    if s.refused or not s.account or not next(s.bound) or s.bound[s.account] then return s.refused end
+    s.refused=true
+    report("fleet identity "..owner..": the live account differs from the one in the checkpoint; "
+        .."not resuming and not saving for this login")
+    return true
+end
 -- Capture as soon as the player joins and keep it for that connection only.
 -- Contradicting evidence withdraws it for the rest of the session.
 local function identify(ps,owner,c,owned,s)
     local pc=ps:GetPlayerController()
     if not valid(pc) or not valid(pc.PlayerState) or pc.PlayerState:GetAddress()~=ps:GetAddress() then return end
-    if s.controller~=pc:GetAddress() then s.controller,s.account=pc:GetAddress(),nil end
     local account,conflict=liveIdentity(ps,pc,owner,c,owned)
     if conflict or (s.account and account and s.account~=account) then s.conflict=true end
     if s.conflict then s.account=nil;return pc end
     s.account=s.account or account
     if not s.account then return pc end
+    if refuse(owner,s) then return pc end
     if c and c.OwnerCharacterId.UniqueNetId:ToString()==s.account then return pc,s.account,c.OwnerCharacterId end
     local g=ps.CharacterGuid
     return pc,s.account,{CharacterGuid={A=g.A,B=g.B,C=g.C,D=g.D},UniqueNetId=s.account}
@@ -199,57 +316,71 @@ local unattendedTrailer={
 }
 local function attempt(state,ps,owner,c,s,origin,allowPersonal,now,owned)
     local pc,account,requester=identify(ps,owner,c,owned,s)
+    if s.refused then return 0,0,1,false end
+    if #s.previous>0 then s.resumed=true end
     local actors,vehicles={},{}
     for _,a in ipairs(owned) do actors[tostring(a.Net_VehicleId)]=a end
     if c then for i=1,#c.Vehicles do local v=c.Vehicles[i];vehicles[tostring(v.VehicleId)]=v end end
     local active,requested,blocked=0,0,0
     local deferred=false
     local cargoRequested=false
-    s.unresolved={}
+    -- Published only when complete: a failure below must not forget any row.
+    local unresolved={}
     for _,r in ipairs(s.previous) do
         local kind,id,model,company,route,stamp=table.unpack(r,1,6)
-        local a=actors[id]
+        local a,key=actors[id],rowKey(r)
         if kind=="worker" then
             local v=vehicles[id]
             local match,fingerprint
             if v and c and guid(c.Guid)==company and v.VehicleKey:ToString()==model then match,fingerprint=routeFor(v,c) end
+            local truck=v and valid(v.VehicleActor) and v.VehicleActor
+            local controller=truck and valid(truck.Controller) and truck.Controller
+            -- Either the AI has it, or the player took it since: this row is spent.
+            if v and v.VehicleState==2 then s.settled[key]=true
+            elseif truck and not (s.sent[key] and now-s.sent[key]<12) and (mounted(truck)
+                or controller and pc and controller:GetAddress()==pc:GetAddress()) then s.settled[key]=true end
             -- If the company has not arrived yet, retain the saved intent across
             -- another disconnect. Once native data is present, changed routes win.
-            if not c then s.unresolved[id]=r;blocked=blocked+1
+            if s.settled[key] then
+                if v and v.VehicleState==2 then active=active+1 end
+            elseif not c then unresolved[key]=r;blocked=blocked+1
             elseif match~=route or fingerprint~=stamp then blocked=blocked+1
-            elseif v.VehicleState==2 then active=active+1
-            elseif not account then s.unresolved[id]=r;blocked=blocked+1
-            elseif not s.sent[id] and v.VehicleState==1 and valid(v.VehicleActor)
-                and guid(v.VehicleActor.Net_OwnerCompanyGuid)==company
-                and not mounted(v.VehicleActor) and not valid(v.VehicleActor.Controller) then
+            elseif not account or (r[14]~="" and r[14]~=account) then unresolved[key]=r;blocked=blocked+1
+            elseif s.sent[key] then unresolved[key]=r;requested=requested+1
+            elseif v.VehicleState==1 and truck and guid(truck.Net_OwnerCompanyGuid)==company and not controller then
                 -- Native route and route-point index take precedence. Never assign
                 -- an old route, teleport an existing actor, or enter its seat.
-                s.unresolved[id]=r
-                s.sent[id]=true
-                c.OwnerPC:ServerHandoverToCompanyAI(v.VehicleActor)
+                unresolved[key]=r
+                s.sent[key]=now
+                c.OwnerPC:ServerHandoverToCompanyAI(truck)
                 requested=requested+1
-            elseif s.sent[id] then s.unresolved[id]=r;requested=requested+1
-            elseif v.VehicleState==0 then s.unresolved[id]=r;blocked=blocked+1
-            else blocked=blocked+1 end
+            else unresolved[key]=r;blocked=blocked+1 end
         elseif kind=="personal" and r[13]==owner then
-            local key="personal:"..id
             local registered=vehicles[id]
-            if registered and valid(registered.VehicleActor) then active=active+1
+            if registered and valid(registered.VehicleActor) then s.settled[key]=true;active=active+1
             elseif valid(a) then
                 if guid(a.Net_OwnerCharacterId.CharacterGuid)==owner and guid(a.Net_OwnerCompanyGuid)==""
                     and a:GetClass():GetFName():ToString()==model then
+                    s.settled[key]=true
                     active=active+1
-                    if allowPersonal and account==r[14] and not cargoRequested and r[15] and r[15]~="" and manifest(a)~=r[15] then
-                        cargoRequested=recoverCargo(state,pc,a,r[15],s.cargoSent)
-                        deferred=deferred or cargoRequested
+                    if r[15] and r[15]~="" then
+                        local current=manifest(a)
+                        -- Cargo seen aboard is recovered. If it leaves again, the player unloaded it.
+                        for name in current:gmatch(";%d+@%d+@[^@;]+@([^@;]+)") do s.cargoSent[name]=true end
+                        if allowPersonal and account==r[14] and not cargoRequested and current~=r[15] then
+                            cargoRequested=recoverCargo(state,pc,a,r[15],s.cargoSent)
+                            deferred=deferred or cargoRequested
+                        end
                     end
                 else blocked=blocked+1 end
+            elseif s.settled[key] then
+                -- It was here during this login and is gone: the player's doing.
             elseif account and account~=r[14] then
                 -- Another account's vehicle: never request it, never drop its record.
-                s.unresolved[key]=r
+                unresolved[key]=r
                 blocked=blocked+1
             else
-                s.unresolved[key]=r
+                unresolved[key]=r
                 if not unattendedTrailer[model] then
                     blocked=blocked+1
                 elseif s.sent[key] then
@@ -276,6 +407,8 @@ local function attempt(state,ps,owner,c,s,origin,allowPersonal,now,owned)
         local id,parent=r[2],r[12]
         if r[1]=="personal" and parent~="" then
             local trailer,tractor=actors[id],actors[parent]
+            -- Seen hitched to anything: leave it alone if the player unhitches it.
+            if valid(trailer) and valid(trailer.Net_Tractor) then s.hitched[id]=true end
             if valid(trailer) and valid(tractor) and pc and guid(trailer.Net_OwnerCharacterId.CharacterGuid)==owner
                 and guid(tractor.Net_OwnerCharacterId.CharacterGuid)==owner and guid(tractor.Net_OwnerCompanyGuid)==""
                 and guid(trailer.Net_OwnerCompanyGuid)=="" and not valid(trailer.Net_Tractor)
@@ -292,13 +425,14 @@ local function attempt(state,ps,owner,c,s,origin,allowPersonal,now,owned)
         end
         ::nextHitch::
     end
+    s.unresolved=unresolved
     return active,requested,blocked,deferred
 end
 local function includePending(rows,s)
     local observed={}
-    for _,r in ipairs(rows) do observed[r[1]..":"..r[2]]=true end
+    for _,r in ipairs(rows) do observed[rowKey(r)]=true end
     for id,r in pairs(s.unresolved) do
-        if not observed[r[1]..":"..r[2]] then rows[#rows+1]=r end
+        if not observed[id] then rows[#rows+1]=r end
     end
     return rows
 end
@@ -317,48 +451,111 @@ local function result(name,token,line)
     assert(os.rename(path..".tmp",path))
 end
 -- One pass over the world's vehicles per tick, shared by every player in it.
--- Publish only a finished index: a partial one would look like missing vehicles.
-local function vehicleIndex(state)
+-- An index with an unreadable vehicle would look like a missing vehicle, so nobody
+-- is resumed or saved from it. If that persists, saving continues without the
+-- unreadable vehicles, which keep their saved rows; resuming stays suspended.
+local indexFailures=0
+local function vehicleIndex(state,now)
     local index
-    return function(owner)
-        if not index then
-            local found={}
-            for i=1,#state.Vehicles do
-                local a=state.Vehicles[i]
-                if valid(a) then
-                    local id=guid(a.Net_OwnerCharacterId.CharacterGuid)
-                    if id~="" then
-                        found[id]=found[id] or {}
-                        table.insert(found[id],a)
-                    end
-                end
-            end
-            index=found
+    return function()
+        if index then return index end
+        index={owners={},ownerless={},failed=0}
+        local vehicles
+        local function classify(i)
+            local a=vehicles[i]
+            if not valid(a) then index.doubt=true;return end
+            local id=guid(a.Net_OwnerCharacterId.CharacterGuid)
+            if id~="" then
+                index.owners[id]=index.owners[id] or {}
+                table.insert(index.owners[id],a)
+            elseif a.Net_VehicleId>0 then index.ownerless[tostring(a.Net_VehicleId)]=true end
         end
-        return index[owner] or {}
+        local count,why=0,nil
+        local ok,err=pcall(function() vehicles=state.Vehicles;count=#vehicles end)
+        if not ok then index.failed,why=1,err end
+        for i=1,count do
+            local fine,problem=pcall(classify,i)
+            if not fine then index.failed,why=index.failed+1,why or problem end
+        end
+        if index.failed==0 then indexFailures=0;return index end
+        indexFailures=indexFailures+1
+        if indexFailures==1 then announce("vehicles",tostring(why).."; saving is suspended",now) end
+        if indexFailures==indexLimit then
+            report(string.format("fleet vehicles: WARNING %d vehicle(s) still unreadable; saving everything else and "
+                .."keeping them as last saved, resuming nothing until they can be read: %s",index.failed,tostring(why)))
+        end
+        index.partial=indexFailures>=indexLimit
+        index.suspended=not index.partial
+        return index
     end
 end
-local report=function() end
-local reported={}
--- Contain a failure to its own player or step. Log it once, not on every tick,
--- until that step succeeds again.
-local function guarded(key,fn)
-    local ok,err=pcall(fn)
-    err=not ok and tostring(err) or nil
-    if err and err~=reported[key] then report("fleet "..key..": "..err) end
-    reported[key]=err
-end
 local function newSession(owner,now)
-    local rows,save,problem=store(base,world,owner)
+    local rows,save,problem,refresh,unavailable=store(base,world,owner)
+    if unavailable then
+        announce("checkpoints",problem.."; nothing is saved or resumed until it returns",now)
+        return {waiting=now+interval}
+    end
     if problem then report("fleet checkpoint "..owner..": "..problem) end
     if not rows then return {locked=true} end
-    return {previous=rows,last=rows,save=save,joined=now,sent={},hitched={},cargoSent={},unresolved={},done=#rows==0}
+    local s={previous=rows,last=rows,save=save,refresh=refresh,joined=now,sent={},hitched={},cargoSent={},
+        settled={},missing={},unresolved={},bound=accountsIn(rows),done=#rows==0}
+    for _,r in ipairs(rows) do s.unresolved[rowKey(r)]=r end
+    return s
 end
-local function sample(p,origin,now,ownedBy)
+-- The files changed under this session: the directory was mounted or restored late.
+-- Live vehicles win, everything else in the found generation is kept as pending, and
+-- it is resumed unless this login has already been through a resume.
+local function adopt(owner,s,found,now)
+    announce("generation "..owner,"found a generation this session had not loaded; merging it",now)
+    s.bound=accountsIn(found)
+    if refuse(owner,s) then return end
+    local live={}
+    for _,r in ipairs(s.last) do live[rowKey(r)]=true end
+    local previous=table.move(found,1,#found,1,{})
+    for key,r in pairs(s.unresolved) do previous[#previous+1]=r;live[key]=true end
+    for _,r in ipairs(found) do
+        local key=rowKey(r)
+        if not live[key] and not s.settled[key] then s.unresolved[key]=r end
+    end
+    s.last=includePending(table.move(s.last,1,#s.last,1,{}),s)
+    if not s.resumed then
+        s.previous,s.done,s.sampled,s.deadline,s.joined=previous,#previous==0,false,nil,now
+    end
+end
+local function persist(owner,s,now)
+    local _,found=s.save(s.last)
+    if found then adopt(owner,s,found,now) end
+    return found
+end
+-- The last write for a connection. There is no later sample to merge into.
+local function finish(owner,s,now)
+    if s.locked or s.waiting or s.refused then return end
+    if persist(owner,s,now) and not s.refused then persist(owner,s,now) end
+end
+-- Vehicles stamped with an account the checkpoint does not know are not recorded:
+-- they would make that account a legitimate one.
+local function ownRows(rows,owner,s,now)
+    if not next(s.bound) then
+        local accounts=accountsIn(rows)
+        if s.account then s.bound={[s.account]=true}
+        elseif next(accounts) and not next(accounts,(next(accounts))) then s.bound=accounts
+        else return rows end
+    end
+    local kept={}
+    for _,r in ipairs(rows) do
+        if r[14]=="" or s.bound[r[14]] then kept[#kept+1]=r
+        else announce("identity "..owner,"a vehicle of this character names another account and is not saved",now) end
+    end
+    return kept
+end
+local function sample(p,origin,now,getIndex)
     local ps,owner,s=p.ps,p.owner,p.session
+    local index=getIndex()
+    if index.suspended then return end
     s.sampledAt=now
-    s.last=includePending(collect(ownedBy(owner),owner,p.company,origin),s)
-    s.save(s.last)
+    s.last=includePending(ownRows(collect(index.owners[owner] or {},owner,p.company,origin,s,index,now),owner,s,now),s)
+    if persist(owner,s,now) then return end
+    guarded("slow checkpoint "..owner,s.refresh)
     local loads={}
     for _,row in ipairs(s.last) do
         if row[15] and row[15]~="" then loads[#loads+1]=row[2]..":"..row[15] end
@@ -382,33 +579,66 @@ local function tick()
     local online,now={},os.time()
     local resume=readRequest("resume-request")
     local present,pending,blocked=0,0,0
-    local ownedBy=vehicleIndex(state)
-    local players,due=0,{}
+    local getIndex=vehicleIndex(state,now)
+    local players,due,retries,copies=0,{},0,{}
     local function service(ps,owner)
         if not valid(ps.Character) then
             if sessions[owner] then sessions[owner].onFootSince=nil end
             return
         end
         local s=sessions[owner]
+        -- A session, and the account proven in it, belongs to one connection.
+        local pc=ps:GetPlayerController()
+        local controller=valid(pc) and pc:GetAddress()
+        if s and s.ps and (s.ps~=ps:GetAddress() or (s.controller and controller and s.controller~=controller)) then
+            guarded("logout "..owner,function() finish(owner,s,now) end)
+            s=nil
+        end
+        if s and s.waiting and (now>=s.waiting or now<s.waiting-interval) and retries<math.ceil(players/interval) then
+            retries,s=retries+1,nil
+        end
         if not s then s=newSession(owner,now);sessions[owner]=s end
-        if s.locked then blocked=blocked+1;return end
+        s.ps,s.controller=ps:GetAddress(),controller or s.controller
+        if s.locked or s.waiting or s.refused then blocked=blocked+1;return end
         local c=companyFor(state,owner)
         if seated(ps) then s.onFootSince=nil
         elseif not s.onFootSince then s.onFootSince=now end
-        if (not s.done and now-s.joined>=12) or resume then
-            local ready=s.onFootSince and now-s.onFootSince>=5 and now-s.joined>=12
-            local a,b,d,deferred=attempt(state,ps,owner,c,s,origin,ready,now,ownedBy(owner))
-            s.sampled=true
-            present,pending,blocked=present+a,pending+b,blocked+d
-            s.done=not deferred and ((b==0 and d==0) or now-s.joined>=35)
-        elseif not s.done then
-            identify(ps,owner,c,ownedBy(owner),s)
+        local partial=false
+        if not s.done or resume then
+            local index=getIndex()
+            if index.suspended then blocked=blocked+1;return end
+            partial=index.partial
+            local owned=index.owners[owner] or {}
+            if partial then blocked=blocked+1
+            elseif now-s.joined>=12 or resume then
+                if s.done or not s.deadline then s.deadline=now+resumeLimit end
+                if now<s.deadline then
+                    local ready=s.onFootSince and now-s.onFootSince>=5 and now-s.joined>=12
+                    local a,b,d,deferred=attempt(state,ps,owner,c,s,origin,ready,now,owned)
+                    present,pending,blocked=present+a,pending+b,blocked+d
+                    if s.refused then return end
+                    s.done=not deferred and ((b==0 and d==0) or now-s.joined>=35)
+                else
+                    s.done=true
+                    local left=0
+                    for _ in pairs(s.unresolved) do left=left+1 end
+                    if left>0 then
+                        report(string.format("fleet resume %s: gave up on %d vehicle(s) after %d s; "
+                            .."they stay in the checkpoint for the next login",owner,left,resumeLimit))
+                    end
+                end
+                s.sampled=true
+            else
+                identify(ps,owner,c,owned,s)
+                if s.refused then blocked=blocked+1;return end
+            end
         end
         -- Preserve unresolved startup intents while native sync arrives.
-        if (s.done or s.sampled) and (not s.sampledAt or now<s.sampledAt or now-s.sampledAt>=interval) then
+        if (s.done or s.sampled or partial) and (not s.sampledAt or now<s.sampledAt or now-s.sampledAt>=interval) then
             due[#due+1]={ps=ps,owner=owner,company=c,session=s}
         end
     end
+    local connected={}
     for i=1,#state.PlayerArray do
         guarded("player slot "..i,function()
             local ps=state.PlayerArray[i]
@@ -417,8 +647,15 @@ local function tick()
             if owner=="" then return end
             online[owner]=true
             players=players+1
-            guarded("player "..owner,function() service(ps,owner) end)
+            copies[owner]=(copies[owner] or 0)+1
+            connected[#connected+1]={ps=ps,owner=owner}
         end)
+    end
+    for _,p in ipairs(connected) do
+        if copies[p.owner]>1 then
+            blocked=blocked+1
+            announce("connection "..p.owner,"character connected twice; neither resuming nor saving until one connection is gone",now)
+        else guarded("player "..p.owner,function() service(p.ps,p.owner) end) end
     end
     -- Spread sampling and disk writes over the interval, longest-waiting first.
     table.sort(due,function(a,b)
@@ -426,11 +663,11 @@ local function tick()
         return x<y or (x==y and a.owner<b.owner)
     end)
     for i=1,math.min(#due,math.ceil(players/interval)) do
-        guarded("checkpoint "..due[i].owner,function() sample(due[i],origin,now,ownedBy) end)
+        guarded("checkpoint "..due[i].owner,function() sample(due[i],origin,now,getIndex) end)
     end
     for owner,s in pairs(sessions) do
         if not online[owner] then
-            if not s.locked then guarded("logout "..owner,function() s.save(s.last) end) end
+            guarded("logout "..owner,function() finish(owner,s,now) end)
             sessions[owner]=nil
         end
     end
@@ -449,9 +686,9 @@ local function hookLogout(log)
                 if not valid(ps) then return end
                 local owner=guid(ps.CharacterGuid)
                 local s=sessions[owner]
-                if not s or s.locked then return end
+                if not s then return end
                 -- Actors and hitches can already be gone in this callback.
-                s.save(s.last)
+                finish(owner,s,os.time())
             end)
             if not success then log("fleet logout: "..tostring(failure)) end
         end)
