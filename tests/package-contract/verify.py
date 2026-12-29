@@ -149,6 +149,33 @@ def verify_launcher(archive, directory):
     assert invalid.returncode != 0 and b"resume must be a boolean" in invalid.stderr
 
 
+def verify_reproducibility(cmd, out, directory, mtmod):
+    rebuilt = directory / "rebuilt"
+    repeated = cmd.copy()
+    repeated[repeated.index("--output") + 1] = rebuilt
+    repeated.extend(["--previous-dir", out / "manifests"])
+    subprocess.run(repeated, check=True, stdout=subprocess.DEVNULL)
+    original = {file.name: digest(file.read_bytes()) for file in (out / "packages").iterdir()}
+    assert original == {file.name: digest(file.read_bytes()) for file in (rebuilt / "packages").iterdir()}
+    spec = rebuilt / "creator-release.toml"
+    previous = tomllib.loads(spec.read_text())["artifacts"]
+    assert all(Path(artifact["previous"]).is_file() for artifact in previous)
+    subprocess.run([mtmod, "release", "validate", "--file", spec], check=True)
+
+
+def verify_mutation_rejected(mtmod, bundled, ring):
+    archive = bundled / "dedicated-prod.zip"
+    with archive.open("r+b") as output:
+        first = output.read(1)
+        output.seek(0)
+        output.write(bytes([first[0] ^ 1]))
+    checked = subprocess.run(
+        [mtmod, "release", "verify", "--directory", bundled, "--keyring", ring],
+        capture_output=True,
+    )
+    assert checked.returncode != 0 and b"dedicated-prod.zip" in checked.stderr
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True)
@@ -169,6 +196,7 @@ def main():
             "--commit", head, "--tag", f"federation-v{version}", "--keyring", ring,
         ]
         subprocess.run(cmd, check=True)
+        verify_reproducibility(cmd, out, directory, args.mtmod)
         spec = out / "creator-release.toml"
         bundled = out / "release"
         subprocess.run([
@@ -182,6 +210,7 @@ def main():
         verify_metadata(bundled, args.input, head)
         launcher = verify_packages(bundled, args.input, version)
         verify_launcher(launcher, directory)
+        verify_mutation_rejected(args.mtmod, bundled, ring)
     print("Both signed dedicated variants, provenance, SPDX, legacy binary layout and runtime feature consumption passed")
 
 
