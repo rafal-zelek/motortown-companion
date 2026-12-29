@@ -236,7 +236,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: rafal-zelek/motortown-mod-federation/.github/workflows/mod-release.yml@20998ca39e1f67d25de4dfc42ef886c31d2dbe14
+    uses: rafal-zelek/motortown-mod-federation/.github/workflows/mod-release.yml@089bb9a827fc686c3065ca57f4880397756a8268
     with:
       channel: ${{ inputs.mode == 'Build' && 'snapshot' || inputs.mode == 'Pre-release' && 'rc' || 'stable' }}
       tag: ${{ inputs.mode != 'Build' && needs.build.outputs.tag || '' }}

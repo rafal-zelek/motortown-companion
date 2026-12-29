@@ -3,6 +3,7 @@ id = "rafal.production-export"
 name = "Production Export"
 target = "dedicated"
 version = "1.0.0"
+replaces = ["ProductionExport", "ProductionExportReload"]
 
 [compatibility]
 game_builds = ["0.7.21-B1194"]
