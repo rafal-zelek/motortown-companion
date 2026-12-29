@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Driver, DriverFrame } from "./src/market/drivers";
+import type { Driver, DriverFrame } from "./types.ts";
 
 interface Player {
   name: string;
@@ -29,16 +29,17 @@ async function officialPlayers(): Promise<DriverFrame> {
 }
 
 interface Company {
+  guid: string;
   name?: string;
   owner?: string;
   players?: unknown[];
-  vehicles?: {vehicle_id: string}[];
+  vehicles?: {vehicle_id: string; vehicle_name?: string}[];
 }
 
 async function companyDrivers(frame: DriverFrame): Promise<DriverFrame> {
   const people = frame.drivers.filter(d => d.kind === "player");
   // The exporter uses actor names for traffic and positive vehicle IDs for registered vehicles.
-  const candidates = frame.drivers.filter(d => d.kind === "ai" && /^ai:[1-9]\d*$/.test(d.id));
+  const candidates = frame.drivers.filter(d => d.kind === "ai" && /^ai:(?:[A-F0-9]{32}:)?[1-9]\d*$/.test(d.id));
   if (!candidates.length) return {...frame, drivers:people, coverage:"all"};
   try {
     const response = await fetch(new URL("/company/list", process.env.MOTORTOWN_API_URL), {
@@ -51,12 +52,25 @@ async function companyDrivers(frame: DriverFrame): Promise<DriverFrame> {
       key === "vehicle_id" && typeof value === "number" ? context?.source : value
     ) as {succeeded:boolean; data:{companies:Company[]}};
     if (!reply.succeeded || !Array.isArray(reply.data?.companies)) throw Error("Invalid company roster");
-    const fleet = new Map<string,string>();
+    type FleetEntry = { id: string; company: string; vehicle?: string };
+    const fleet = new Map<string, FleetEntry>();
+    const legacy = new Map<string, FleetEntry | null>();
     for (const company of reply.data.companies) {
       if (!company.owner?.trim() && !company.players?.length) continue;
-      for (const vehicle of company.vehicles ?? []) fleet.set("ai:" + vehicle.vehicle_id, company.name || "Company");
+      const guid = company.guid.replaceAll("-", "").toUpperCase();
+      if (!/^[A-F0-9]{32}$/.test(guid)) continue;
+      for (const vehicle of company.vehicles ?? []) {
+        const id = `ai:${guid}:${vehicle.vehicle_id}`;
+        const entry = {id, company: company.name || "Company", vehicle: vehicle.vehicle_name};
+        fleet.set(id, entry);
+        const oldId = "ai:" + vehicle.vehicle_id;
+        legacy.set(oldId, legacy.has(oldId) ? null : entry);
+      }
     }
-    const ai = candidates.filter(d => fleet.has(d.id)).map(d => ({...d, name:fleet.get(d.id)!}));
+    const ai = candidates.flatMap(d => {
+      const entry = fleet.get(d.id) ?? legacy.get(d.id);
+      return entry ? [{...d, id: entry.id, name: entry.company, vehicle: entry.vehicle || d.vehicle}] : [];
+    });
     return {...frame, drivers:[...people, ...ai], coverage:"all"};
   } catch {
     return {...frame, drivers:people, coverage:"players"};
@@ -64,7 +78,8 @@ async function companyDrivers(frame: DriverFrame): Promise<DriverFrame> {
 }
 
 async function sampleDrivers(): Promise<DriverFrame> {
-  const origin = process.env.MOTORTOWN_PRODUCTION_URL || "http://127.0.0.1:12784";
+  const origin = process.env.MOTORTOWN_PRODUCTION_URL;
+  if (!origin) return officialPlayers();
   try {
     const response = await fetch(new URL("/cargo/drivers", origin), {redirect:"error", signal:AbortSignal.timeout(3000)});
     if (response.ok) {

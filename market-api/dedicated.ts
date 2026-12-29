@@ -1,8 +1,4 @@
-import { readFile } from "node:fs/promises";
-import { driverFeed } from "./market-drivers";
-import { installMarketHistory } from "./market-history";
-import type { Plugin } from "vite";
-import type { DeliveryLedger, EntityProduction, Snapshot } from "./src/market/economy";
+import type { DeliveryLedger, EntityProduction, Snapshot } from "./types.ts";
 
 interface Item {
   cargo: { cargo_key: string; payment_per1km?: number };
@@ -29,7 +25,8 @@ interface Site {
 }
 
 async function sampleProduction() {
-  const url = process.env.MOTORTOWN_PRODUCTION_URL || "http://127.0.0.1:12784/cargo/production";
+  const url = process.env.MOTORTOWN_PRODUCTION_URL;
+  if (!url) return;
   try {
     const response = await fetch(url, {redirect: "error", signal: AbortSignal.timeout(6500)});
     if (!response.ok) return;
@@ -46,7 +43,8 @@ interface Shipping extends DeliveryLedger {
 }
 
 async function sampleShipping(): Promise<Shipping | undefined> {
-  const origin = process.env.MOTORTOWN_PRODUCTION_URL || "http://127.0.0.1:12784";
+  const origin = process.env.MOTORTOWN_PRODUCTION_URL;
+  if (!origin) return;
   try {
     const response = await fetch(new URL("/cargo/shipping", origin), {
       redirect: "error", signal: AbortSignal.timeout(6500),
@@ -168,82 +166,15 @@ async function sample(): Promise<Snapshot> {
   };
 }
 
-export function dedicatedFeed(): Plugin {
+export function dedicatedFeed() {
   let cached: Snapshot | undefined;
   let pending: Promise<Snapshot> | undefined;
-  const drivers = driverFeed();
   async function currentSnapshot() {
     if (cached && Date.now() - cached.timestamp < 5000 &&
-        (!cached.ProductionObservedAt || Date.now()/1000 - cached.ProductionObservedAt <= 40)) return cached;
+        (!cached.ProductionObservedAt || Date.now()/1000 - cached.ProductionObservedAt <= 40) &&
+        (!cached.Ledger || Date.now()/1000 - cached.Ledger.observedAt <= 40)) return cached;
     pending ??= sample().then(frame => cached = frame).finally(() => { pending = undefined; });
     return pending;
   }
-  return {
-    name: "market-dedicated",
-    apply: "serve",
-    configureServer(server) {
-      if (process.env.MOTORTOWN_API_URL) {
-        server.middlewares.use("/api/market/regions", async (req, res) => {
-          if (req.method !== "GET") { res.writeHead(405).end(); return; }
-          try {
-            const response = await fetch(new URL("/town/list", process.env.MOTORTOWN_API_URL), {
-              headers: {"X-API-Key": process.env.MOTORTOWN_API_KEY ?? ""},
-              redirect: "error", signal: AbortSignal.timeout(6000),
-            });
-            if (!response.ok) throw Error();
-            const frame = await response.json();
-            if (!frame.succeeded || !Array.isArray(frame.data?.towns)) throw Error();
-            res.setHeader("Content-Type","application/json");
-            res.setHeader("Cache-Control","private, max-age=10");
-            res.end(JSON.stringify(frame.data.towns));
-          } catch { res.writeHead(503).end("Town statistics unavailable"); }
-        });
-        installMarketHistory(server, currentSnapshot, drivers);
-        server.middlewares.use("/api/market/drivers", async (req,res) => {
-          res.setHeader("Cache-Control", "no-store");
-          if (req.method !== "GET") { res.writeHead(405).end(); return; }
-          try {
-            const frame = await drivers();
-            res.setHeader("Content-Type","application/json");
-            res.end(JSON.stringify(frame));
-          } catch {
-            res.writeHead(503).end("Driver telemetry unavailable");
-          }
-        });
-        server.middlewares.use(async (req, res, next) => {
-          if (req.method === "GET" && req.url === "/") {
-            res.writeHead(302, { Location: "/?market&dedicated" }).end();
-            return;
-          }
-          if (req.method !== "GET" || req.url !== "/jeju.json") {
-            next();
-            return;
-          }
-          try {
-            const map = await readFile(
-              new URL("../internal/routing/maps/jeju.json", import.meta.url),
-            );
-            res.setHeader("Content-Type", "application/json");
-            res.end(map);
-          } catch {
-            res.writeHead(500).end();
-          }
-        });
-      }
-      server.middlewares.use("/api/market/dedicated", async (req, res) => {
-        res.setHeader("Cache-Control", "no-store");
-        if (req.method !== "GET") {
-          res.writeHead(405).end();
-          return;
-        }
-        try {
-          const frame = await currentSnapshot();
-          res.setHeader("Content-Type", "application/json");
-          res.end(JSON.stringify(frame));
-        } catch {
-          res.writeHead(502).end("Game API unavailable");
-        }
-      });
-    },
-  };
+  return currentSnapshot;
 }
