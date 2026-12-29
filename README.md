@@ -32,6 +32,16 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 
 **Trusted LAN only.** HTTP listens on all IPv4 interfaces on port `33331`. Anyone with access can see your position and change the route. HTTP and UDP are unencrypted. Keep ports 33330 and 33331 private.
 
+## Market and dedicated servers
+
+| Component | What it provides | Operator guide |
+| --- | --- | --- |
+| Companion | Windows GPS and the same Vue map as a static website. Open **Market** for the cargo network. The map and cargo catalog are available offline. | [Server profiles and release files](docs/split-releases.md) |
+| Market API | Public read API over the operator’s official Motor Town Web API, plus a SQLite history collector that runs with the browser closed. | [Run Market API](market-api/README.md) |
+| Dedicated integration | Optional production recipes, vehicle telemetry and private Cargo API. Production and development use separate packages. | [Install the dedicated integration](dedicated/README.md) |
+
+Keep the game API key on the Market host. To serve the website and Market together on Kubernetes, use the [operator deployment guide](deploy/k3s/market/README.md).
+
 ## Build and update security
 
 - **Build access.** Only the repository owner can start the [build and release workflow](.github/workflows/manual.yml) on `main`. Pull requests cannot trigger it. Actions are pinned to commit SHAs. The [packager](mod/package.py) checks the UE4SS archive against a fixed SHA-256 before bundling it.
