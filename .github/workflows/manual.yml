@@ -92,6 +92,11 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "source=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           bash build.sh
+          if ! command -v x86_64-w64-mingw32-g++ >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64
+          fi
+          bash .github/scripts/package-parts.sh
           go vet ./...
           go test -race ./...
           go build -o dist/companion ./cmd/companion
@@ -108,6 +113,7 @@ jobs:
           pip install playwright==1.66.1
           playwright install --with-deps --only-shell chromium
           python tests/smoke.py
+          python tests/market_compat.py
       - name: Submit EXE to VirusTotal and verify report
         id: scan
         continue-on-error: ${{ inputs.mode == 'Build' }}
@@ -145,6 +151,11 @@ jobs:
             dist/MotorTownCompanion.exe.sha256
             dist/update.sig
             dist/SCAN_WARNING.txt
+            dist/release-manifest.json
+            dist/companion-web.tar.gz
+            dist/market-api.tar.gz
+            dist/dedicated-prod.zip
+            dist/dedicated-dev.zip
             dist/SHA256SUMS
             dist/LICENSE
             dist/THIRD_PARTY.txt
@@ -177,25 +188,31 @@ jobs:
           set -euo pipefail
           [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && "$ARTIFACT" =~ ^[0-9]+$ ]]
           gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip" > package.zip
-          unzip -q package.zip SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt RELEASE_NOTES.md
+          parts=(companion-web.tar.gz market-api.tar.gz dedicated-prod.zip dedicated-dev.zip)
+          unzip -q package.zip release-manifest.json "${parts[@]}" SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt RELEASE_NOTES.md
           test "$(sha256sum MotorTownCompanion.exe | cut -d' ' -f1)" = "$DIGEST"
           sha256sum --check MotorTownCompanion.exe.sha256
           sha256sum --check SHA256SUMS
           test "$(wc -l < SHA256SUMS)" -eq 1
           test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
           test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq 'length')" = 0
+          manifest=$(sha256sum release-manifest.json | cut -d' ' -f1)
+          for file in MotorTownCompanion.exe "${parts[@]}"; do
+            expected=$(jq -er --arg file "$file" '.components[] | select(.file == $file) | .sha256' release-manifest.json)
+            test "$(sha256sum "$file" | cut -d' ' -f1)" = "$expected"
+          done
           sums=$(sha256sum SHA256SUMS | cut -d' ' -f1)
           flags=(--latest)
           signatures=()
           if [[ "$TAG" == *-rc.* ]]; then
-            object=$(gh api "repos/$GH_REPO/git/tags" -f tag="$TAG" -f message="SHA256SUMS:$sums" \
-              -f object="$SOURCE_COMMIT" -f type=commit --jq .sha)
-            gh api --silent "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$object"
-            flags=(--prerelease --latest=false --verify-tag)
+            flags=(--prerelease --latest=false)
           else
             unzip -q package.zip update.sig
             test "$(wc -c < update.sig)" -eq 64
             signatures=(update.sig)
           fi
-          gh release create "$TAG" "${flags[@]}" --target "$SOURCE_COMMIT" --title "MotorTown Companion $TAG" \
-            --notes-file RELEASE_NOTES.md "${signatures[@]}" SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt
+          object=$(gh api "repos/$GH_REPO/git/tags" -f tag="$TAG" -f message="SHA256SUMS:$sums MANIFEST:$manifest" \
+            -f object="$SOURCE_COMMIT" -f type=commit --jq .sha)
+          gh api --silent "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$object"
+          gh release create "$TAG" --verify-tag "${flags[@]}" --target "$SOURCE_COMMIT" --title "MotorTown Companion $TAG" \
+            --notes-file RELEASE_NOTES.md "${signatures[@]}" release-manifest.json "${parts[@]}" SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt
