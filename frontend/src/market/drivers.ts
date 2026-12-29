@@ -1,4 +1,9 @@
+export interface VehicleDay {
+  ago: number; income: number; cost: number; delivered: number; passengers: number;
+}
+
 export interface Driver {
+  days?: VehicleDay[];
   id: string;
   kind: "player" | "ai";
   name: string;

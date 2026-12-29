@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import { label, orderFlowId, pickupStock, type Snapshot } from "./economy";
 
 type Order = Snapshot["Orders"][number];
-const props = defineProps<{ frame: Snapshot; recipeRoutes: Set<string>; site: string; cargo: string; search: string; now: number }>();
+const props = defineProps<{ frame: Snapshot; historyAvailable:boolean; recipeRoutes: Set<string>; site: string; cargo: string; search: string; now: number }>();
 defineEmits<{ inspect: [order: Order]; history: [id:number] }>();
 const sort = ref("pay");
 const availability = ref("available");
@@ -60,7 +60,7 @@ const ledger = computed(() => props.frame.Ledger && props.now / 1000 - props.fra
         · {{ km ? (km < 1 ? fmt.format(km * 1000) + ' m' : fmt.format(km) + ' km') + ' route' : 'Route distance unreported' }}
         <template v-if="perKm !== undefined"> · {{ fmt.format(perKm) }} base cr/km</template></small>
       <small v-if="order.CargoKey">Pickup stock: {{ stock(order) ?? "unreported" }} · {{ label(order.Key) }}<template v-if="order.TariffPerKm !== undefined"> · Cargo tariff {{ fmt.format(order.TariffPerKm) }} cr/km</template></small>
-      <div class="order-actions"><button @click="$emit('history',order.ID)">History</button>
+      <div class="order-actions"><button v-if="historyAvailable" @click="$emit('history',order.ID)">History</button>
       <button v-if="order.Qty > 0 && recipeRoutes.has(orderFlowId(order))" @click="$emit('inspect',order)">Show route</button></div>
     </article>
     <button v-if="rows.length > limit" @click="limit += 30">Show more · {{ rows.length - limit }} remaining</button>

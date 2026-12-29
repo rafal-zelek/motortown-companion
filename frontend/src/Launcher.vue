@@ -82,6 +82,10 @@ const mod = ref<{
   installed: boolean;
   pending: boolean;
   supported: boolean;
+  unverified: boolean;
+  update: boolean;
+  removable: boolean;
+  issue?: {path:string; advice:string};
   running: boolean;
 }>();
 const update = ref<{
@@ -124,6 +128,10 @@ const rows = computed(() => [
     on: !!frame.value?.target,
   },
 ]);
+async function copyPath(path:string) {
+  try { await navigator.clipboard.writeText(path); }
+  catch { error.value="Select the path and copy it manually."; }
+}
 async function refresh() {
   try {
     const r = await fetch("/api/integration", {
@@ -134,14 +142,14 @@ async function refresh() {
     error.value = "Connection lost.";
   }
 }
-async function install() {
+async function install(action: "experimental"|"install"|"uninstall"|"recheck"|"folder") {
   busy.value = true;
   error.value = "";
   try {
     const r = await fetch("/api/integration", {
       method: "POST",
       headers: { "X-Launcher": token, "Content-Type": "application/json" },
-      body: JSON.stringify(mod.value?.installed ? "uninstall" : "install"),
+      body: JSON.stringify(action),
     });
     if (!r.ok) throw Error();
     await refresh();
@@ -247,33 +255,35 @@ onMounted(async () => {
               ? "Checking…"
               : mod.pending
                 ? "Pending"
-                : mod.installed
+                : mod.update ? "Update available" : mod.installed
                   ? "Installed"
-                  : mod.supported
+                  : mod.unverified ? "Unverified build" : mod.supported
                     ? "Not installed"
                     : "Unavailable"
           }}</span>
         </div>
         <div class="integration">
           <small>{{
-            error ||
+            error || mod?.issue?.advice ||
             (mod?.installed
               ? "UE4SS + MTGPS enables waypoint placement on your game GPS."
               : mod?.status) ||
             "Checking Steam…"
           }}</small>
-          <button
-            v-if="mod?.supported && !mod.pending"
-            :class="mod.installed ? 'danger' : 'primary'"
-            :disabled="busy"
-            @click="install"
-          >
-            <component
-              :is="mod.installed ? Trash2 : ArrowDownToLine"
-              :size="16"
-            />
-            {{ busy ? "Working…" : mod.installed ? "Uninstall" : "Install" }}
-          </button>
+          <small v-if="mod?.unverified" role="status">Untested game build. The map, local routes and compatible UDP telemetry remain available. Native GPS requires a recognized navigation profile. Experimental UE4SS integration may fail to load or crash the game.</small>
+          <div v-if="mod && !mod.pending" class="integration-actions">
+            <button v-if="mod.unverified && !mod.installed && !mod.issue" :disabled="busy" @click="install('experimental')">{{ mod.update ? "Update experimental integration" : "Install experimental integration" }}</button>
+            <button v-if="mod.supported && !mod.installed" class="primary" :disabled="busy" @click="install('install')">
+              <ArrowDownToLine :size="16"/>{{ mod.update ? "Update integration" : "Install" }}
+            </button>
+            <button v-if="mod.removable" class="danger" :disabled="busy" @click="install('uninstall')"><Trash2 :size="16"/>Uninstall</button>
+            <div v-if="mod.issue" class="recovery">
+              <code>{{ mod.issue.path }}</code>
+              <button :disabled="busy" @click="install('folder')">Open folder</button>
+              <button @click="copyPath(mod.issue.path)">Copy path</button>
+            </div>
+            <button v-if="!mod.supported || mod.issue" :disabled="busy" @click="install('recheck')">Recheck</button>
+          </div>
         </div>
       </section>
       <section v-if="share" class="qr">
@@ -481,10 +491,14 @@ button:disabled {
 .ok::before {
   background: #0bab81;
 }
+.integration-actions,.recovery {display:flex; flex-wrap:wrap; gap:6px; min-width:0}
+.recovery {flex-basis:100%}
+.recovery code {flex:1 0 100%; min-width:0; overflow-wrap:anywhere; user-select:all; font-size:12px}
+.integration small {overflow-wrap:anywhere}
 .integration {
-  display: flex;
-  align-items: center;
-  gap: 14px;
+  display: grid;
+  grid-template-columns:minmax(0,1fr);
+  gap: 8px;
   border-top: 1px solid #e6e9f2;
   margin-top: 6px;
   padding-top: 12px;

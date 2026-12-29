@@ -1,17 +1,19 @@
 <script setup lang="ts">
+import {useMarketRequest} from "./session";
+const request = useMarketRequest();
 import type {PlanFocus} from "./supplyPlan";
 import PoiThroughput from "./PoiThroughput.vue";
 import RecipeBlockers from "./RecipeBlockers.vue";
 import {computed, nextTick, ref, watch} from "vue";
 import {processReadings, label, recipeItems, slotReading, type Snapshot, type Flow, type Node} from "./economy";
 
-const props = defineProps<{site: Node; frame?:Snapshot; active: string[]; sides: Flow[][]; cargo: string; observedAt?: number}>();
+const props = defineProps<{site: Node; historyAvailable:boolean; frame?:Snapshot; active: string[]; sides: Flow[][]; cargo: string; observedAt?: number}>();
 defineEmits<{plan:[focus:PlanFocus]; select: [node: Node]; highlight: [ids: string[]]; pin: [ids: string[]]}>();
 const slots = computed(() => props.site.raw.Entity ? processReadings(props.site.raw.Entity) : []);
 type StockSeries = {key:string; points:[number,number][]};
 type StockHistory = {from:number; to:number; intervalSeconds:number; series:StockSeries[]};
 const stockHistory = ref<StockHistory>();
-watch([() => props.site.id, () => !!props.frame], ([id, live], _, cleanup) => {
+watch([() => props.site.id, () => !!props.frame && props.historyAvailable], ([id, live], _, cleanup) => {
   stockHistory.value = undefined;
   if (!live) return;
   const controller = new AbortController();
@@ -20,7 +22,7 @@ watch([() => props.site.id, () => !!props.frame], ([id, live], _, cleanup) => {
   async function refresh() {
     try {
       const query = new URLSearchParams({kind:"poi", id, seconds:"3600"});
-      const response = await fetch("/api/market/history?" + query, {
+      const response = await request("history?" + query, {
         cache:"no-store", signal:AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
       });
       if (!response.ok) throw Error();
@@ -46,7 +48,7 @@ const stockTrends = computed(() => {
     const path = points.map(([t,v]) => {
       const x = 1 + (t-frame.from)/(frame.to-frame.from)*78;
       const y = hi > lo ? 16 - (v-lo)/(hi-lo)*14 : 9;
-      const move = t-last > frame.intervalSeconds*2.5;
+      const move = t-last > frame.intervalSeconds*1.5;
       last = t;
       return (move ? 'M' : 'L') + x.toFixed(2) + ',' + y.toFixed(2) + (move ? 'h0.01' : '');
     }).join('');

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {useMarketRequest} from "./session";
+const request = useMarketRequest();
 import { computed, ref, shallowRef, watch } from "vue";
 import { label as cargoName } from "./economy";
 
@@ -53,7 +55,7 @@ watch([() => props.kind, () => props.id, windowSeconds], ([kind, id, seconds], _
   async function refresh() {
     try {
       const query = new URLSearchParams({ kind, id, seconds: String(seconds) });
-      const response = await fetch("/api/market/history?" + query, {
+      const response = await request("history?" + query, {
         cache: "no-store",
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
       });
@@ -64,7 +66,7 @@ watch([() => props.kind, () => props.id, windowSeconds], ([kind, id, seconds], _
       history.value = frame;
       if (!frame.series.some(s => s.key === metric.value)) {
         const preferred: Record<string, string[]> = {
-          overview: ["availableOrders"], route: ["available"], order: ["available"], driver: ["speed", "cargo", "liquid"],
+          overview: ["availableOrders"], route: ["available"], order: ["available"], driver: ["dayProfit", "speed", "cargo", "liquid"],
         };
         metric.value = (preferred[kind] ?? []).find(key => frame.series.some(s => s.key === key && s.points.length)) ??
           frame.series.find(s => s.points.length)?.key ?? "";
