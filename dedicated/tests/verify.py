@@ -4,6 +4,7 @@ import configparser
 import hashlib
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
@@ -75,6 +76,8 @@ def verify(output):
     os.chdir(SOURCE)
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
+        expected_loader = runpy.run_path(str(SOURCE / "package.py"))["LOADER_SHA256"]
+        native_builds = []
         for flavor in ("prod", "dev"):
             root = base / flavor
             temp = base / ("state-" + flavor)
@@ -82,6 +85,8 @@ def verify(output):
             with ZipFile(output / f"dedicated-{flavor}.zip") as archive:
                 manifest = json.loads(archive.read("manifest.json"))
                 assert manifest["flavor"] == flavor and manifest["cargoProtocol"] == 1
+                assert manifest["loaderSha256"] == expected_loader
+                native_builds.append((manifest["version"], manifest["nativeBuild"]))
                 assert sorted(archive.namelist()) == sorted(["manifest.json", *manifest["sha256"]])
                 for name, digest in manifest["sha256"].items():
                     assert hashlib.sha256(archive.read(name)).hexdigest() == digest
@@ -107,6 +112,7 @@ def verify(output):
                 cargo(root / "cargo-api", temp)
             else:
                 verify_dev_commands(root, base / "dev-runtime")
+        assert native_builds[0] == native_builds[1], "the variants have different source builds"
         fleet = base / "fleet"
         fleet.mkdir()
         lua(SOURCE / "tests/checkpoint.lua", fleet)

@@ -24,10 +24,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FEDERATION_COMMIT: 300bd11c1fcdca337e89a198e2fda6b8773471b6
-  FEDERATION_TOOL_REPO: ssh://git@github.com/rafal-zelek/motortown-mod-federation.git
   RELEASE_REPOSITORY: https://github.com/rafal-zelek/motortown-companion
-  TRUST_KEYRING: release/federation/keyring.json
+  MTMOD_IMAGE: docker.io/rafalzelek/mtmod:0.0.1-rc.2@sha256:84a4db8fd76453e89daa79ecb57bdeff36cb4cc04e4b0855da6144b6c170c2a3
 
 jobs:
   verify:
@@ -47,38 +45,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Fetch pinned Federation tooling
-        env:
-          FEDERATION_READ_KEY: ${{ secrets.MT_FEDERATION_READ_KEY }}
-        run: |
-          set -euo pipefail
-          [[ "$FEDERATION_COMMIT" =~ ^[0-9a-f]{40}$ ]]
-          test -n "$FEDERATION_READ_KEY"
-          umask 077
-          ssh_dir=$(mktemp -d "$RUNNER_TEMP/federation-ssh.XXXXXX")
-          trap 'rm -rf -- "$ssh_dir"' EXIT
-          printf '%s\n' "$FEDERATION_READ_KEY" > "$ssh_dir/key"
-          unset FEDERATION_READ_KEY
-          # GitHub's published Ed25519 host key.
-          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$ssh_dir/known_hosts"
-          printf -v GIT_SSH_COMMAND 'ssh -F /dev/null -i %q -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=%q -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519' "$ssh_dir/key" "$ssh_dir/known_hosts"
-          export GIT_SSH_COMMAND
-          git init --quiet "$RUNNER_TEMP/federation"
-          git -C "$RUNNER_TEMP/federation" fetch --no-tags --depth=1 "$FEDERATION_TOOL_REPO" "$FEDERATION_COMMIT"
-          test "$(git -C "$RUNNER_TEMP/federation" rev-parse FETCH_HEAD)" = "$FEDERATION_COMMIT"
-
-      - name: Check out verified tool revision
-        run: git -C "$RUNNER_TEMP/federation" checkout --detach "$FEDERATION_COMMIT"
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: ${{ runner.temp }}/federation/go.mod
-          cache: false
-
-      - name: Build Federation creator CLI
-        working-directory: ${{ runner.temp }}/federation
-        run: go build -mod=readonly -trimpath -o "$RUNNER_TEMP/mtmod" ./cmd/mtmod
-
       - name: Build and verify dedicated distributions
         id: dedicated
         run: |
@@ -87,6 +53,7 @@ jobs:
           [[ "$version" =~ ^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           echo "tag=federation-v$version" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           sudo apt-get -qq update
           sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64 lua5.4
           mkdir -p dist
@@ -94,57 +61,45 @@ jobs:
           python3 dedicated/package.py --version "$version"
           python3 dedicated/tests/verify.py dist/dedicated
 
-      - name: Test the Federation package contract
-        run: python3 tests/package-contract/verify.py --input dist/dedicated --mtmod "$RUNNER_TEMP/mtmod"
-
-      - name: Verify the previous signed Federation release
+      - name: Download the previous Federation release
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_TAG: ${{ steps.dedicated.outputs.tag }}
           BOOTSTRAP: ${{ inputs.bootstrap }}
         run: bash .github/scripts/federation-previous.sh
 
-      - name: Prepare reproducible Federation packages
+      - name: Bundle and sign the dedicated packages
         env:
-          TAG: ${{ steps.dedicated.outputs.tag }}
-          VT_LOOKUP: ${{ inputs.vt_lookup }}
-        run: |
-          set -euo pipefail
-          export SOURCE_DATE_EPOCH
-          SOURCE_DATE_EPOCH=$(git show -s --format=%ct "$GITHUB_SHA")
-          previous=()
-          if [[ -d "$RUNNER_TEMP/previous-manifests" ]]; then
-            previous=(--previous-dir "$RUNNER_TEMP/previous-manifests")
-          fi
-          vt_policy=off
-          if [[ "$VT_LOOKUP" == true ]]; then
-            vt_policy=lookup-only
-          fi
-          python3 release/federation/prepare.py --input dist/dedicated --output dist/federation \
-            --repository "$RELEASE_REPOSITORY" --commit "$GITHUB_SHA" --tag "$TAG" \
-            --mtmod "$RUNNER_TEMP/mtmod" --keyring "$TRUST_KEYRING" --vt-policy "$vt_policy" "${previous[@]}"
-
-      - name: Bundle and sign with the publisher key
-        env:
+          VERSION: ${{ steps.dedicated.outputs.version }}
           MTMOD_SIGNING_KEY_PEM: ${{ secrets.MTMOD_SIGNING_KEY_PEM }}
           MOTORTOWN_VT_API_KEY: ${{ inputs.vt_lookup && secrets.VT_API_KEY || '' }}
+          VT_LOOKUP: ${{ inputs.vt_lookup }}
         run: |
           set -euo pipefail
           test -n "$MTMOD_SIGNING_KEY_PEM"
           umask 077
-          private_key=$(mktemp "$RUNNER_TEMP/federation-signing.XXXXXX")
+          private_key=$(mktemp "$RUNNER_TEMP/mtmod-signing.XXXXXX")
           trap 'rm -f -- "$private_key"' EXIT
           printf '%s\n' "$MTMOD_SIGNING_KEY_PEM" > "$private_key"
           unset MTMOD_SIGNING_KEY_PEM
-          "$RUNNER_TEMP/mtmod" bundle dist/federation/packages \
-            --file dist/federation/creator-release.toml --output dist/federation/release \
-            --key-file "$private_key"
+          args=()
+          if [[ -d dist/federation/previous ]]; then args+=(--previous-release dist/federation/previous); fi
+          if [[ "$VT_LOOKUP" == true ]]; then args+=(--vt lookup-only); fi
+          mkdir -p dist/federation
+          export SOURCE_DATE_EPOCH
+          SOURCE_DATE_EPOCH=$(git show -s --format=%ct "$GITHUB_SHA")
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work:ro" -w /work \
+            -v "$PWD/dist/federation:/work/dist/federation" -v "$private_key:/run/mtmod-signing:ro" \
+            -e SOURCE_DATE_EPOCH -e MOTORTOWN_VT_API_KEY "$MTMOD_IMAGE" bundle ./dist/dedicated \
+            --version "$VERSION" --commit "$GITHUB_SHA" --key-file /run/mtmod-signing \
+            --output dist/federation/release "${args[@]}"
 
-      - name: Verify the signed release bundle
+      - name: Check signed output and dedicated package contract
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/mtmod" release verify --directory dist/federation/release --keyring "$TRUST_KEYRING"
-          (cd dist/federation/release && sha256sum --strict --check SHA256SUMS)
+          docker run --rm --user "$(id -u):$(id -g)" --network none -v "$PWD:/work:ro" -w /work "$MTMOD_IMAGE" \
+            release verify --directory dist/federation/release --keyring release/federation/keyring.json
+          python3 tests/package-contract/verify.py --input dist/dedicated --release dist/federation/release
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
