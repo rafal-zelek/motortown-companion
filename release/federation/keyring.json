@@ -1,0 +1,12 @@
+{
+  "revision": 1,
+  "keys": [
+    {
+      "id": "4afa6682418a63376acf6c9b19fdbfa0e07d76ba061f2139bfaf6f2934a04e71",
+      "repository": "https://github.com/rafal-zelek/motortown-companion",
+      "publicKey": "VRDAALLcuzQAs6u3v62Vfk4W6jxdzcX2amPDXP2U0bk=",
+      "status": "active",
+      "introducedRevision": 1
+    }
+  ]
+}
