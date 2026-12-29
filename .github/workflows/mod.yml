@@ -101,14 +101,16 @@ jobs:
       # workflow below is called by a Federation release tag, not a commit.
       id-token: write
       attestations: write
-    uses: rafal-zelek/motortown-mod-federation/.github/workflows/mod-release.yml@v0.0.1-rc.6
+    uses: rafal-zelek/motortown-mod-federation/.github/workflows/mod-release.yml@v0.0.1-rc.7
     with:
       channel: ${{ inputs.channel }}
       tag: ${{ inputs.tag }}
       promote-from: ${{ inputs.promote-from }}
       input-artifact: ${{ inputs.channel != 'stable' && 'mtmod-input' || '' }}
-      keyring: release/federation/keyring.json
       # The mod has its own Release; Federation creates it and its tag.
       create-release: true
+      # The application's updater reads the repository's latest release.
+      make-latest: false
     secrets:
-      signing-key: ${{ secrets.MTMOD_SIGNING_KEY_PEM }}
+      # rc and stable upload the mod package to VirusTotal, which is public and cannot be undone.
+      VT_API_KEY: ${{ secrets.VT_API_KEY }}
