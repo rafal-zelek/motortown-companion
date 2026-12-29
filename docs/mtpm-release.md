@@ -68,3 +68,17 @@ python3 tests/package-contract/verify.py --input dist/dedicated --mtmod /path/to
 ```
 
 The check uses an isolated ephemeral signing key, verifies the release signature and inventory, compares packaged binaries with the legacy sources, and exercises the launcher against a synthetic entrypoint. The checked-in keyring contains the publisher public key data. The matching private key is supplied only to the workflow's signing step.
+
+## Rotate the publisher keyring
+
+Obtain and verify the initial [release keyring](../release/federation/keyring.json) and [policy authority public key](../release/federation/policy-authority.pub.pem) through a trusted publisher channel. Pin both locally. The publisher holds the private policy authority key separately from the release signing key.
+
+When the publisher issues a new keyring and its detached policy signature, apply the update against your existing public pin.
+
+```sh
+mtpm trust rotate --current trusted-keyring.json \
+  --candidate new-keyring.json --signature new-keyring.sig \
+  --authority policy-authority.pub.pem
+```
+
+The command verifies the policy signature and requires a newer revision before replacing the local keyring. Use the updated local keyring for subsequent installs and release verification.
