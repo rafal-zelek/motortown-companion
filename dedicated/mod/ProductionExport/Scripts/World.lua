@@ -1,4 +1,4 @@
--- Read-only helpers over game objects, shared by telemetry and auto-repair.
+-- Read-only helpers over game objects, shared by the features.
 local World = {}
 
 function World.valid(obj) return obj and obj:IsValid() end
@@ -28,6 +28,20 @@ function World.seat(character)
     local vehicle = valid(seat) and seat:GetOwner() or nil
     if valid(vehicle) and not vehicle:IsA("/Script/MotorTown.MTVehicle") then vehicle=nil end
     return vehicle, valid(vehicle) and seat.SeatType == 1
+end
+
+-- Hitched trailers by the address of the vehicle which pulls them.
+function World.trailers(state)
+    local trailers = {}
+    for i=1,#state.Vehicles do
+        local v = state.Vehicles[i]
+        if valid(v) and valid(v.Net_Tractor) then
+            local id = v.Net_Tractor:GetAddress()
+            trailers[id] = trailers[id] or {}
+            table.insert(trailers[id],v)
+        end
+    end
+    return trailers
 end
 
 -- Company vehicles currently driven by the game's AI. The id is stable across ticks.

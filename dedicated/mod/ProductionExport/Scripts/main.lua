@@ -13,6 +13,9 @@ end
 if context.features.auto_repair == true then
     start("auto-repair", function() require("AutoRepair").start() end)
 end
+if context.features.stuck_log == true then
+    start("stuck log", function() require("StuckLog").start() end)
+end
 if context.features.resume == true then
     start("resume", function() require("Checkpoint").start(log.note) end)
 end

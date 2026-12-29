@@ -1,6 +1,6 @@
 # Production Export, the dedicated server mod
 
-`rafal.production-export` is a server-side Lua mod for Motor Town dedicated servers. It exports live production, shipping and vehicle data, can repair company vehicles and can restore fleets after a restart. It is distributed only through [MotorTown Mod Federation](https://github.com/rafal-zelek/motortown-mod-federation), whose host loads the mod and supplies its settings.
+`rafal.production-export` is a server-side Lua mod for Motor Town dedicated servers. It exports live production, shipping and vehicle data, can repair company vehicles, can restore fleets after a restart and can log where AI trucks get stuck. It is distributed only through [MotorTown Mod Federation](https://github.com/rafal-zelek/motortown-mod-federation), whose host loads the mod and supplies its settings.
 
 ## Install
 
@@ -38,8 +38,12 @@ A Cargo service that reads the old `production-export/` directory must be pointe
 | feature `telemetry` | `true` | Writes production, shipping, driver and cargo-reward files. |
 | feature `auto_repair` | `false` | Requests maintenance, billed by the game, for AI company vehicles in low condition. Works without `telemetry`. |
 | feature `resume` | `false` | Saves player fleets and restores them after a restart. |
+| feature `stuck_log` | `false` | Logs where AI trucks get stuck. Only observes; see [Finding where AI trucks get stuck](#finding-where-ai-trucks-get-stuck). |
 | config `auto_repair.threshold` | `0.10` | Remaining condition, 0 to 1, at or below which a vehicle is repaired. |
 | config `resume.checkpoint_interval` | `5` | Whole seconds between fleet samples, 5 to 300. |
+| config `stuck_log.interval_seconds` | `3` | Whole seconds between truck samples, 1 to 60. |
+| config `stuck_log.window_seconds` | `45` | Whole seconds without progress that make a truck stuck, 10 to 600 and at least three intervals. |
+| config `stuck_log.radius_m` | `3` | Metres within which a truck counts as not moving, 0.5 to 50. |
 
 ## Data directory
 
@@ -53,6 +57,7 @@ The mod keeps every runtime file directly in `<game-root>/mtmod/data/rafal.produ
 | `shipping-0.tsv`, `shipping-1.tsv` | `telemetry` | Delivery orders and company receipts, written alternately. |
 | `drivers-0.tsv`, `drivers-1.tsv` | `telemetry` | Player and AI vehicle positions and loads, written alternately. |
 | `cargo-rewards.tsv`, `cargo-rewards.tsv.previous` | `telemetry` | Player cargo reward amounts, rotated at 512 KiB. |
+| `stuck-events.tsv`, `stuck-events.tsv.previous` | `stuck_log` | Stuck AI trucks, rotated at 512 KiB. |
 | `fleet-<world>-<player>-0`, `-1`, `-slow` (and `.tmp` while writing) | `resume` | Fleet checkpoints. Keep these across updates. |
 | `resume-request`, `resume-<token>`, `resume.tmp`, `admin.lock` | `resume-all.sh` and `resume` | Operator resume request and its reply. |
 | `write-test` | `resume` | Created and removed at startup and when no checkpoint is found for a player. |
@@ -80,6 +85,54 @@ Resuming stops ten minutes after it begins; vehicles not restored stay saved for
 
 ```sh
 dedicated/resume-all.sh <game-root>/mtmod/data/rafal.production-export
+```
+
+## Finding where AI trucks get stuck
+
+The `stuck_log` feature records where and in what state AI company trucks stop making progress. It only observes: it reads the game and writes a file, and never moves, repairs or steers anything.
+
+Turn it on in the server profile, the settings file that `mtpm` uses. Then stop the server, run `mtpm install --file server.toml` and start it again. The `config` table is optional; these are the defaults.
+
+```toml
+[dependencies."rafal.production-export".features]
+stuck_log = true
+
+[dependencies."rafal.production-export".config.stuck_log]
+interval_seconds = 3
+window_seconds = 45
+radius_m = 3
+```
+
+The file is `stuck-events.tsv` in the [data directory](#data-directory). A truck is stuck when it has a route and stayed within `radius_m` for `window_seconds`. That writes one `stuck` line. One `recovered` line with the same `event` follows when the truck is more than `radius_m` away from that place, or is no longer driven by the AI. A server stop leaves events without a `recovered` line. A `heartbeat` line comes at the start and every ten minutes, so a file with only heartbeats means that nothing got stuck. Buses are ignored.
+
+The first line names the columns. A column that does not apply, or that this game build does not provide, is empty; `production-probe.log` names each value that could not be read once. Positions are in game units, centimetres.
+
+| Column | Content |
+| --- | --- |
+| `record` | `stuck`, `recovered` or `heartbeat`. |
+| `time` | Unix time in seconds. |
+| `event` | Id shared by a `stuck` line and its `recovered` line. |
+| `duration_s`, `reason`, `moved_m` | `recovered` only: seconds since the `stuck` line, `moved` or `gone`, and metres from the place. A large `moved_m` suggests that the game or a player moved the truck. With `gone`, the other values are the last ones seen. |
+| `vehicle`, `class` | `ai:<company>:<vehicle>` as in `drivers-*.tsv`, and the vehicle class. |
+| `x`, `y`, `z`, `heading` | Position, and yaw in degrees. |
+| `speed_kmh`, `throttle`, `brake`, `steer` | Speed, and the control inputs as the game stores them. |
+| `state` | Raw company vehicle state. According to community type dumps: 0 spawnable, 1 idle, 2 on route, 3 stuck, 4 problem, 5 in use. |
+| `route`, `route_point` | Name of the route and index of the current point. |
+| `destination_m` | Metres to the truck's current destination. |
+| `lod` | Raw vehicle level of detail. |
+| `movement_owner` | `1` if a player's connection owns the truck's movement, else `0`. |
+| `player_m` | Metres to the nearest player, empty if there is none. |
+| `trailers` | `id,class,x,y,z,heading,angle` for each trailer, separated by `;`. The angle, in degrees, is to the vehicle in front, 0 when straight. |
+| `path` | `stuck` only: `-seconds:x,y,z` one window, two thirds and one third of a window earlier, separated by `;`. |
+| `frame_ms` | `stuck` and `heartbeat`: length of the current server frame. |
+| `trucks`, `stuck`, `no_route` | `heartbeat` only: AI vehicles observed, those stuck now, and those without a route, which are never reported as stuck. |
+
+No state for loading, unloading or waiting is known, so a truck that takes longer than the window at a dock is logged too. Those lines should have a small `destination_m`. This lists the 25 m squares with the most events more than 50 m from the destination: the count, then x and y of the square's corner.
+
+```sh
+cd <game-root>/mtmod/data/rafal.production-export
+awk -F'\t' '$1 == "stuck" && ($20 == "" || $20 > 50) {n[int($9/2500+1e4)-1e4 " " int($10/2500+1e4)-1e4]++}
+  END {for (k in n) {split(k, c, " "); print n[k], c[1]*2500, c[2]*2500}}' stuck-events.tsv | sort -rn | head
 ```
 
 ## Cargo HTTP service
