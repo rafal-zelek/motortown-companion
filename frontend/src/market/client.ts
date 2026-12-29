@@ -45,11 +45,16 @@ export async function readMarketStatus(
   if (!response.ok) throw Error("Market status unavailable");
   const status = await response.json();
   if (status?.protocolVersion !== 1) throw Error("Unsupported Market protocol");
+  const timestamp = (at: unknown) =>
+    at === null || (typeof at === "number" && Number.isFinite(at) && at >= 0);
   if (
+    !timestamp(status.observedAt) ||
     typeof status.serverId !== "string" ||
     !status.serverId ||
     !features.every(
-      (key) => typeof status.capabilities?.[key]?.available === "boolean",
+      (key) =>
+        typeof status.capabilities?.[key]?.available === "boolean" &&
+        timestamp(status.capabilities[key].observedAt),
     )
   )
     throw Error("Invalid Market status");
@@ -61,14 +66,13 @@ export async function readMarketProfile(signal: AbortSignal) {
     serverId: "",
     base: marketBase(import.meta.env.VITE_MARKET_URL || "/api/market/"),
   });
-  if (import.meta.env.MODE === "static") return hosted();
+  if (import.meta.env.DEV || import.meta.env.MODE === "static") return hosted();
   const response = await fetch("/api/market-profile", {
     cache: "no-store",
     signal,
   });
   if (
     response.status === 404 ||
-    (import.meta.env.DEV && response.status === 502) ||
     (response.ok && response.headers.get("content-type")?.includes("text/html"))
   ) {
     return hosted();
