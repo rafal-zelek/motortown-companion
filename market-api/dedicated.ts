@@ -58,13 +58,18 @@ async function sampleShipping(): Promise<Shipping | undefined> {
   }
 }
 
+function fresh<T extends { observedAt: number }>(frame?: T) {
+  if (!frame) return undefined;
+  const age = Date.now() / 1000 - frame.observedAt;
+  return age >= -2 && age <= 40 ? frame : undefined;
+}
+
 // Retain a supplemental frame only inside the same freshness window as the exporter.
 function recent<T extends { observedAt: number }>(load: () => Promise<T | undefined>) {
   let previous: T | undefined;
   return async () => {
-    previous = await load() ?? previous;
-    if (previous && Date.now() / 1000 - previous.observedAt <= 40) return previous;
-    previous = undefined;
+    previous = fresh(await load() ?? previous);
+    return previous;
   };
 }
 const currentProduction = recent(sampleProduction);
@@ -74,7 +79,7 @@ async function sample(): Promise<Snapshot> {
   const key = process.env.MOTORTOWN_API_KEY;
   if (!key || !process.env.MOTORTOWN_API_URL)
     throw Error("Game API unconfigured");
-  const [production, shipping, res] = await Promise.all([currentProduction(), currentShipping(), fetch(
+  const [productionSample, shippingSample, res] = await Promise.all([currentProduction(), currentShipping(), fetch(
     new URL("/delivery/sites", process.env.MOTORTOWN_API_URL),
     {
       headers: { "X-API-Key": key },
@@ -88,6 +93,8 @@ async function sample(): Promise<Snapshot> {
     data: Record<string, Site>;
   };
   if (!reply.succeeded || !reply.data) throw Error("Invalid game response");
+  const production = fresh(productionSample);
+  const shipping = fresh(shippingSample);
   const Points: Snapshot["Points"] = {};
   const Orders: Snapshot["Orders"] = [];
   const seen = new Set<number>();

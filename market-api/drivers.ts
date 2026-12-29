@@ -77,6 +77,11 @@ async function companyDrivers(frame: DriverFrame): Promise<DriverFrame> {
   }
 }
 
+function freshCargoFrame(frame: DriverFrame) {
+  const age = Date.now()/1000 - frame.observedAt;
+  return age >= -2 && age < 20;
+}
+
 async function sampleDrivers(): Promise<DriverFrame> {
   const origin = process.env.MOTORTOWN_PRODUCTION_URL;
   if (!origin) return officialPlayers();
@@ -84,8 +89,10 @@ async function sampleDrivers(): Promise<DriverFrame> {
     const response = await fetch(new URL("/cargo/drivers", origin), {redirect:"error", signal:AbortSignal.timeout(3000)});
     if (response.ok) {
       const frame = await response.json() as DriverFrame;
-      const age = Date.now()/1000 - frame.observedAt;
-      if (age >= -2 && age < 20 && Array.isArray(frame.drivers)) return companyDrivers(frame);
+      if (freshCargoFrame(frame) && Array.isArray(frame.drivers)) {
+        const roster = await companyDrivers(frame);
+        if (freshCargoFrame(roster)) return roster;
+      }
     }
   } catch {
     // When the exporter is offline, the game's player list still supplies live positions.
@@ -98,7 +105,7 @@ export function driverFeed() {
   let sampledAt = 0;
   let pending: Promise<DriverFrame> | undefined;
   return async () => {
-    if (cached && Date.now() - sampledAt < 2000) return cached;
+    if (cached && Date.now() - sampledAt < 2000 && freshCargoFrame(cached)) return cached;
     pending ??= sampleDrivers().then(frame => {
       if (frame.coverage === "players" && cached) {
         const elapsed = frame.observedAt - cached.observedAt;
