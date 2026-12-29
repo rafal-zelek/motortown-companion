@@ -2,19 +2,15 @@
 package.path = "mod/ProductionExport/Scripts/?.lua;" .. package.path
 local assert_equal = function(a,b) assert(a==b,tostring(a).." ~= "..tostring(b)) end
 local temp=assert(arg[1]).."/"
-local open,remove,rename=io.open,os.remove,os.rename
-local function path(p) return p:gsub("^Z:/runtime/fleet%-checkpoints/",temp) end
-io.open=function(p,m) return open(path(p),m) end
-os.remove=function(p) return remove(path(p)) end
-os.rename=function(p,q) return rename(path(p),path(q)) end
 local now=1000
 os.time=function() return now end
 local G=function(n) return {A=n,B=0,C=0,D=0} end
 local obj=function(v) v.IsValid=function() return true end;return v end
 local str=function(v) return {ToString=function() return v end} end
+mtmod_context={features={resume=true},config={resume={checkpoint_interval=5}},data_root=arg[1]}
 local owner,company=G(7),G(8)
 local ps=obj({CharacterGuid=owner,OwnCompanyGuid=company,Character=obj({})})
-local pc=obj({PlayerState=ps})
+local pc=obj({PlayerState=ps,GetAddress=function() return 70 end})
 function ps:GetPlayerController() return pc end
 function ps:GetAddress() return 7 end
 local class=obj({GetFName=function() return str('CaravanTrailer_C') end})
@@ -60,17 +56,17 @@ state.PlayerArray={};tick()
 point.ExcludedLoadDestinationGuids={G(23)};v.VehicleState=1
 state.PlayerArray={ps};tick=load();tick();now=now+13;tick()
 assert_equal(handoffs,1)
--- Without a company, use the actual controller plus character/account from the
--- official authenticated player list. Actor absence alone cannot authorize spawn.
+-- Without a company, the account comes from a vehicle stamped by the game which
+-- this live controller uses. Actor absence alone cannot authorize a spawn.
 state.PlayerArray={};tick()
 state.Net_WorldGuid=G(42);state.PlayerArray={ps};state.Vehicles={camper}
 state.Net_CompanySystem.Server_Companies={}
 tick();state.PlayerArray={};tick()
 state.PlayerArray={ps};state.Vehicles={};tick=load();tick();now=now+13;tick()
 assert_equal(spawns,1)
-local ident=assert(io.open(temp.."identities","w"))
-ident:write(now,"\n00000007000000000000000000000000 steam7\n");ident:close()
-tick();assert_equal(spawns,2)
+state.Vehicles={vehicle(13,0)};tick();assert_equal(spawns,1)
+local truck=vehicle(13,0);truck.Server_LastPlayerController=pc
+state.Vehicles={truck};tick();assert_equal(spawns,2)
 -- A different world must not import the first world's worker or camper.
 state.Net_WorldGuid=G(77);state.Vehicles={actor};tick();now=now+18;tick()
 assert_equal(handoffs,1);assert_equal(spawns,2)

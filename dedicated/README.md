@@ -1,86 +1,87 @@
-# Dedicated server integration
+# Production Export, the dedicated server mod
 
-Each ZIP includes the private Cargo HTTP service, server Lua scripts, a compiled Windows x64 sampler, UE4SS v4.0.0 (MIT notice in Win64/ue4ss/LICENSE), and the build identity/checksums in manifest.json. The game and its data are supplied by the operator.
+`rafal.production-export` is a server-side Lua mod for Motor Town dedicated servers. It exports live production, shipping and vehicle data, can repair company vehicles and can restore fleets after a restart. It is distributed only through [MotorTown Mod Federation](https://github.com/rafal-zelek/motortown-mod-federation), whose host loads the mod and supplies its settings.
 
-Build from the repository root with Python 3.11+, Bash and x86_64-w64-mingw32-g++:
+## Install
 
-```sh
-python3 dedicated/package.py --version 1.0.0 --loader dist/UE4SS_v4.0.0.zip --output dist/dedicated
-```
-
-The loader archive is the same pinned upstream asset the Companion uses. The build checks its SHA-256 before extraction and selects the required files explicitly.
-
-## Installation under Wine on Linux
-
-Stop the dedicated process. Use a clean game installation at /runtime/server. Install the contents of the package's Win64 under /runtime/server/MotorTown/Binaries/Win64. Replace the entire ue4ss directory when upgrading or changing flavor. Persist /runtime/fleet-checkpoints with mode 0700 owned by the game process. Provide writable /runtime/production-export, the Wine Z: mapping to / and the native dwmapi override used by UE4SS. Run the game from /runtime/server under the supplied Python checkpoint-entrypoint.py, passing the normal Wine command and its arguments. The game runs independently of Cargo HTTP, Market and Companion.
-
-Set MT_ENABLE_RESUME=1 for fleet checkpoints, reconnect recovery and local admin requests sent with bash resume-all.sh. Set MT_ENABLE_AUTO_REPAIR=1 to request game-billed maintenance when an eligible AI vehicle reaches the existing 10% threshold. Both default off and take effect on startup. Mount only /runtime/production-export at /production read-only in the Cargo process. Keep checkpoint files, code and game process permissions exclusive to the operator/game identity.
-
-Run `python3 cargo-api/cargo_http.py` with Python 3.11+ in the private operator network. It listens on 127.0.0.1:8000 by default. For a container, set MT_CARGO_BIND=0.0.0.0 only on an operator-private network that limits ingress to Market. Mount /config/DedicatedServerConfig.json read-only and set MT_WEB_API_URL to the trusted official game HTTP origin (default http://motortown-api:8080). GET /cargo/sites and /cargo/sites/{guid} use this origin. GET /cargo/drivers, /cargo/shipping, /cargo/production and /cargo/native read exporter snapshots. Failed or stale telemetry yields 503. Cargo HTTP has no action routes. Only Market needs network access to this service.
-
-## Flavors
-
-Prod loads the shipped native DLL once at exporter startup. Both loader reload switches and debug consoles are disabled. The package contains only the ProductionExport mod. Mount production code read-only and update at a planned process restart.
-
-Dev enables the manual loader shortcut and ships a separate watcher so a complete Lua update can be installed before reload. Run commands locally under the operator identity inside the server environment. Pipe a tar of the five files in the packaged ProductionExport/Scripts directory (bare filenames) to `python3 dev/reload.py lua`. On error it restores the prior files and requests a fresh acknowledgement. To return to an older acknowledged version, submit its five files again. For native development, compile the sampler with `bash dedicated/mod/ProductionNative/build.sh OUTPUT BUILD_ID` in the source checkout (32 lowercase hex digits). Send the DLL on stdin to `python3 dev/reload.py native SHA256 BUILD_ID`. Activation waits for an updated sample from that build. On timeout it restores the previous selector. To revert later, resubmit the known-good DLL and ID. Private runtime data under /runtime/production-native is used only by dev. Production can read the same telemetry with that directory absent.
-
-## Offline verification
-
-The dedicated-integration workflow builds both ZIPs, verifies package identities and policies, exercises both sampled native selection paths and Lua watcher callbacks through Lua 5.4 test doubles, and runs the checkpoint RPC fixtures. The operator-command test stages actual Lua tarstreams and native libraries, drives the packaged watcher with test scheduling callbacks, and checks acknowledgement and rollback in the same Lua process. It compiles the sampler source with a POSIX file/PID adapter for this host test. Its additional Wine smoke test opens each packaged sampler with an actual Windows Lua 5.4 process, attempts a native replacement, and checks the process ID, sampled build and rollback. In-game verification additionally requires a separately installed Motor Town dedicated server with the matching game build.
-
-## Federation payload
-
-The same build also writes `OUTPUT/federation/`. Set `MTMOD_SIGNING_KEY_FILE`
-to the external publisher key and `MTMOD_TRUSTED_KEYRING` to
-`release/federation/keyring.json` once. Choose one bundle command after the
-dedicated build.
+Follow [Getting started](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/getting-started.md#server-operator) to set up `mtpm`, the server profile and the publisher keyring. With the server stopped, run:
 
 ```sh
-mtmod bundle dist/dedicated/federation --snapshot
-mtmod bundle dist/dedicated/federation --tag v1.4.0-rc.2 --previous-release auto
+mtpm add https://github.com/rafal-zelek/motortown-companion/dedicated@1.0.0 \
+  --file server.toml --keyring trusted.json --feature auto_repair=true
 ```
 
-To promote an RC, check out its source commit and reuse its verified payload.
+Replace `1.0.0` with a published version. The keyring of this repository is [`release/federation/keyring.json`](../release/federation/keyring.json); confirm its key through an independent channel as described in [Release trust](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/trust.md). [`policy-authority.pub.pem`](../release/federation/policy-authority.pub.pem) beside it is the public key to pin for later `mtpm trust rotate --authority` updates.
+
+## Settings
+
+[`creator-release.toml`](../creator-release.toml) defines the settings, their defaults and the mod version. Set them with `--feature` and `--config`, or in the server profile. Changes take effect on restart.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| feature `telemetry` | `true` | Writes production, shipping, driver and cargo-reward files. |
+| feature `auto_repair` | `false` | Requests maintenance, billed by the game, for AI company vehicles in low condition. Works without `telemetry`. |
+| feature `resume` | `false` | Saves player fleets and restores them after a restart. |
+| config `auto_repair.threshold` | `0.10` | Remaining condition, 0 to 1, at or below which a vehicle is repaired. |
+| config `resume.checkpoint_interval` | `5` | Whole seconds between fleet samples, 5 to 300. |
+
+## Data directory
+
+The mod keeps every runtime file directly in `<game-root>/mtmod/data/rafal.production-export/`, the data directory that Federation supplies. `mtpm` creates it. The mod cannot create directories, so it must exist and be writable by the game process. If it is missing or read-only the mod logs that once per kind of output, keeps running (auto-repair still works) and retries the writes.
+
+| File | Written by | Content |
+| --- | --- | --- |
+| `production-0.tsv`, `production-1.tsv` | `telemetry` | Delivery site production, written alternately. |
+| `shipping-0.tsv`, `shipping-1.tsv` | `telemetry` | Delivery orders and company receipts, written alternately. |
+| `drivers-0.tsv`, `drivers-1.tsv` | `telemetry` | Player and AI vehicle positions and loads, written alternately. |
+| `cargo-rewards.tsv`, `cargo-rewards.tsv.previous` | `telemetry` | Player cargo reward amounts, rotated at 512 KiB. |
+| `fleet-<world>-<player>-0`, `-1` (and `.tmp` while writing) | `resume` | Fleet checkpoints. Keep these across updates. |
+| `resume-request`, `resume-<token>`, `resume.tmp`, `admin.lock` | `resume-all.sh` and `resume` | Operator resume request and its reply. |
+| `write-test` | `resume` | Created and removed at startup to check that the directory is writable. |
+| `production-probe.log`, `production-probe.log.previous` | always | Mod log, rotated at 512 KiB. |
+
+Checkpoints contain player data. Limit the directory to the account that runs the game and the tools you trust with that data, and let only one server write to it.
+
+### Move checkpoints from the former layout
+
+Earlier builds kept checkpoints in a `fleet-checkpoints/` directory under their runtime directory (by default `Z:/runtime` as the game saw it). No tool moves them. To keep saved fleets:
+
+1. Stop the server.
+2. Move the `fleet-*` files from the old `fleet-checkpoints/` directory into the data directory, without renaming or editing them. Make sure the game account can write them.
+3. Start the server.
+
+Do this before the first start of the new version. A server started without the files records the fleets it sees as new checkpoints.
+
+## Fleet checkpoints
+
+With `resume` enabled the mod saves fleets from inside the game process. Each player's fleet is sampled every `checkpoint_interval` seconds and written only when it changed. A killed or stopped server resumes from the last sample, so up to one interval of changes can be lost. Data is handed to the operating system without an fsync; a power or kernel failure can lose more.
+
+Two generations are kept per character and world. If neither can be read, or a file uses another format version, the mod logs it once, leaves the files alone and neither saves nor resumes that player. Move the named files away to start over.
+
+Resuming requires the platform account behind the live controller, read from the player's own company or from a vehicle of that character which the controller is using. Without it, or when sources disagree, nothing is requested and the saved fleet is kept. A player without a company may therefore have to use one of their own vehicles before missing trailers return.
+
+`resume-all.sh` asks a running server to resume all online players and prints the reply. Run it on the server host with the data directory as its argument (needs `flock` and `python`):
 
 ```sh
-mtmod bundle --from-candidate v1.4.0-rc.2 --tag v1.4.0 \
-  --previous-release auto --output dist/dedicated/federation/release
+dedicated/resume-all.sh <game-root>/mtmod/data/rafal.production-export
 ```
 
-The stable package version comes from `creator-release.toml`. Upload signed
-snapshots as CI artifacts. After publishing the matching Companion tag and
-commit, attach a signed RC or stable bundle with
-`mtmod publish dist/dedicated/federation/release --to github`.
+## Cargo HTTP service
 
-The Federation payload contains five domain Lua modules, the native sampler and
-the private Cargo/checkpoint tools. The shared host owns the loader and
-registration. Federation production cutover requires a reload-free startup and
-operation verified on the actual Motor Town dedicated server. Continue using the
-conventional production ZIP until that verification is complete.
+`cargo-api/` is an optional read-only HTTP service, separate from the mod package, that turns the exported files into JSON for [Market API](../market-api/README.md). Run it from a checkout of the release tag with Python 3.11+:
 
-The host supplies `mtmod_context.features`, `mtmod_context.config`, and
-Wine-visible `mod_root`, `game_root`, `runtime_root` before executing
-`Scripts/main.lua`. It must add the installed `Scripts/?.lua` to this mod's Lua
-search path and create the writable state directories described above. For this
-native sampler, `runtime_root` is `Z:/runtime` (the native output path is fixed).
-The host reads `mtmod/config/rafal.production-export.json` at the game root:
-
-```json
-{"features":{"resume":false,"auto_repair":false},"config":{"auto_repair":{"threshold":0.1}}}
+```sh
+MT_CARGO_DATA_DIR=<game-root>/mtmod/data/rafal.production-export python3 dedicated/cargo-api/cargo_http.py
 ```
 
-Run the installed `checkpoint-entrypoint.py` from that game root, passing the
-usual Wine command. It reads the same effective JSON, including UTF-8 BOM output
-from Windows tools. When the file is absent, conventional deployments retain the
-`MT_ENABLE_RESUME` / `MT_ENABLE_AUTO_REPAIR` environment behavior. A present,
-invalid configuration fails rather than silently using environment values.
-The repair threshold is the remaining-condition fraction, inclusive after
-float32 conversion. The game performs maintenance and billing. The checkpoint
-wrapper reads `resume` at process startup. Restart that wrapper and the game
-together for a change to this setting.
+It listens on `127.0.0.1:8000`. `MT_CARGO_BIND` changes the address; there is no authentication, so expose it only to Market. `MT_CARGO_DATA_DIR` is required and names the mod's data directory `<game-root>/mtmod/data/<mod-id>` as the service sees it; the service only reads it. `/cargo/sites` also needs the game's `/config/DedicatedServerConfig.json` and Web API at `MT_WEB_API_URL`. Failed or stale telemetry returns 503.
 
-Test the handoff on a clean staging copy with the game stopped. Preserve the
-conventional loader, proxy, mod directories, and registration settings outside
-that copy while Federation installs its own runtime. Run only one exporter
-against a given telemetry and checkpoint directory. Preserve that state
-through cutover.
+## Development
+
+Federation bundles `mod/ProductionExport/` as it is; there is no build step. The [Build and release](../.github/workflows/manual.yml) workflow passes that directory to Federation's [reusable workflow](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/github-actions.md), which signs the mod and attaches it to the Companion Release as `mtmod-federation.zip`. When the mod changes, raise `[mod] version` in `creator-release.toml`.
+
+Run the offline tests from the repository root. They use Lua test doubles, not the game:
+
+```sh
+uv run --no-project --with lupa==2.9 python dedicated/tests/verify.py
+```

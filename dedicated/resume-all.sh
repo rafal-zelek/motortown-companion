@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Run locally as the operator with private checkpoint-directory access.
+# Run locally as the operator with private access to the mod's data directory.
+# Usage: resume-all.sh <game-root>/mtmod/data/<mod-id>
 set -euo pipefail
-dir=/runtime/fleet-checkpoints
+dir=${1:?usage: resume-all.sh <game-root>/mtmod/data/<mod-id>}
 exec 9>"$dir/admin.lock"
 flock -n 9 || { echo "Another resume request is running" >&2; exit 1; }
 token=$(python -c "import uuid;print(uuid.uuid4().hex)")

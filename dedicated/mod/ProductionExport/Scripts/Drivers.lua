@@ -1,29 +1,13 @@
 -- Only server-side actor state; route jobs and vehicle ownership are not manifests.
-local runtime = rawget(_G, "mtmod_context") and mtmod_context.runtime_root or "Z:/runtime"
-local base = runtime .. "/production-export/drivers-"
+local _, root = require("Context")()
+local log = require("Log")
+local World = require("World")
+local valid, clean = World.valid, World.clean
+local base = root .. "/drivers-"
 local revision = 0
-local context = rawget(_G, "mtmod_context")
-local config = context and {
-    auto_repair = context.features.auto_repair,
-    repair_threshold = context.config.auto_repair.threshold,
-} or {auto_repair = os.getenv("MT_ENABLE_AUTO_REPAIR") == "1", repair_threshold = 0.1}
-local autoRepair = config.auto_repair == true
-local repairThreshold = config.repair_threshold or 0.1
-assert(type(repairThreshold) == "number" and repairThreshold >= 0 and repairThreshold <= 1,
-    "repair_threshold must be between 0 and 1")
--- Compare with the float32 value used by the game (including the boundary).
-repairThreshold = string.unpack("f", string.pack("f", repairThreshold))
-
-local function valid(obj)
-    return obj and obj:IsValid()
-end
 
 local function vehicleName(v)
     return (v:GetClass():GetFName():ToString():gsub("_C$", ""):gsub("^BP_", ""):gsub("_BP$", ""))
-end
-
-local function clean(v)
-    return (tostring(v):gsub("[%c]", " "))
 end
 
 local function addActor(items, seen, actor)
@@ -82,10 +66,8 @@ end
 local function player(rows, ps, origin, trailers, humanDrivers)
     local character = ps.Character
     if not valid(character) then return end
-    local seat = character.Net_Seat
-    local vehicle = valid(seat) and seat:GetOwner() or nil
-    if valid(vehicle) and not vehicle:IsA("/Script/MotorTown.MTVehicle") then vehicle=nil end
-    if valid(vehicle) and seat.SeatType == 1 then humanDrivers[vehicle:GetAddress()] = true end
+    local vehicle, driving = World.seat(character)
+    if driving then humanDrivers[vehicle:GetAddress()] = true end
     local actor = valid(vehicle) and vehicle or character
     local model = ps.VehicleKey:ToString()
     if model == "None" or model == "" then model = nil end
@@ -106,57 +88,15 @@ local function dailyRows(rows, id, days)
     end
 end
 
--- One request per low-condition episode. The game performs maintenance and billing.
-local repairPending = {}
-local function serviceCompanyVehicle(company, entry, vehicle, id, note)
-    local condition = vehicle.NetLC_VehicleState.Condition
-    if type(condition) ~= "number" or not (condition >= 0 and condition <= 1) then return end
-    if condition > repairThreshold then -- 0.1 rounded to the game's float32
-        if repairPending[id] then
-            repairPending[id] = nil
-            note(string.format("auto-repair recovered %s condition=%.4f", id, condition))
-        end
-        return
-    end
-    if repairPending[id] then return end
-    local pc = company.OwnerPC
-    if not valid(pc) or not valid(pc.PlayerState) then return end
-    local owner, player = company.OwnerCharacterId.CharacterGuid, pc.PlayerState.CharacterGuid
-    if (owner.A | owner.B | owner.C | owner.D) == 0 or owner.A ~= player.A or owner.B ~= player.B
-        or owner.C ~= player.C or owner.D ~= player.D then return end
-    repairPending[id] = true
-    note(string.format("auto-repair requested %s condition=%.4f", id, condition))
-    pc:ServerMaintenanceCompanyVehicle(company.Guid, entry.VehicleId)
+local function companyDrivers(rows, state, origin, trailers, humanDrivers)
+    World.aiVehicles(state, humanDrivers, function(company, entry, v, id)
+        actorRow(rows, {id=id,kind="ai",name="AI · " .. company.Settings.Name:ToString(),
+            vehicleName=entry.VehicleKey:ToString()},v,v,nil,origin,trailers)
+        dailyRows(rows, id, entry.DailyStats)
+    end)
 end
 
-local function companyDrivers(rows, state, origin, trailers, humanDrivers, note)
-    local system = state.Net_CompanySystem
-    if not valid(system) then return end
-    for i=1,#system.Server_Companies do
-        local company = system.Server_Companies[i]
-        if not company.bDeactivated then
-            local g = company.Guid
-            local companyId = string.format("%08X%08X%08X%08X",g.A & 0xffffffff,g.B & 0xffffffff,g.C & 0xffffffff,g.D & 0xffffffff)
-            for n=1,#company.Vehicles do
-                local entry = company.Vehicles[n]
-                local v = entry.VehicleActor
-                if valid(v) and not humanDrivers[v:GetAddress()] and valid(v.Controller)
-                    and v.Controller:IsA("/Script/MotorTown.MTVehicleAIController") then
-                    local id = "ai:" .. companyId .. ":" .. entry.VehicleId
-                    actorRow(rows, {id=id,kind="ai",name="AI · " .. company.Settings.Name:ToString(),
-                        vehicleName=entry.VehicleKey:ToString()},v,v,nil,origin,trailers)
-                    dailyRows(rows, id, entry.DailyStats)
-                    if autoRepair then
-                        local ok, err = pcall(serviceCompanyVehicle, company, entry, v, id, note)
-                        if not ok then note("auto-repair error " .. id .. " " .. tostring(err)) end
-                    end
-                end
-            end
-        end
-    end
-end
-
-local function read(note)
+local function read()
     local state = FindFirstOf("MotorTownGameState")
     if not valid(state) or not valid(state.Net_DeliverySystem) then return end
     local statics = StaticFindObject("/Script/Engine.Default__GameplayStatics")
@@ -170,25 +110,15 @@ local function read(note)
             table.insert(trailers[id],v)
         end
     end
-    for i=1,#state.PlayerArray do
-        local ps = state.PlayerArray[i]
-        if valid(ps) and not (ps.bIsABot == true or ps.bIsABot == 1) then player(rows,ps,origin,trailers,humanDrivers) end
-    end
-    companyDrivers(rows, state, origin, trailers, humanDrivers, note)
+    World.humanPlayers(state, function(ps) player(rows,ps,origin,trailers,humanDrivers) end)
+    companyDrivers(rows, state, origin, trailers, humanDrivers)
     revision = revision + 1
-    local file = assert(io.open(base .. revision%2 .. ".tsv", "w"))
-    file:write("time\t",os.time(),"\n")
-    for _, row in ipairs(rows) do file:write(row,"\n") end
-    file:write("end\t",#rows,"\n")
-    file:close()
+    log.export("drivers", function()
+        log.write(base .. revision%2 .. ".tsv", "w", "time\t", os.time(), "\n",
+            #rows > 0 and table.concat(rows,"\n") .. "\n" or "", "end\t", #rows, "\n")
+    end)
 end
 
-return function(note)
-    if autoRepair then note(string.format("auto-repair enabled threshold=%.6g%% billing=game-maintenance", repairThreshold * 100)) end
-    local lastError
-    LoopInGameThreadWithDelay(3000,function()
-        local ok, err = pcall(read, note)
-        if not ok and err ~= lastError then note("drivers: " .. tostring(err)) end
-        lastError = not ok and err or nil
-    end)
+return function()
+    LoopInGameThreadWithDelay(3000, function() log.guarded("drivers", read) end)
 end

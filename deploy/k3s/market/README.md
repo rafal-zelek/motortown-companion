@@ -74,7 +74,6 @@ Zachowaj próbki poza Git, mogą zawierać dane graczy. Niezgodne capabilities, 
 | GPS i klient               | Na testowym Windows sprawdź start offline, instalację/aktualizację/usunięcie integracji i waypoint z telefonu. Zweryfikuj podział danych po zmianie serwera oraz Santa’s Cabin.                         |
 | Trwałość                   | Zapisz wersje i stan historii, zrestartuj wyłącznie kolektor testowy, zamknij wszystkie przeglądarki; po kolejnym interwale potwierdź przyrost próbek.                                                  |
 
-Jeżeli wymagane są akcje resume/auto-repair albo wymiana prod/dev, użyj odrębnego dedyka z kopią świata i osobnym runtime.
 Porównanie odczytów działającego dedyka nie wymaga wymiany jego modów. Niedostępny przypadek oznacz jako niezweryfikowany.
 
 ## Przełączenie kolektora i wejścia LAN
@@ -106,40 +105,3 @@ Porównanie odczytów działającego dedyka nie wymaga wymiany jego modów. Nied
 1. Uruchom poprzedniego pisarza, potwierdź rekordy sprzed i po przełączeniu oraz nowe obserwacje. Przywróć poprzedni ingress/proxy i DNS.
    W przypadku błędu walidacji zachowaj obie kopie i wyłączonych pisarzy do uzgodnienia, który snapshot można odtworzyć.
    Usunięcie releasu Helm nie usuwa zewnętrznego claimu. Zachowaj go przez odbiór.
-
-## Późniejsze wdrożenie paczki dedyka
-
-Próba Market powyżej wykorzystuje odczyty istniejącego dedyka. Poniższe przygotowanie dotyczy osobnego przyszłego okna integracji.
-Wersję obrazu Market można odtworzyć z `market-api.tar.gz` (Dockerfile i kod), a Vue przez `npm ci && npm run build:static` w katalogu
-`frontend/` produktu. Manifest wydania wiąże oba archiwa oraz `dedicated-prod.zip` i `dedicated-dev.zip` z wersjami i sumami.
-
-1. Na stacji operatora pobierz kompletny zestaw zatwierdzonego wydania, potwierdź przypięty digest jego manifestu niezależnie od pobranych plików.
-   W checkoutcie produktu wykonaj `python3 release/manifest.py verify "$RELEASE_DIR"`.
-   W katalogu tego runbooka wykonaj `./stage-dedicated.sh "$RELEASE_DIR" "$MANIFEST_SHA256" prod "$NEW_DIR"`.
-   Skrypt lokalny wymaga wolnej nazwy katalogu, sprawdza smak, wersję, protokół Cargo, SHA archiwum i sumę każdego pliku.
-   Dla dedyka testowego podaj `dev` z nowym katalogiem i oddzielnym światem.
-1. Przygotuj czysty runtime gry na osobnym wolumenie. Zachowaj zgodną wersję legalnej instalacji gry i Wine.
-   Przenieś `$NEW_DIR` do osobnego, wersjonowanego wolumenu pakietu. Zamontuj go w podzie gry pod `/integration` tylko do odczytu.
-   Na zatrzymanej kopii serwera zamontuj z tego wolumenu całe `Win64/ue4ss` i plik `Win64/dwmapi.dll` przez subPath w
-   `/runtime/server/MotorTown/Binaries/Win64/`, również tylko do odczytu w prod.
-   Dev wymaga osobnego zapisywalnego katalogu modów zgodnie z README jego paczki.
-   Dane gry, `/runtime/production-export` i prywatne `/runtime/fleet-checkpoints` mają oddzielne zapisywalne ścieżki.
-1. W specyfikacji przyszłego poda używającego starszego instalatora usuń montowanie `/exporter`, wolumen starszej ConfigMap eksportera i
-   blok startowy od `mods=...` przez instalację `watcher.lua` i tworzenie `ProductionExportReload/enabled.txt`.
-   Wyłącz kopiowanie luźnych DLL przez `cp -u ./*.dll`. Wznów uruchamianie gry z czystej instalacji z jej wymaganymi DLL.
-   Zachowaj konfigurację Wine z override `dwmapi=n,b`, walidację konfiguracji i świata, parametry gry, readiness oraz czas zakończenia.
-   Ustaw w poleceniu gry `exec python3 /integration/checkpoint-entrypoint.py wine ...` z argumentami z przypiętego Deployment.
-   Nie przenoś z poprzedniego runtime plików reload-request, selektorów DLL, starego katalogu ue4ss, skryptów przeładowania i usług portu 5001.
-   W prod prywatna obsługa operatora ma oddzielne flagi `MT_ENABLE_RESUME` i `MT_ENABLE_AUTO_REPAIR`, obie domyślnie wyłączone.
-1. W prywatnym podzie Cargo zastąp źródło kodu z starszej ConfigMap montowaniem `cargo-api/` z tej samej wersji pakietu.
-   Uruchom `python3 -B /integration/cargo-api/cargo_http.py` z `MT_CARGO_BIND=0.0.0.0` i `MT_WEB_API_URL` wskazującym na **ten sam izolowany** Web API.
-   W values próbnego Market `sources.namespace`, `sources.official.service`, `sources.official.labels`,
-   `sources.cargo.service` i `sources.cargo.labels` wskazują usługi i selektory tych dwóch podów.
-   Ustaw wszystkie wartości w jednym pliku (przy dziedziczeniu dodatkowy klucz domyślnej mapy Helm można usunąć ustawiając go na null).
-   W namespace źródeł dopuść ruch przychodzący z poda danego releasu Market wyłącznie do właściwych prywatnych portów.
-   Oficjalny pod pozostaje na 8080, Cargo na 8000. Test obu wariantów przeciwko temu samemu światu wymaga tego samego zestawu źródeł.
-   Pod otrzymuje wyłącznie swój katalog kodu, widok eksportu pod `/production` read-only oraz wymagany plik konfiguracji
-   pod `/config/DedicatedServerConfig.json` read-only. Jego Service ClusterIP na porcie 8000 udostępnij wyłącznie Market tej instancji.
-1. Przed podłączeniem graczy sprawdź start dedyka bez Market, wartości z prywatnego Cargo API, brak watcherów i reloadu w paczce prod
-   oraz osobno obsługę obu typów reloadu na odizolowanym dedyku dev. Odbiór wymaga wykonania w rzeczywistym środowisku testowym.
-   Powrót wdrażaj przez poprzedni przypięty wolumen pakietu i zgodną specyfikację poda w oknie restartu. Zachowaj świat i checkpointy z procedury backupu.

@@ -55,9 +55,9 @@ def parse_sites(rows: list[str]) -> dict[str, Any]:
     return sites
 
 
-def snapshot() -> dict[str, Any]:
+def snapshot(directory: Path) -> dict[str, Any]:
     samples: list[tuple[int, dict[str, Any]]] = []
-    for path in Path("/production").glob("production-[01].tsv"):
+    for path in directory.glob("production-[01].tsv"):
         try:
             samples.append(read_sample(path))
         except (OSError, ValueError, KeyError):
