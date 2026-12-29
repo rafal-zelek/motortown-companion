@@ -16,9 +16,15 @@ lua = "Scripts/main.lua"
 resume = { type = "boolean", default = false }
 auto_repair = { type = "boolean", default = false }
 telemetry = { type = "boolean", default = true }
+stuck_log = { type = "boolean", default = false }
 
 [config.auto_repair]
 threshold = { type = "number", default = 0.10, min = 0, max = 1 }
 
 [config.resume]
 checkpoint_interval = { type = "integer", default = 5, min = 5, max = 300 }
+
+[config.stuck_log]
+interval_seconds = { type = "integer", default = 3, min = 1, max = 60 }
+window_seconds = { type = "integer", default = 45, min = 10, max = 600 }
+radius_m = { type = "number", default = 3, min = 0.5, max = 50 }

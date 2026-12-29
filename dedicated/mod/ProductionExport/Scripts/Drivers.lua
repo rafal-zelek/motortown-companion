@@ -101,15 +101,7 @@ local function read()
     if not valid(state) or not valid(state.Net_DeliverySystem) then return end
     local statics = StaticFindObject("/Script/Engine.Default__GameplayStatics")
     local origin = statics:GetWorldOriginLocation(state)
-    local trailers, rows, humanDrivers = {}, {}, {}
-    for i=1,#state.Vehicles do
-        local v = state.Vehicles[i]
-        if valid(v) and valid(v.Net_Tractor) then
-            local id = v.Net_Tractor:GetAddress()
-            trailers[id] = trailers[id] or {}
-            table.insert(trailers[id],v)
-        end
-    end
+    local trailers, rows, humanDrivers = World.trailers(state), {}, {}
     World.humanPlayers(state, function(ps) player(rows,ps,origin,trailers,humanDrivers) end)
     companyDrivers(rows, state, origin, trailers, humanDrivers)
     revision = revision + 1

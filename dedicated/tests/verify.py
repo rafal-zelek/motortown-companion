@@ -89,6 +89,7 @@ def verify():
         cargo(SOURCE / "cargo-api", fresh("state"))
         cargo_settings(SOURCE / "cargo-api")
         lua(SOURCE / "tests/mod.lua", PAYLOAD, fresh("mod"))
+        lua(SOURCE / "tests/stuck.lua", PAYLOAD, fresh("stuck"))
         lua(SOURCE / "tests/checkpoint.lua", fresh("fleet"))
         lua(SOURCE / "tests/checkpoint-durability.lua", fresh("durable"))
         lua(SOURCE / "tests/checkpoint-recovery.lua", fresh("recovery"))
