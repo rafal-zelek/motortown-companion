@@ -9,7 +9,8 @@ local writes, failWrite = 0, nil
 io.open = function(p, m)
     if m == "wb" then
         if failWrite and p:find(failWrite, 1, true) then return nil, "disk full", 28 end
-        writes = writes + 1
+        -- The slow copy has its own cadence, tested in checkpoint-recovery.lua.
+        if not p:find("-slow.tmp", 1, true) then writes = writes + 1 end
     end
     return open(p, m)
 end
@@ -51,15 +52,18 @@ local state = obj({PlayerArray = {}, Vehicles = {}, Net_CompanySystem = obj({Ser
 function FindFirstOf() return state end
 function StaticFindObject() return {GetWorldOriginLocation = function() return {X = 0, Y = 0, Z = 0} end} end
 local spawned
+-- Counted, not raised: the module contains errors, so a raise would go unnoticed.
+local unproven = 0
+local function forbidden() unproven = unproven + 1 end
 local function player(id)
     local ps = addressed({CharacterGuid = G(id), Character = obj({})})
     local pc = addressed({PlayerState = ps})
     pc.ClientSpawnVehicle = function(_, vehicleId, pos, _, _, who)
         spawned[#spawned+1] = {player = id, vehicle = vehicleId, x = pos.X, account = who.UniqueNetId}
     end
-    pc.ServerAttachTrailer = function() error("hitched without a proven account") end
-    pc.ServerLoadCargo = function() error("loaded without a proven account") end
-    pc.ServerHandoverToCompanyAI = function() error("handed over without a proven account") end
+    pc.ServerAttachTrailer = forbidden
+    pc.ServerLoadCargo = forbidden
+    pc.ServerHandoverToCompanyAI = forbidden
     ps.GetPlayerController = function() return pc end
     ps.pc = pc
     return ps
@@ -118,7 +122,9 @@ local driver = state.PlayerArray[1]
 driver.Character.Net_Seat = obj({GetOwner = function() return state.Vehicles[1] end})
 tick(20); eq(#spawned, 0, "spawned while seated")
 driver.Character.Net_Seat = nil; state.Vehicles = {}
-tick(15); eq(#spawned, 2, "account captured while driving was lost"); eq(spawned[1].vehicle + spawned[2].vehicle, 25)
+tick(15); eq(#spawned, 1, "account captured while driving was lost")
+-- Vehicle 13 was here during this login: it left through play and is not requested again.
+eq(spawned[1].vehicle, 12)
 
 -- Migration: bytes written by the writer of the former fleet-checkpoints/ layout
 -- (a6cd471), moved unchanged into the data directory, are resumed.
@@ -164,6 +170,7 @@ local tractor, trailer = vehicle(31, 7, "steam7"), vehicle(32, 7, "steam7")
 trailer.Net_Tractor = tractor
 boot(); newWorld(5, {a}, {tractor, trailer}); tick(1)
 trailer.Net_Tractor = nil; boot(); tick(60)
+eq(unproven, 0, "hitched without a proven account")
 
 -- One player's failure is logged once and does not affect anybody else.
 local b, c = player(8), player(9)
@@ -236,6 +243,8 @@ for label, content in pairs({
     eq(#spawned, 0, label .. " resumed"); eq(logged("files left untouched"), 1, label .. " log")
     eq(#stored(10, 9), 1, label .. " blocked another player")
 end
+
+eq(unproven, 0, "hitch, cargo or AI request without a proven account")
 
 -- Only the resolved feature enables the module; the environment does not.
 local starts = 0

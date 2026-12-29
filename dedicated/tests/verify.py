@@ -91,6 +91,7 @@ def verify():
         lua(SOURCE / "tests/mod.lua", PAYLOAD, fresh("mod"))
         lua(SOURCE / "tests/checkpoint.lua", fresh("fleet"))
         lua(SOURCE / "tests/checkpoint-durability.lua", fresh("durable"))
+        lua(SOURCE / "tests/checkpoint-recovery.lua", fresh("recovery"))
 
 
 if __name__ == "__main__":

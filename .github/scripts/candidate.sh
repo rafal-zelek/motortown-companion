@@ -5,6 +5,11 @@ version=$(jq -er .version frontend/package.json)
 [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
 [[ "$RC" == "v$version-rc.${RC##*.}" && "${RC##*.}" =~ ^[1-9][0-9]*$ ]]
 [[ "$(gh release view "$RC" --json isDraft,isPrerelease --jq '.isPrerelease and (.isDraft | not)')" == true ]]
+# Federation promotes the RC's signed mod only after the application is published.
+if [[ "$(gh release view "$RC" --json assets --jq 'any(.assets[]; .name == "mtmod-federation.zip" and .state == "uploaded")')" != true ]]; then
+  echo "::error::$RC has no uploaded mtmod-federation.zip asset (the signed dedicated mod). Nothing was published. Re-run the failed federation job of the $RC Pre-release run, or test a new RC."
+  exit 1
+fi
 source=$(git rev-parse "refs/tags/$RC^{commit}")
 marker=$(git for-each-ref --format='%(contents:subject)' "refs/tags/$RC")
 if [[ "$marker" =~ ^SHA256SUMS:[a-f0-9]{64}$ ]]; then

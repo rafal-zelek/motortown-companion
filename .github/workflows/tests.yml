@@ -1,6 +1,7 @@
 name: Tests
 on:
   pull_request:
+  workflow_call: # manual.yml gates its build, and therefore mod signing, on these tests
 permissions:
   contents: read
 concurrency:

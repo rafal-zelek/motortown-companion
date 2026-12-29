@@ -22,7 +22,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Also runs for Release (against the dispatched main commit): skipping it there
+  # would make the implicit success() of later jobs skip them too.
+  test:
+    uses: ./.github/workflows/tests.yml
+
   build:
+    needs: test
     if: >-
       github.repository_id == '1508953090' &&
       github.actor_id == '39090390' &&

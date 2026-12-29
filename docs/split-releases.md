@@ -18,7 +18,7 @@ The existing manual Build, Pre-release and Release workflow builds the three com
 | Hosted Vue | companion-web.tar.gz |
 | Standalone Node Market | market-api.tar.gz |
 
-The [dedicated server mod](../dedicated/README.md) is not a component of this record. It has its own version and Federation signature, and is attached to the same Release as `mtmod-federation.zip`.
+The [dedicated server mod](../dedicated/README.md) is not a component of this record. It has its own version and Federation signature, and is attached to the same Release as `mtmod-federation.zip`. **Release** refuses an RC without that asset before it publishes anything.
 
 Each candidate and stable annotated tag records both the SHA-256 of `release-manifest.json` and the digest of the Windows updater's one-file `SHA256SUMS`. Promotion verifies all downloaded bytes against the original tag, rescans the original EXE, signs its existing update payload, and attaches the original release manifest. A candidate built with a different component set, such as a single EXE or one that still contains the dedicated ZIPs, cannot be promoted. Run **Pre-release** with the same base version and the next unused RC number (e.g. rc.2 after rc.1). Test the complete new candidate, then run **Release** with its RC tag. The workflow does not contact a game host.
 
