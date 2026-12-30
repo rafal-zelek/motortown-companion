@@ -6,7 +6,7 @@
 
 Motor Town is an open-world driving simulator. You can haul freight, drive taxis and buses, tow vehicles or run a transport company.
 
-![Jeju route overview with a 30 km drive to Jeju](docs/screenshots/overview.png)
+![Jeju route overview with a 23 km drive to Gwangjin](docs/screenshots/overview.png)
 
 ## Features
 
