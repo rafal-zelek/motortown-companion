@@ -38,9 +38,7 @@ defineEmits<{ choose: []; cancel: [] }>();
       <small>Companion unreachable, reconnecting…</small>
     </p>
     <div v-if="selected" class="row">
-      <small v-if="readOnly"
-        >Open the map on the game PC to set a waypoint.</small
-      >
+      <small v-if="readOnly">This hosted map cannot set destinations.</small>
       <button
         v-else
         class="primary"

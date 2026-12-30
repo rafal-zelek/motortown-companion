@@ -326,6 +326,8 @@ watch(frame, (a) => {
   draw();
 });
 const placing = ref(false);
+// With the game mod running the destination goes in as an in-game waypoint,
+// from any device that can reach the companion.
 const gameTarget = computed(() => !!frame.value?.gameGPS);
 async function destination(p?: Place) {
   if (placing.value) return;
