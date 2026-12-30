@@ -93,6 +93,8 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     groups: Place[],
     night: boolean,
     maneuver?: number[],
+    // Markers step back while the whole route is on screen.
+    faded = false,
   ) {
     const w = innerWidth,
       h = innerHeight,
@@ -218,6 +220,7 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
       const p = places[0],
         color = kinds[p.k][1],
         count = places.length;
+      overlay.globalAlpha = faded && !label ? 0.3 : 1;
       if (label) {
         overlay.beginPath();
         overlay.roundRect(x - halfWidth, y - 10, halfWidth * 2, 20, 8);
@@ -255,6 +258,7 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
       if (stacked) dot(types[1] ?? p.k, r * 0.4, -r * 0.4);
       dot(p.k, stacked ? -r * 0.4 : 0, stacked ? r * 0.4 : 0, true);
     }
+    overlay.globalAlpha = 1;
     if (maneuver) {
       const base = m.transformPoint({ x: maneuver[0], y: maneuver[1] });
       const { x, y } = c.tilt.project(base.x, base.y);

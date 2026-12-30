@@ -157,7 +157,10 @@ const matches = computed(() =>
 function draw() {
   dirty = true;
 }
+const overviewing = ref(false);
+watch(overviewing, draw);
 function free() {
+  overviewing.value = false;
   mode.value = "free";
   dismiss();
   first = false;
@@ -253,6 +256,7 @@ function animate(now: number) {
       filtered.value,
       night.value,
       approach.value?.point,
+      overviewing.value,
     );
     if (focused.value && !panel.value && !selected.value) {
       const hit = underAim();
@@ -407,15 +411,35 @@ async function destination(p?: Place) {
     placing.value = false;
   }
 }
+// The part of the screen not covered by the search field, buttons and card,
+// with room for a marker around the edges.
+function clearArea() {
+  const box = (selector: string) => {
+    const r = document.querySelector(selector)?.getBoundingClientRect();
+    return r && r.height ? r : undefined;
+  };
+  const margin = 24;
+  const top = (box("#app > header")?.bottom ?? 0) + margin,
+    bottom = (box(".hud")?.top ?? innerHeight) - margin,
+    left = margin,
+    right = (box("#app > nav")?.left ?? innerWidth) - margin;
+  return {
+    x: (left + right) / 2,
+    y: (top + bottom) / 2,
+    width: Math.max(80, right - left),
+    height: Math.max(80, bottom - top),
+  };
+}
 function overview() {
   const a = frame.value;
   if (!a?.points_cm?.length || !a.target) return;
+  dismiss();
   free();
+  overviewing.value = true;
   const pts = [a.position_cm, ...a.points_cm, a.target];
   const x = pts.map((p) => p[0]),
     y = pts.map((p) => p[1]);
-  cam.x = (Math.min(...x) + Math.max(...x)) / 2;
-  cam.y = (Math.min(...y) + Math.max(...y)) / 2;
+  const area = clearArea();
   cam.focus = undefined;
   cam.tilt.amount = 0;
   cam.angle = 0;
@@ -426,15 +450,24 @@ function overview() {
       Math.log2(
         (2200000 / 256) *
           Math.min(
-            (innerWidth - 144) / Math.max(1, Math.max(...x) - Math.min(...x)),
-            (innerHeight - 230) / Math.max(1, Math.max(...y) - Math.min(...y)),
+            area.width / Math.max(1, Math.max(...x) - Math.min(...x)),
+            area.height / Math.max(1, Math.max(...y) - Math.min(...y)),
           ),
       ),
     ),
   );
+  cam.lock(
+    [
+      (Math.min(...x) + Math.max(...x)) / 2,
+      (Math.min(...y) + Math.max(...y)) / 2,
+    ],
+    area.x,
+    area.y,
+  );
   draw();
 }
 function drive() {
+  overviewing.value = false;
   input.stop();
   cam.focus = undefined;
   cam.zoomOffset = 0;
@@ -450,6 +483,7 @@ function cycle() {
   } else drive();
 }
 function zoom(delta: number) {
+  overviewing.value = false;
   dismiss();
   if (mode.value === "drive") cam.setDriveZoom(delta);
   else input.scale(delta);
@@ -615,6 +649,7 @@ onUnmounted(() => {
       :class="{ active: mode === 'follow' }"
       @click="
         dismiss();
+        overviewing = false;
         mode = 'follow';
         cam.zoom = 5.5;
         draw();
