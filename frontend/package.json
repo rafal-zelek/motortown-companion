@@ -6,7 +6,8 @@
   "scripts": {
     "build": "vue-tsc --noEmit && vite build",
     "dev": "vite",
-    "test": "node --test src/mods/*.test.ts",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "demo": "npm run build:static && node ../scripts/market-demo.ts 5181 0.0.0.0 ../dist/companion-web",
     "storybook": "storybook dev -p 6006 --host 127.0.0.1 --no-open",
     "build-storybook": "storybook build -o ../dist/storybook",
     "build:static": "bash ../build-static.sh"

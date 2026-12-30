@@ -1,4 +1,4 @@
-import boundaries from "./regionBounds.json";
+import boundaries from "./regionBounds.json" with { type: "json" };
 
 // Closed Zone contours from Motor Town 0.7.21 out_area_volume, in game coordinates.
 export const regions = Object.entries(boundaries).map(([name, ring]) => ({

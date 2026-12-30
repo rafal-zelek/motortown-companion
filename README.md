@@ -73,7 +73,8 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 
 - Requires Go 1.27.5+, Node 24, npm, uv, Python 3, a C++ compiler, Bash and sha256sum.
 - `./dev.sh` starts Vite on port 5180 with a synthetic 60 Hz driver on UDP 33340. The mock follows a fixed path and updates navigation fields in the official v1.2 sample.
-- `cd frontend && npm run storybook` opens component examples on port 6006.
+- `cd frontend && npm run storybook` opens component examples on port 6006. `npm test` checks the Market and Mods logic.
+- `cd frontend && npm run demo` serves the Market with a made-up server to other devices on port 5181. Every build also has it at `/?market&demo`.
 - `./build.sh` compiles the GPS mod and the frontend, runs tests and builds `dist/MotorTownCompanion.exe` for Windows x64.
 - To work on the Mods screen without the game, pass `-game <folder>` with a file `MotorTown/Binaries/Win64/MotorTown-Win64-Shipping.exe`, and `-github <address>` of a local server that answers `/<host>/<path>` for GitHub. The Windows launcher has neither flag.
 - After changing Go modules, run `python3 scripts/go_licenses.py`.

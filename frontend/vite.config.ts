@@ -1,6 +1,4 @@
 import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { defineConfig } from "vite";
 
 import vue from "@vitejs/plugin-vue";
@@ -9,7 +7,7 @@ export default defineConfig({
   plugins: [
     vue(),
     {
-      name: "market-snapshot",
+      name: "market-proxy",
       apply: "serve",
       configureServer(server) {
         if (process.env.MARKET_PROXY_TARGET) {
@@ -29,27 +27,6 @@ export default defineConfig({
             }
           });
         }
-        const file = join(
-          homedir(),
-          "Library",
-          "Application Support",
-          "MotorTownCompanion",
-          "market",
-          "snapshot.json",
-        );
-        server.middlewares.use("/market-snapshot.json", async (req, res) => {
-          res.setHeader("Cache-Control", "no-store");
-          res.setHeader("Content-Type", "application/json");
-          if (req.method !== "GET") {
-            res.writeHead(405).end();
-            return;
-          }
-          try {
-            res.end(await readFile(file));
-          } catch {
-            res.writeHead(404).end("{}");
-          }
-        });
       },
     },
   ],
