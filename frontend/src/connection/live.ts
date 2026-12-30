@@ -12,7 +12,6 @@ export interface Frame extends Packet {
   routeSource?: "autopilot" | "minimap" | "job" | "manual" | "missions";
   routeSlot?: number;
   gameGPS?: boolean;
-  gameWritable?: boolean;
   destination_kind?: number;
   destination_distance_m?: number;
 }

@@ -5,12 +5,39 @@ import (
 	"github.com/rafal-zelek/motortown-companion/internal/telemetry"
 	"math"
 	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
 var nativeGPS func() []gameRoute
 var discoverGPS func() []string
+
+var libraryPath = regexp.MustCompile(`"path"\s+"([^"]+)"`)
+
+// gpsDirs lists where MTGPS would be in each local Steam library.
+func gpsDirs(root string, vdf []byte) []string {
+	paths := []string{root}
+	for _, m := range libraryPath.FindAllSubmatch(vdf, -1) {
+		path := strings.ReplaceAll(string(m[1]), `\\`, `\`)
+		if !strings.EqualFold(filepath.Clean(path), filepath.Clean(root)) {
+			paths = append(paths, path)
+		}
+	}
+	var dirs []string
+	for _, path := range paths {
+		if filepath.IsAbs(path) && !strings.HasPrefix(path, `\\`) {
+			dirs = append(dirs, gpsDir(path))
+		}
+	}
+	return dirs
+}
+
+func gpsDir(library string) string {
+	return filepath.Join(library, "steamapps", "common", "Motor Town", "MotorTown", "Binaries", "Win64", "ue4ss", "Mods", "MTGPS")
+}
 
 type gameRoute struct {
 	Slot     int  `json:"slot"`
@@ -139,7 +166,6 @@ func (s *Server) syncGame() {
 	fix := s.state.Fix
 	revision := s.state.Revision
 	s.Unlock()
-	writable := fix.Driving && waypointDir() != ""
 	var routes []gameRoute
 	if fix.GPSKind != 0 || fix.Autopilot == 2 {
 		routes = nativeGPS()
@@ -149,7 +175,6 @@ func (s *Server) syncGame() {
 	if s.state.Revision != revision || s.state.Fix == nil || s.state.GPSKind != fix.GPSKind || s.state.Autopilot != fix.Autopilot {
 		return
 	}
-	s.state.GameWritable = writable
 	if fix.GPSKind == 0 && fix.Autopilot != 2 {
 		s.ignored = nil
 		s.clearGame()

@@ -10,17 +10,15 @@ import (
 )
 
 type Settings struct {
-	GameGPS bool   `json:"gameGPS"`
-	Bind    string `json:"bind"`
-	Port    int    `json:"port"`
-	Source  string `json:"source"`
+	Bind   string `json:"bind"`
+	Port   int    `json:"port"`
+	Source string `json:"source"`
 }
 type State struct {
-	GameWritable bool   `json:"gameWritable"`
-	GameGPS      bool   `json:"gameGPS,omitempty"`
-	GameRoute    bool   `json:"gameRoute,omitempty"`
-	RouteSource  string `json:"routeSource,omitempty"`
-	RouteSlot    int    `json:"routeSlot"`
+	GameGPS     bool   `json:"gameGPS,omitempty"`
+	GameRoute   bool   `json:"gameRoute,omitempty"`
+	RouteSource string `json:"routeSource,omitempty"`
+	RouteSlot   int    `json:"routeSlot"`
 	*telemetry.Fix
 	*routing.Route
 	Target      *routing.Point `json:"target"`
@@ -49,7 +47,6 @@ func (s *Server) setGameGPS(enabled bool) {
 		return
 	}
 	s.state.GameGPS = enabled
-	s.state.GameWritable = false
 	s.state.GameRoute = false
 	s.state.RouteSource = ""
 	s.state.RouteSlot = 0
@@ -101,7 +98,6 @@ func (s *Server) listen(c Settings) error {
 	s.ignored = nil
 
 	s.config = c
-	s.state.GameWritable = false
 	s.state.Fix = nil
 	s.state.Arrived = false
 	s.state.Unreachable = false
@@ -157,7 +153,6 @@ func (s *Server) run() {
 		a := s.state
 		if time.Since(s.last) > 3*time.Second && a.Fix != nil {
 			s.clearGame()
-			s.state.GameWritable = false
 			s.state.Fix = nil
 			s.state.Unreachable = false
 			s.state.Route = nil
