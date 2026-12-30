@@ -1,0 +1,67 @@
+name: Attest and publish an app release
+# manual.yml starts this at the tag of its draft release. The launcher installs
+# only an EXE that this file attested at the tag of that version, so renaming it
+# or publishing without it ends updates for installed copies. Run it again at
+# the tag if it failed: the release stays a draft until it has its attestation.
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # 39090390 is the owner, 41898282 is github-actions[bot] in manual.yml.
+    if: >-
+      github.repository_id == '1508953090' &&
+      contains(fromJSON('["39090390", "41898282"]'), github.actor_id) &&
+      github.ref_type == 'tag'
+    # The launcher refuses attestations made on a self-hosted runner.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Download the draft and compare it with its tag
+        run: |
+          set -euo pipefail
+          # v0.Y.Z tags belong to the mods.
+          [[ "$TAG" =~ ^v[1-9][0-9]*\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]] || {
+            echo "::error::$TAG is not a tag of the application"
+            exit 1
+          }
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          mkdir release
+          cd release
+          gh release download "$TAG"
+          rm -f MotorTownCompanion.exe.sigstore.json # from a run that failed
+          object=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq 'select(.object.type == "tag") | .object.sha')
+          marker=$(gh api "repos/$GH_REPO/git/tags/$object" --jq .message)
+          sums=$(sha256sum SHA256SUMS | cut -d' ' -f1)
+          manifest=$(sha256sum release-manifest.json | cut -d' ' -f1)
+          test "$marker" = "SHA256SUMS:$sums MANIFEST:$manifest"
+          sha256sum MotorTownCompanion.exe | cmp - SHA256SUMS
+          jq -er '.components[] | "\(.sha256)  \(.file)"' release-manifest.json | sha256sum --check --strict
+          sha256sum -- * > "$RUNNER_TEMP/subjects.txt"
+          cat "$RUNNER_TEMP/subjects.txt"
+      - id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/subjects.txt
+      - name: Attach the attestation and publish
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          jq -ec . "$BUNDLE" > MotorTownCompanion.exe.sigstore.json
+          gh release upload "$TAG" MotorTownCompanion.exe.sigstore.json --clobber
+          latest=true
+          if [[ "$TAG" == *-rc.* ]]; then latest=false; fi
+          gh release edit "$TAG" --draft=false --latest="$latest"
