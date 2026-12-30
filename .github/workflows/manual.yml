@@ -180,6 +180,12 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && "$ARTIFACT" =~ ^[0-9]+$ ]]
+          # A self-hosted runner can have the label ubuntu-24.04 too. Group 0 is GitHub's own.
+          gh api --paginate --method GET "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs" -f filter=all -F per_page=100 --jq '.jobs[]' |
+            jq -se 'map(select(.name == "build")) | length > 0 and all(.runner_group_id == 0 and .runner_group_name == "GitHub Actions")' > /dev/null || {
+              echo "::error::The build job did not run on a GitHub-hosted runner"
+              exit 1
+            }
           gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip" > package.zip
           parts=(companion-web.tar.gz market-api.tar.gz)
           unzip -q package.zip release-manifest.json "${parts[@]}" SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt RELEASE_NOTES.md

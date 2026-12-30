@@ -69,7 +69,7 @@ There are two, and GitHub signs both on its own runners:
 | `manual.yml` | `main`, for each candidate | EXE, web, market, `release-manifest.json` | A run of `manual.yml` at this commit of `main` built and scanned exactly these files. |
 | `publish.yml` | The release tag | All release files | `publish.yml` released these files under this tag. |
 
-`publish.yml` attests nothing whose files lack the first one for the commit of the tag. So the attestation that the launcher checks means: these bytes came out of the build on GitHub's runner from the commit that the tag names, and that commit was `main`. A stable release has the bytes of its candidate and names the candidate's commit.
+`publish.yml` attests nothing whose files lack the first one for the commit of the tag. So the attestation that the launcher checks means: these bytes came out of the build on GitHub's runner from the commit that the tag names, and that commit was `main`. `manual.yml` asks GitHub which runner built the files before it attests them, because a self-hosted one can have the same label. A stable release has the bytes of its candidate and names the candidate's commit.
 
 They do not prove:
 

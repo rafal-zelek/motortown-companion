@@ -12,7 +12,7 @@ step manual.yml release 'Download and check the scanned files' > "$tmp/check.sh"
 step manual.yml release 'Tag the files and create a draft release' > "$tmp/draft.sh"
 step publish.yml publish 'Download the draft and compare it with its tag and its build' > "$tmp/publish.sh"
 
-export GH_REPO=owner/app GITHUB_SHA=1111111111111111111111111111111111111111 TAG=v1.0.0-rc.1 ARTIFACT=7
+export GH_REPO=owner/app GITHUB_SHA=1111111111111111111111111111111111111111 TAG=v1.0.0-rc.1 ARTIFACT=7 GITHUB_RUN_ID=5
 export SOURCE_COMMIT=$GITHUB_SHA ATTESTATIONS=$tmp/attestations STORE=$tmp/store GITHUB_STEP_SUMMARY=$tmp/summary
 export FAKE_ATTESTATION=$repo/.github/scripts/fake-gh.sh PATH="$tmp/bin:$PATH"
 mkdir "$tmp/bin" "$STORE"
@@ -22,6 +22,7 @@ set -euo pipefail
 case "$*" in
   attestation*) exec bash "$FAKE_ATTESTATION" "$@" ;;
   *actions/artifacts/7/zip) cat "$STORE/../package.zip" ;;
+  *actions/runs/5/jobs*) jq -nc --argjson group "$RUNNER_GROUP" '{name: "build", runner_group_id: $group, runner_group_name: "GitHub Actions"}' ;;
   *commits/main*) echo "$GITHUB_SHA" ;;
   *matching-refs*) echo 0 ;;
   *git/tags\ -f*)
@@ -57,6 +58,9 @@ with zipfile.ZipFile(sys.argv[1], "w") as z: [z.write(f) for f in sys.argv[2:]]'
 DIGEST=$(sha256sum MotorTownCompanion.exe | cut -d' ' -f1)
 export DIGEST
 cd "$tmp/release"
+if RUNNER_GROUP=1 bash "$tmp/check.sh" > /dev/null 2>&1; then echo 'Unexpected release: built on a self-hosted runner'; exit 1; fi
+echo 'Rejected a build on a self-hosted runner'
+export RUNNER_GROUP=0
 bash "$tmp/check.sh"
 bash "$tmp/draft.sh"
 
