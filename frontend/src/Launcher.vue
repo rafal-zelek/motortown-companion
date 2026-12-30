@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { QrcodeSvg } from "qrcode.vue";
 import {
   Navigation,
@@ -26,6 +26,8 @@ import ModsLayer from "./mods/ModsLayer.vue";
 import ModsScreen from "./mods/ModsScreen.vue";
 import type { ModsStore } from "./mods/store";
 const { mods } = defineProps<{ mods: ModsStore }>();
+let modsPoll: ReturnType<typeof setInterval>;
+onUnmounted(() => clearInterval(modsPoll));
 const { frame, connect } = useConnection();
 const token = location.hash.slice(1);
 const send = (command: string) =>
@@ -133,7 +135,7 @@ onMounted(async () => {
   });
   send("ready");
   void mods.refresh();
-  setInterval(() => void mods.refresh(), 2000);
+  modsPoll = setInterval(() => void mods.refresh(), 2000);
   await readSettings();
 });
 </script>
