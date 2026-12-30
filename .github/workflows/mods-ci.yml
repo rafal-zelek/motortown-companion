@@ -1,0 +1,65 @@
+name: Mod build and tests
+# Builds the release input of both mods (creator-release.toml), tests the client
+# mod and the Federation host, and packages them as a release would. The
+# dedicated mod's own tests are in tests.yml. Publishes nothing and needs no
+# write access, so it also runs for forks.
+on:
+  pull_request:
+    paths:
+      - mod/**
+      - dedicated/mod/**
+      - creator-release.toml
+      - mtmod-catalog.json
+      - docs/screenshots/**
+      - .github/workflows/mods*.yml
+  workflow_call: # mods.yml releases the files tested here
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The same Federation release that mods.yml calls.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rafal-zelek/motortown-mod-federation
+          ref: v0.0.1-rc.9
+          path: federation
+          persist-credentials: false
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version-file: federation/go.mod
+          cache: false
+      - name: Build and test the mods
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mods"
+          source "$RUNNER_TEMP/mods/bin/activate"
+          pip install --only-binary :all: uv==0.11.6 lupa==2.9
+          bash mod/build.sh
+          uv run mod/tests/offline.py
+          python federation/runtime/tests/run.py --mod-dist dist/mods --mod-recipe creator-release.toml
+      - name: Package the mods with Federation and check the catalog
+        env:
+          CGO_ENABLED: '0'
+          GOWORK: 'off'
+        run: |
+          set -euo pipefail
+          go -C federation build -trimpath -mod=readonly -o "$RUNNER_TEMP/mtmod" ./cmd/mtmod
+          "$RUNNER_TEMP/mtmod" bundle dist/mods --snapshot --output "$RUNNER_TEMP/release" --vt off
+          "$RUNNER_TEMP/mtmod" release verify --directory "$RUNNER_TEMP/release"
+          # The release tag numbers the release line, not the mods' version, so it
+          # comes from the catalog.
+          "$RUNNER_TEMP/mtmod" catalog --check --tag "$(jq -er '.mods[0].release.tag' mtmod-catalog.json)"
+      - name: Upload the release input for Federation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mtmod-input
+          path: dist/mods/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true

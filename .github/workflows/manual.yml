@@ -52,7 +52,8 @@ jobs:
           RC: ${{ inputs.rc }}
         run: |
           version=$(jq -er .version frontend/package.json)
-          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          # v0.Y.Z tags belong to the mods (mods.yml); the application starts at v1.0.0.
+          [[ "$version" =~ ^[1-9][0-9]*[.][0-9]+[.][0-9]+$ ]]
           case "$MODE" in
             Build) ;;
             Pre-release|Release)
@@ -215,4 +216,4 @@ jobs:
             -f object="$SOURCE_COMMIT" -f type=commit --jq .sha)
           gh api --silent "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$object"
           gh release create "$TAG" --verify-tag "${flags[@]}" --target "$SOURCE_COMMIT" --title "MotorTown Companion $TAG" \
-            --notes-file RELEASE_NOTES.md "${signatures[@]}" release-manifest.json "${parts[@]}" SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt
+            --notes-file RELEASE_NOTES.md "${signatures[@]}" release-manifest.json "${parts[@]}" SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt RELEASE_NOTES.md

@@ -41,7 +41,7 @@ func (s *Server) placeWaypoint(w http.ResponseWriter, point routing.Point) {
 	s.Lock()
 	ready := s.state.GameGPS && s.state.Fix != nil && s.state.Driving && time.Since(s.last) < time.Second
 	s.Unlock()
-	if !ready || discoverGPS == nil {
+	if !ready || gameFolders == nil {
 		http.Error(w, "Sit in the driver’s seat and check the telemetry connection.", 409)
 		return
 	}
@@ -56,9 +56,9 @@ func (s *Server) placeWaypoint(w http.ResponseWriter, point routing.Point) {
 		http.Error(w, "No road elevation", 400)
 		return
 	}
-	dir := waypointDir()
-	if dir == "" {
-		http.Error(w, "MTGPS is not ready. Check game integration in the launcher.", 503)
+	dir, err := waypointDir()
+	if err != nil {
+		http.Error(w, err.Error(), 503)
 		return
 	}
 	if err := sendWaypoint(dir, point); err != nil {
@@ -76,25 +76,6 @@ func (s *Server) placeWaypoint(w http.ResponseWriter, point routing.Point) {
 	}
 	s.Unlock()
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func waypointDir() string {
-	if discoverGPS == nil {
-		return ""
-	}
-	dir := ""
-	for _, d := range discoverGPS() {
-		if strings.TrimSpace(string(fresh(filepath.Join(d, "waypoint.live"), 3*time.Second, 128))) == "ready" {
-			if dir != "" {
-				return ""
-			}
-			dir = d
-		}
-	}
-	if dir == "" || canPlaceWaypoint == nil || !canPlaceWaypoint() {
-		return ""
-	}
-	return dir
 }
 
 func sendWaypoint(dir string, p routing.Point) error {

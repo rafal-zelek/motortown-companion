@@ -45,32 +45,89 @@ func TestWaypointHandoff(t *testing.T) {
 	t.Fatal("missing request")
 }
 
-func TestWaypointRequiresValidatedLocalNavigation(t *testing.T) {
-	oldDiscover, oldGate := discoverGPS, canPlaceWaypoint
-	defer func() { discoverGPS, canPlaceWaypoint = oldDiscover, oldGate }()
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "waypoint.live"), []byte("ready"), 0600); err != nil {
+// useGame makes dir the only game folder, with the GPS mod in it.
+func useGame(t *testing.T) (game, data string) {
+	t.Helper()
+	oldFolders, oldGate := gameFolders, canPlaceWaypoint
+	t.Cleanup(func() { gameFolders, canPlaceWaypoint = oldFolders, oldGate })
+	game = t.TempDir()
+	data = gpsDataDir(game)
+	for _, dir := range []string{data, filepath.Join(game, "mtmod", "mods", gpsMod)} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gameFolders = func() []string { return []string{game} }
+	canPlaceWaypoint = func() bool { return true }
+	return game, data
+}
+
+func writeStatus(t *testing.T, data, status string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(data, "status.json"), []byte(status), 0600); err != nil {
 		t.Fatal(err)
 	}
-	discoverGPS = func() []string { return []string{dir} }
-	canPlaceWaypoint = func() bool { return false }
-	if waypointDir() != "" {
-		t.Fatal("unvalidated navigation accepted")
+}
+
+const readyStatus = `{"protocol":1,"modVersion":"1.1.0","gameBuild":"27623177","state":"ready","reason":""}`
+
+func TestWaypointNeedsReadyMod(t *testing.T) {
+	game, data := useGame(t)
+	check := func(want string) {
+		t.Helper()
+		dir, err := waypointDir()
+		if want == "" && (err != nil || dir != data) || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Fatalf("got %q, %v; want %q", dir, err, want)
+		}
 	}
+	check("not running")
+	writeStatus(t, data, readyStatus)
+	check("")
+	canPlaceWaypoint = func() bool { return false }
+	check("navigation")
 	canPlaceWaypoint = func() bool { return true }
-	if waypointDir() != dir {
-		t.Fatal("local navigation blocked")
+	old := time.Now().Add(-10 * time.Second)
+	os.Chtimes(filepath.Join(data, "status.json"), old, old)
+	check("not running")
+	writeStatus(t, data, `{"protocol":0,"modVersion":"1.0.0","state":"ready"}`)
+	check("1.0.0 is too old")
+	writeStatus(t, data, `{"protocol":1,"state":"notReady","reason":"wrong-build"}`)
+	check("does not support your version")
+	writeStatus(t, data, `{"protocol":1,"state":"notReady","reason":"no-session"}`)
+	check("enter the map")
+	writeStatus(t, data, `{"protocol":1,"state":"notReady","reason":"bad-nav"}`)
+	check("bad-nav")
+	os.RemoveAll(filepath.Join(game, "mtmod", "mods"))
+	check("not installed")
+}
+
+func TestFindGame(t *testing.T) {
+	old := gameFolders
+	defer func() { gameFolders = old }()
+	one, two, empty := t.TempDir(), t.TempDir(), t.TempDir()
+	for _, dir := range []string{one, two} {
+		program := filepath.Join(dir, filepath.FromSlash(gameProgram))
+		os.MkdirAll(filepath.Dir(program), 0700)
+		if err := os.WriteFile(program, []byte("MZ"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gameFolders = func() []string { return []string{empty, two} }
+	if dir, err := findGame(); dir != two || err != nil {
+		t.Fatal(dir, err)
+	}
+	for _, dirs := range [][]string{{empty}, {one, two}} {
+		gameFolders = func() []string { return dirs }
+		if dir, err := findGame(); err == nil {
+			t.Fatal("picked", dir)
+		}
 	}
 }
 
 // A phone sets, replaces and clears the destination while the game runs.
 func TestPhoneSetsGameWaypoint(t *testing.T) {
-	oldDiscover, oldGate := discoverGPS, canPlaceWaypoint
-	defer func() { discoverGPS, canPlaceWaypoint = oldDiscover, oldGate }()
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "waypoint.live"), []byte("ready"), 0600)
-	discoverGPS = func() []string { return []string{dir} }
-	canPlaceWaypoint = func() bool { return true }
+	_, dir := useGame(t)
+	writeStatus(t, dir, readyStatus)
 	s := &Server{graph: routing.Load(), last: time.Now().Add(time.Hour)}
 	s.state.GameGPS = true
 	s.state.Fix = &telemetry.Fix{Driving: true}

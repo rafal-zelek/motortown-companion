@@ -10,10 +10,11 @@ using Byte = unsigned char;
 struct Profile {
     uint32_t timestamp, size;
     uintptr_t add, clear, init, set;
+    const char* steamBuild;
 };
 constexpr Profile profiles[] = {
-    {0x28164b43, 0x0b045000, 0x5dc7df0, 0x5dcf230, 0x18fd820, 0x5de9d90}, // 27589408
-    {0x80c3b4db, 0x0b047000, 0x5dc8fa0, 0x5dd03e0, 0x18fe860, 0x5deaf60}, // 27623177
+    {0x28164b43, 0x0b045000, 0x5dc7df0, 0x5dcf230, 0x18fd820, 0x5de9d90, "27589408"},
+    {0x80c3b4db, 0x0b047000, 0x5dc8fa0, 0x5dd03e0, 0x18fe860, 0x5deaf60, "27623177"},
 };
 struct Entry { uintptr_t Profile::*rva; char signature[13]; };
 constexpr Entry entries[] = {

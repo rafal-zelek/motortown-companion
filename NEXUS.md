@@ -2,7 +2,7 @@
 
 ## Short description
 
-Turn your phone, tablet or second monitor into a GPS for Motor Town: Behind The Wheel. Drive with the HUD off, follow turn-by-turn directions across Jeju and find cargo stops by what they produce or accept. One Windows x64 app with optional UE4SS and MTGPS integration.
+Turn your phone, tablet or second monitor into a GPS for Motor Town: Behind The Wheel. Drive with the HUD off, follow turn-by-turn directions across Jeju and find cargo stops by what they produce or accept. One Windows x64 app that can also install mods.
 
 ## Full description
 
@@ -19,7 +19,7 @@ MotorTown Companion reads your vehicle position from the game's official UDP tel
 
 ### Setup
 
-1. Close the game. Run MotorTownCompanion.exe on your gaming PC. Click Install for optional in-game markers. Leave it running and start Motor Town.
+1. Close the game. Run MotorTownCompanion.exe on your gaming PC. For waypoints in the game, install GPS Integration under Mods. Leave it running and start Motor Town.
 2. In Motor Town, enable Telemetry Output and select Motor Town v1.
 3. Set the destination to 127.0.0.1 and UDP port 33330 if the app and game run on the same PC. Otherwise use the app PC's LAN IPv4 address.
 4. Take the driver's seat. Click Open map in the launcher. You can also open http://127.0.0.1:33331/ on the app PC.
@@ -31,8 +31,8 @@ MotorTown Companion reads your vehicle position from the game's official UDP tel
 - On the game PC, Companion follows the active game route automatically. Set in game replaces your personal waypoint in singleplayer or multiplayer.
 - Lane suggestions follow the route. Cargo filters show potential loads. Check actual jobs and vehicle capacity in the game.
 - All connected devices share the route. Receiver settings are available in the Windows launcher only. The local server uses unencrypted HTTP without a password. Use a trusted private network and keep port 33331 off the public internet.
-- Integration supports Steam builds 27589408 and 27623177. An incompatible mod installation can prevent setup.
+- GPS Integration supports Steam builds 27589408 and 27623177. Mods are checked and installed through Motor Town Mod Federation, which downloads UE4SS. Another copy of UE4SS in the game folder has to be moved away first.
 
 ### Removal
 
-Close the game, click Uninstall in the launcher, then close and delete the app.
+Close the game, remove your mods under Mods, then close and delete the app.

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rafal-zelek/motortown-companion/internal/jsonfile"
 )
 
 func TestLoadSettings(t *testing.T) {
@@ -16,7 +18,7 @@ func TestLoadSettings(t *testing.T) {
 		t.Fatal("first start", got, notice)
 	}
 	want := Settings{Bind: "127.0.0.1", Port: 4000, Source: "192.0.2.1"}
-	if err := saveJSON(file, want); err != nil {
+	if err := jsonfile.Save(file, want); err != nil {
 		t.Fatal(err)
 	}
 	if got, notice := loadSettings(file, defaults); got != want || notice != "" {
@@ -45,10 +47,10 @@ func TestLoadSettings(t *testing.T) {
 func TestSaveJSONKeepsOldFileOnError(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "settings.json")
-	if err := saveJSON(file, 1); err != nil {
+	if err := jsonfile.Save(file, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveJSON(file, func() {}); err == nil {
+	if err := jsonfile.Save(file, func() {}); err == nil {
 		t.Fatal("encoded a function")
 	}
 	if data, _ := os.ReadFile(file); strings.TrimSpace(string(data)) != "1" {

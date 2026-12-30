@@ -112,14 +112,14 @@ boot(on(false, true)); tick(3); eq(requests, 0, "repaired under a human driver")
 state.PlayerArray = {}
 -- An unusable threshold disables only auto-repair.
 boot(on(true, true), 2); tick(2); eq(requests, 0); assert(exported())
-assert(export("production-probe.log"):find("auto-repair not started", 1, true))
+assert(export("companion-server.log"):find("auto-repair not started", 1, true))
 
 -- Export failure: repair continues, one line, export resumes once writable.
 data, denied = directory("failing"), "%.tsv$"
 boot(on(true, true)); tick(1); eq(requests, 1, "export failure stopped repair")
 truck.NetLC_VehicleState.Condition = 0.5; tick(1); truck.NetLC_VehicleState.Condition = 0.05; tick(5)
 eq(requests, 2)
-local _, lines = export("production-probe.log"):gsub("telemetry export failing", "")
+local _, lines = export("companion-server.log"):gsub("telemetry export failing", "")
 eq(lines, 1, "export failure repeated")
 denied = nil; tick(1); assert(exported(), "export not retried")
 
@@ -138,24 +138,24 @@ eq(requests, 1, "repair without a data directory")
 eq(count(console, "cannot write the log"), 1); eq(count(console, "telemetry export failing"), 1)
 assert(#console < 8, "console spam: " .. #console)
 directory("missing"); tick(1)
-assert(exported() and export("production-probe.log") == nil or export("production-probe.log"))
+assert(exported() and export("companion-server.log") == nil or export("companion-server.log"))
 
 -- A hook the game refuses is logged at load and does not stop anything.
 data, hookError = directory("hook"), "no such function"
 boot(on(true, true)); tick(3); eq(requests, 1); assert(exported())
-local _, refusals = export("production-probe.log"):gsub("no such function", "")
+local _, refusals = export("companion-server.log"):gsub("no such function", "")
 eq(refusals, 1, "refused hook")
 hookError = nil
 
 -- Identical errors are written once; the log is bounded with one previous file.
 data = directory("log")
 boot(on(true, true)); broken = "boom"; tick(50)
-local _, repeats = export("production-probe.log"):gsub("boom", "")
+local _, repeats = export("companion-server.log"):gsub("boom", "")
 eq(repeats, 3, "one line for each of the three loops") -- telemetry, drivers, auto-repair
 for i = 1, 3000 do broken = string.rep("x", 500) .. i; tick(1) end
 broken = nil
-assert(#export("production-probe.log") <= 513 * 1024, "log not bounded")
-assert(#export("production-probe.log.previous") <= 513 * 1024, "previous log not bounded")
-eq(export("production-probe.log.previous.previous"), nil)
+assert(#export("companion-server.log") <= 513 * 1024, "log not bounded")
+assert(#export("companion-server.log.previous") <= 513 * 1024, "previous log not bounded")
+eq(export("companion-server.log.previous.previous"), nil)
 
 say("mod settings, auto-repair isolation, unwritable data and log bounds passed")

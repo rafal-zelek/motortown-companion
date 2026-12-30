@@ -9,6 +9,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	companion "github.com/rafal-zelek/motortown-companion"
+	"github.com/rafal-zelek/motortown-companion/internal/jsonfile"
 	"github.com/rafal-zelek/motortown-companion/internal/localweb"
 	"github.com/rafal-zelek/motortown-companion/internal/routing"
 )
@@ -108,7 +109,7 @@ func (s *Server) registerSettings(control *localweb.Control, file string, links 
 	control.HandleFunc("GET /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		s.Lock()
 		defer s.Unlock()
-		json.NewEncoder(w).Encode(map[string]any{"gameAvailable": discoverGPS != nil, "udp": s.config, "links": links, "listening": s.conn != nil})
+		json.NewEncoder(w).Encode(map[string]any{"gameAvailable": gameFolders != nil, "udp": s.config, "links": links, "listening": s.conn != nil})
 	})
 	control.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		var next Settings
@@ -120,7 +121,7 @@ func (s *Server) registerSettings(control *localweb.Control, file string, links 
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		if err := saveJSON(file, next); err != nil {
+		if err := jsonfile.Save(file, next); err != nil {
 			log.Print(err)
 			http.Error(w, "Listening, but could not save settings", 500)
 		}
