@@ -6,7 +6,7 @@ import { kinds, type Place } from "./poi";
 import { edges, prepareLanes } from "../navigation";
 import type { Frame } from "../connection/live";
 import type { RoadNode } from "../navigation/lanes";
-import { clusterPlaces, type Bubble } from "./clusters";
+import { layoutPlaces, type Bubble } from "./clusters";
 export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
   const overlay = el.getContext("2d")!;
   const ground = document.createElement("canvas");
@@ -27,6 +27,10 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
   }
   render(null, host);
   let pins: Bubble[] = [];
+  // Markers are laid out once per zoom level and then only moved.
+  let layout: Bubble[] = [],
+    layoutKey: unknown[] = [],
+    level = NaN;
   let nodes: RoadNode[] = [];
   function estimate(x: number, y: number) {
     let best = 2500 ** 2,
@@ -152,20 +156,43 @@ export function renderer(el: HTMLCanvasElement, c: Camera, draw: () => void) {
     overlay.textBaseline = "middle";
     overlay.font = "bold 12px system-ui";
     const radius = Math.min(16, 10 + c.zoom);
-    const car = pose && m.transformPoint(pose);
-    pins = clusterPlaces(
-      groups,
-      enabled,
-      (p) =>
-        c.tilt.project(
-          p.x * m.a + p.y * m.c + m.e,
-          p.x * m.b + p.y * m.d + m.f,
-        ),
-      radius,
-      (name) => overlay.measureText(name).width,
-      c.zoom,
-      car && c.tilt.project(car.x, car.y),
-    );
+    const project = (p: Place) =>
+      c.tilt.project(
+        p.x * m.a + p.y * m.c + m.e,
+        p.x * m.b + p.y * m.d + m.f,
+      );
+    // Tilting foreshortens the map, so group as if zoomed out a little.
+    const zoom = c.zoom + c.tilt.amount * Math.log2(0.8);
+    // Hysteresis: speed-dependent zoom must not flip between two layouts.
+    if (!(Math.abs(zoom - level) < 0.3)) level = Math.round(zoom * 4) / 4;
+    const scale = (s * 2 ** level) / 2 ** c.zoom;
+    const key = [groups, enabled, level, c.zoom >= 4];
+    if (key.some((v, i) => v !== layoutKey[i])) {
+      layoutKey = key;
+      layout = layoutPlaces(
+        groups,
+        enabled,
+        scale,
+        Math.min(16, 10 + level),
+        (name) => overlay.measureText(name).width,
+        c.zoom,
+      );
+    }
+    pins = [];
+    for (const b of layout) {
+      const anchor = project(b.places[0]);
+      const x = anchor.x + (b.x - b.anchor.x),
+        y = anchor.y + (b.y - b.anchor.y);
+      if (
+        x > -b.halfWidth &&
+        x < w + b.halfWidth &&
+        y > -b.radius &&
+        y < h + b.radius
+      )
+        pins.push({ ...b, x, y, anchor });
+    }
+    // Lets tests/poi_stability.py check where markers land, frame by frame.
+    (window as Window & { mtPins?: Function }).mtPins?.(pins, project, c.zoom);
     for (const { x, y, places, halfWidth, label, anchor } of pins) {
       // Stroke the tail and body together, then fill over the internal seam.
       const pointer = (cx: number, cy: number, r: number) => {
