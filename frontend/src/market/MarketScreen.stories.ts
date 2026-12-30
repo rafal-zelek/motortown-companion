@@ -40,19 +40,21 @@ const find = (name: string) => Object.entries(frame.Points).find(([, p]) => p.Na
 const meta = {
   title: "Market/Screen",
   parameters: { layout: "fullscreen" },
-  argTypes: { state: { control: false }, start: { control: false } },
+  argTypes: { state: { control: false }, start: { control: false }, hosted: { control: false } },
   render: (args) => ({
     components: { MarketScreen },
-    setup: () => ({ session: session(args.state), start: args.start }),
-    template: '<MarketScreen :session="session" :start="start" />',
+    setup: () => ({ session: session(args.state), start: args.start, hosted: args.hosted }),
+    template: '<MarketScreen :session="session" :start="start" :hosted="hosted" />',
   }),
-} satisfies Meta<{ state: State; start: string }>;
+} satisfies Meta<{ state: State; start: string; hosted?: boolean }>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Jobs: Story = { args: { state: "live", start: "jobs" } };
 export const Job: Story = { args: { state: "live", start: "jobs/job/" + frame.Orders.find((o) => o.Qty > 2 && o.Distance > 2e6)?.ID } };
 export const Sites: Story = { args: { state: "live", start: "sites" } };
 export const StoppedSite: Story = { args: { state: "live", start: "sites/site/" + find("Ansan Raven Factory") } };
+export const HostedJob: Story = { args: { ...Job.args, hosted: true } };
+export const HostedSite: Story = { args: { ...StoppedSite.args, hosted: true } };
 export const Drivers: Story = { args: { state: "live", start: "drivers" } };
 export const StuckTruck: Story = { args: { state: "live", start: "drivers/driver/" + encodeURIComponent("ai:DEMO:14") } };
 export const WithoutServerMod: Story = { args: { state: "official", start: "jobs" } };

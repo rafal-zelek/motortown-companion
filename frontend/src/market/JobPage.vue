@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { ChevronRight, Navigation } from "@lucide/vue";
+import { ChevronRight } from "@lucide/vue";
+import GpsLink from "./GpsLink.vue";
 import HistoryChart from "./HistoryChart.vue";
 import JobRow from "./JobRow.vue";
 import { credits, duration, kilometres, list, units } from "./format.ts";
@@ -11,7 +12,7 @@ import { useNavigate } from "./navigate.ts";
 import { useStore } from "./store.ts";
 const props = defineProps<{ job: Job }>();
 const { frame, health, jobs, filter, regionPay } = useStore();
-const { open, gps } = useNavigate();
+const { open } = useNavigate();
 const ai = { connected: "Yes, there and back", blocked: "No, a stop is off their roads", disconnected: "No road there and back", unmapped: "Not known for these stops" };
 const stops = computed(() => (["pickup", "drop-off"] as const).map((side) => {
   const pickup = side === "pickup", id = pickup ? props.job.from : props.job.to, p = frame.value!.Points[id], key = props.job.order.CargoKey;
@@ -28,7 +29,7 @@ const back = computed(() => sortJobs(filterJobs(jobs.value, { ...filter, search:
   <div class="mk-title"><h2 tabindex="-1">{{ job.cargo }}</h2><strong class="mk-pay">{{ job.pay === undefined ? "Pay not reported" : credits(job.pay) }}</strong></div>
   <p class="mk-lead">{{ job.load ? units(job.load) + " ready" : "Nothing to load now" }} · {{ job.routed ? "" : "about " }}{{ kilometres(job.km) }}<template v-if="job.perHour !== undefined"> · ≈ {{ credits(job.perHour) }}/h</template></p>
   <span v-if="job.need > 1" class="mk-tag" :class="job.need === 3 ? 'red' : 'amber'">{{ job.need === 3 ? "Drop-off is stopped without it" : "Drop-off is running short" }}</span>
-  <a class="mk-button primary block" :href="gps(job.from)"><Navigation :size="18" />Navigate to pickup</a>
+  <GpsLink class="primary" :site="job.from" drive="Navigate to pickup" show="Show pickup on map" />
   <ol class="mk-stops">
     <li v-for="s in stops" :key="s.side">
       <i aria-hidden="true">{{ s.letter }}</i>

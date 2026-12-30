@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from "vue";
-import { Navigation, Route } from "@lucide/vue";
+import { Route } from "@lucide/vue";
+import GpsLink from "./GpsLink.vue";
 import HistoryChart from "./HistoryChart.vue";
 import JobRow from "./JobRow.vue";
 import { label, recipeItems, stockOf } from "./economy.ts";
@@ -14,7 +15,7 @@ import { useNavigate } from "./navigate.ts";
 import { useStore, type Store } from "./store.ts";
 const props = defineProps<{ site: Store["sites"]["value"][number] }>();
 const { frame, jobs, name, regionPay } = useStore();
-const { open, plan: drawPlan, gps } = useNavigate();
+const { open, plan: drawPlan } = useNavigate();
 const point = computed(() => props.site.point), health = computed(() => props.site.health);
 const all = computed(() => jobs.value.filter((j) => j.from === props.site.id || j.to === props.site.id));
 const incoming = computed(() => sortJobs(all.value.filter((j) => j.to === props.site.id && j.load), "hour"));
@@ -110,5 +111,5 @@ const pays = computed(() => regionPay(props.site.id));
   </section>
   <p class="mk-fine">{{ [roadAt(site.id) && roadAt(site.id) + " at the entrance.", point.Entity?.tightSpace && "Tight to manoeuvre.", pays && pays.region + " pays " + pays.bonus + " more."].filter(Boolean).join(" ") }}</p>
   <HistoryChart kind="poi" :id="site.id" title="Stock over time" />
-  <a class="mk-button block" :href="gps(site.id)"><Navigation :size="18" />Navigate here</a>
+  <GpsLink :site="site.id" drive="Navigate here" show="Show on map" />
 </template>

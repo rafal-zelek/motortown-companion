@@ -81,7 +81,8 @@ def exercise(browser, origin, width):
     expect(page.get_by_label("Server data: Live")).to_be_visible()
     jobs.first.click()
     expect(page.get_by_text("3 of 4", exact=True)).to_be_visible()
-    expect(page.get_by_role("link", name="Navigate to pickup")).to_have_attribute("href", "/?pickup=0,0")
+    # This is the hosted build: the link shows the place and does not promise navigation.
+    expect(page.get_by_role("link", name="Show pickup on map")).to_have_attribute("href", "/?pickup=0,0")
     page.go_back()
     expect(jobs.first).to_be_focused()
 
@@ -116,6 +117,9 @@ def exercise(browser, origin, width):
     page.keyboard.press("Escape")
     expect(jobs.first).to_be_focused()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    # The hosted build has no launcher, so its address is the normal site.
+    page.goto(origin + "/?launcher")
+    expect(page.get_by_label("Jeju road map")).to_be_visible()
     assert not errors, errors
     page.close()
 
