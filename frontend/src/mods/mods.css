@@ -62,6 +62,7 @@
     display: inline;
     margin: 0;
     font-size: 12px;
+    line-height: 1.4;
     color: #58657a;
   }
   & code {
@@ -127,7 +128,7 @@
   /* buttons */
   & button {
     cursor: pointer;
-    border: 1px solid #aca4d7;
+    border: 1px solid #8f84cf;
     border-radius: 10px;
     background: #fff;
     color: #49329f;
@@ -158,7 +159,7 @@
     box-shadow: none;
   }
   & :focus-visible {
-    outline: 3px solid #967aff;
+    outline: 3px solid #7f61f5;
     outline-offset: 2px;
   }
   & [tabindex="-1"]:focus {
@@ -192,7 +193,9 @@
     box-shadow: none;
   }
   & button.link {
+    display: inline-block;
     border: 0;
+    border-radius: 6px;
     background: none;
     box-shadow: none;
     padding: 2px 0;
@@ -201,7 +204,6 @@
     color: #4d2ec5;
     font-weight: 600;
     text-align: left;
-    justify-content: flex-start;
     text-decoration: underline;
     text-decoration-color: #b9abf0;
     text-underline-offset: 3px;
@@ -212,7 +214,10 @@
     text-decoration-color: currentColor;
   }
   & button.link svg.lucide {
+    display: inline;
     font-size: 13px;
+    vertical-align: -2px;
+    margin-left: 5px;
   }
   & button.sq {
     padding: 0;
@@ -287,22 +292,6 @@
     flex: 1 1 180px;
     font-size: 12px;
     color: #58657a;
-  }
-  & p.hint {
-    display: flex;
-    gap: 7px;
-    font-size: 12px;
-    color: #704400;
-    margin-top: 7px;
-  }
-  & p.hint svg.lucide {
-    font-size: 14px;
-    margin-top: 1px;
-  }
-  & .homemods > p.hint {
-    flex-basis: 100%;
-    order: 2;
-    margin: 0;
   }
 
   /* pills */
@@ -407,6 +396,7 @@
   }
   & button.name {
     border: 0;
+    border-radius: 6px;
     background: none;
     box-shadow: none;
     padding: 0;
@@ -414,6 +404,7 @@
     font: inherit;
     color: #19243a;
     text-align: left;
+    overflow-wrap: anywhere;
   }
   & button.name:hover:enabled {
     background: none;
@@ -425,10 +416,6 @@
   & .mod p {
     color: #364363;
     margin-top: 3px;
-  }
-  & .mod p.hint {
-    color: #704400;
-    margin-top: 7px;
   }
   & .mod .acts {
     margin-top: 11px;
@@ -801,38 +788,16 @@
     position: fixed;
     inset: 0;
     background: #15133370;
+    z-index: 5;
+    container: mods / inline-size;
+  }
+  & .pad {
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     align-items: center;
     justify-items: center;
+    height: 100%;
     padding: 16px;
-    z-index: 5;
-  }
-  & section.dlg {
-    width: 100%;
-    max-width: 440px;
-    max-height: 100%;
-    min-height: 0;
-    overflow: auto;
-    padding: 18px;
-    box-shadow: 0 18px 50px #15133344;
-    scrollbar-width: thin;
-    display: grid;
-    align-content: start;
-    gap: 13px;
-    grid-template-columns: minmax(0, 1fr);
-    animation: mt-pop 0.16s ease-out;
-  }
-  & .dlg h2 {
-    font-size: 18px;
-    overflow-wrap: anywhere;
-  }
-  & .dlg > .acts {
-    justify-content: flex-end;
-  }
-  & .dlg > .acts button {
-    min-height: 40px;
-    flex: 0 1 auto;
   }
   & .pts {
     display: grid;
@@ -849,29 +814,262 @@
     color: #6140d5;
     margin-top: 1px;
   }
-  & .fh {
+  & .steps {
+    display: grid;
+  }
+  /* final prototype: links, lists and hints */
+  & button.link:active:enabled {
+    transform: none;
+    color: #33208f;
+  }
+  & button.danger.solid {
+    color: #fff;
+    background: #b3263a;
+    border-color: #9c1f31;
+  }
+  & button.danger.solid:hover:enabled {
+    background: #931b2c;
+    border-color: #931b2c;
+  }
+  & .homemods > p {
+    text-wrap: pretty;
+  }
+  & .homemods p svg.lucide {
+    font-size: 14px;
+    vertical-align: -2px;
+    margin-right: 6px;
+    color: #a96500;
+  }
+  & .rhead h2,
+  & .hero h1 {
+    overflow-wrap: anywhere;
+  }
+  & .mod h3 {
+    min-width: 0;
+  }
+  & .mod p {
+    text-wrap: pretty;
+  }
+  & p.flag {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #5b3900;
+    background: #fff4dd;
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin-top: 9px;
+  }
+  & p.flag svg.lucide {
+    font-size: 15px;
+    margin-top: 1px;
+    color: #a96500;
+  }
+  & .spinning svg.lucide {
+    animation: mt-spin 0.8s linear infinite;
+  }
+
+  /* loading skeleton */
+  & .sk {
+    display: block;
+    border-radius: 7px;
+    background: #e3e8f3
+      linear-gradient(90deg, #e3e8f3 0%, #f1f4fb 45%, #e3e8f3 90%) 0 0 / 300%
+      100%;
+    animation: mt-sk 1.4s linear infinite;
+  }
+  & .sk-title {
+    width: 150px;
+    height: 18px;
+    margin: 1px 0 5px;
+  }
+  & .sk-link {
+    width: 210px;
+    max-width: 100%;
+    height: 13px;
+    margin: 5px 0;
+  }
+  & .sk-slot {
+    width: 36px;
+    height: 36px;
+  }
+  & .sk-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+  }
+  & .sk-name {
+    width: 130px;
+    height: 17px;
+    margin: 1px 0 7px;
+  }
+  & .sk-summary {
+    width: 92%;
+    height: 14px;
+    margin: 6px 0;
+  }
+  & .sk-meta {
+    width: 74px;
+    height: 12px;
+    margin: 7px 0 0;
+  }
+  & .sk-button {
+    width: 104px;
+    height: 36px;
+    border-radius: 10px;
+  }
+  & .sk-button.short {
+    width: 88px;
+  }
+
+  /* dialog = fixed title + scrolling body + fixed buttons */
+  & section.dlg {
+    width: 100%;
+    max-width: 440px;
+    max-height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0;
+    box-shadow: 0 18px 50px #15133344;
+    display: flex;
+    flex-direction: column;
+    animation: mt-pop 0.16s ease-out;
+  }
+  & .dhead {
     display: flex;
     gap: 12px;
     align-items: center;
+    padding: 18px 18px 0;
+    flex: none;
   }
-  & .fh .ico {
+  & .dhead .ico {
     width: 42px;
     height: 42px;
     border-radius: 12px;
     font-size: 22px;
   }
-  & .steps {
-    display: grid;
+  & .dlg h2 {
+    font-size: 18px;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
+  & .dbody {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 13px 18px 5px;
+    display: grid;
+    gap: 13px;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    scrollbar-width: thin;
+    scrollbar-color: #aeb8ce transparent;
+    border-radius: 4px;
+  }
+  & .dbody:focus-visible {
+    outline-offset: -3px;
+  }
+  & .dlg > .acts {
+    justify-content: flex-end;
+    padding: 13px 18px 18px;
+    flex: none;
+    border-top: 1px solid transparent;
+  }
+  & .dlg.scrolls > .acts {
+    border-top-color: #dfe4f0;
+    padding-top: 12px;
+  }
+  & .dlg > .acts button {
+    min-height: 40px;
+    flex: 0 1 auto;
+  }
+  & #mt-am {
+    min-height: 34px;
+  }
+  & #mt-am small {
+    display: block;
+  }
+  & .err {
+    overflow-wrap: anywhere;
+  }
+
+  /* steps: progress sits inside the 36 px row, so the dialog keeps its height */
   & .steps li {
     display: grid;
-    grid-template-columns: 24px minmax(0, 1fr);
-    gap: 0 11px;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    gap: 3px 11px;
     align-items: center;
+    align-content: center;
     min-height: 36px;
     position: relative;
     color: #58657a;
   }
+  & .dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid #9aa6bf;
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    background: #fff;
+    z-index: 1;
+  }
+  & .steps li.dl .dot {
+    grid-row: span 2;
+  }
+  & small.mb {
+    font-variant-numeric: tabular-nums;
+    font-weight: 400;
+    color: #58657a;
+  }
+  & .prog {
+    grid-column: 2 / -1;
+    height: 4px;
+    border-radius: 9px;
+    background: #e4e0f7;
+    overflow: hidden;
+  }
+  & .prog i {
+    display: block;
+    height: 100%;
+    background: #6140d5;
+    border-radius: 9px;
+    transition: width 0.1s linear;
+  }
+
+  /* enlarged screenshot */
+  & section.dlg.view {
+    max-width: 900px;
+    background: #0f1729;
+    border-color: #2b3858;
+    color: #fff;
+  }
+  & .view img {
+    width: 100%;
+    aspect-ratio: 16/9;
+    display: block;
+    object-fit: cover;
+    min-height: 0;
+    flex: 0 1 auto;
+  }
+  & .view > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+    flex: none;
+  }
+  & .view p {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
   & .steps li + li::before {
     content: "";
     position: absolute;
@@ -883,17 +1081,6 @@
   }
   & .steps li.done + li::before {
     background: #0bab81;
-  }
-  & .dot {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    border: 2px solid #c3ccdf;
-    display: grid;
-    place-items: center;
-    font-size: 13px;
-    background: #fff;
-    z-index: 1;
   }
   & .dot svg.lucide {
     stroke-width: 3.2;
@@ -925,32 +1112,6 @@
     background: #ffe6ea;
     border-color: #c23a4e;
     color: #96202f;
-  }
-  & .prog {
-    grid-column: 2;
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    padding-bottom: 7px;
-    font-weight: 400;
-  }
-  & .prog > div {
-    height: 6px;
-    border-radius: 9px;
-    background: #e4e0f7;
-    flex: 1;
-    overflow: hidden;
-  }
-  & .prog > div i {
-    display: block;
-    height: 100%;
-    background: #6140d5;
-    border-radius: 9px;
-  }
-  & .prog small {
-    font-variant-numeric: tabular-nums;
-    min-width: 86px;
-    text-align: right;
   }
   & .wait {
     display: block;
@@ -1067,31 +1228,6 @@
     animation: mt-spin 0.8s linear infinite;
     flex: none;
   }
-  & section.dlg.view {
-    max-width: 900px;
-    padding: 0;
-    background: #0f1729;
-    border-color: #2b3858;
-    color: #fff;
-    gap: 0;
-  }
-  & .view img {
-    width: 100%;
-    aspect-ratio: 16/9;
-    display: block;
-    object-fit: cover;
-  }
-  & .view > div {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px;
-  }
-  & .view p {
-    flex: 1;
-    font-size: 13px;
-    text-align: center;
-  }
   & .view button {
     color: #fff;
     background: #25304d;
@@ -1161,7 +1297,22 @@
     margin: 0;
     aspect-ratio: 16/9;
   }
-  .mt .cover img {
+  .mt .mod .cover.none {
+    display: grid;
+    place-items: center;
+    background: linear-gradient(145deg, #7b5cf0, #4527b8);
+    color: #ffffffd9;
+    font-size: 44px;
+  }
+  .mt .cover.none img {
+    width: 64px;
+    height: 64px;
+    border-radius: 16px;
+  }
+  .mt .cover.none svg.lucide {
+    stroke-width: 1.5;
+  }
+  .mt .cover:not(.none) img {
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -1179,7 +1330,52 @@
   }
 }
 
+/* The home card is not a container; the launcher window is the viewport. */
+@media (max-width: 375px) {
+  .mt .homemods button {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+}
+
 @container mods (max-width: 375px) {
+  .mt button:not(.link, .name) {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+  .mt .hero .acts button {
+    font-size: 13px;
+  }
+  .mt button.sq,
+  .mt .thumbs button,
+  .mt button.big {
+    padding: 0;
+  }
+  .mt .pad {
+    padding: 10px;
+  }
+  .mt .dhead {
+    padding: 14px 14px 0;
+  }
+  .mt .dbody {
+    padding: 11px 14px 4px;
+  }
+  .mt .dlg > .acts {
+    padding: 11px 14px 14px;
+  }
+  .mt .box {
+    padding: 12px;
+  }
+  .mt .view > div {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .mt .view p {
+    flex: 1 1 100%;
+    order: -1;
+    text-align: left;
+    padding: 0 2px;
+  }
   .mt main {
     padding: 10px;
     gap: 10px;
@@ -1221,10 +1417,29 @@
   }
 }
 
+@keyframes mt-sk {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mt,
   .mt * {
-    animation: none !important;
+    animation-duration: 0.01s !important;
+    animation-iteration-count: 1 !important;
     transition: none !important;
+  }
+  .mt .run .dot,
+  .mt .spin,
+  .mt .spinning svg.lucide {
+    animation-duration: 3s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .mt .sk {
+    animation: none !important;
   }
 }

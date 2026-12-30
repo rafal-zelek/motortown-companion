@@ -16,6 +16,8 @@ type Scenario = {
 const companion = "rafal-zelek/motortown-companion";
 const night = "example-garage/motortown-mods";
 const both = [companion, night];
+const haul =
+  "example-longhaul-logistics-collective/motortown-quality-of-life-mods";
 const mixed: Partial<MockState> = {
   repos: both,
   inst: { gps: "1.1.0", dimmer: "1.4.0" },
@@ -82,7 +84,21 @@ export const scenarios = {
     state: { ...mixed, gameChanged: { dimmer: true } },
     open: list,
   },
-  homeGameChanged: { state: { ...mixed, gameChanged: { dimmer: true } } },
+  homeGameChanged: {
+    state: {
+      repos: both,
+      inst: { gps: "1.2.0", dimmer: "1.4.0" },
+      gameChanged: { dimmer: true },
+    },
+  },
+  loading: { state: { repos: both, loading: true }, open: list },
+  stress: {
+    state: { repos: [haul, companion], inst: { eight: "3.0.0" } },
+    open: list,
+  },
+  homeGameChangedMany: {
+    state: { ...mixed, gameChanged: { gps: true, dimmer: true } },
+  },
   // Add repository
   addOpen: adding(""),
   addLoading: adding("https://github.com/example-rally/co-driver", {
@@ -140,6 +156,23 @@ export const scenarios = {
     state: { repos: both, unknownBuild: true },
     open: page("dimmer"),
   },
+  pageNoShots: { state: { repos: [haul, companion] }, open: page("long") },
+  pageEight: {
+    state: { repos: [haul, companion], inst: { eight: "3.0.0" } },
+    open: page("eight"),
+  },
+  pageMismatch: {
+    state: {
+      repos: both,
+      fault: { cargo: "mismatch" },
+      blocked: { cargo: "mismatch" },
+    },
+    open: page("cargo"),
+  },
+  pageGameChanged: {
+    state: { ...mixed, gameChanged: { dimmer: true } },
+    open: page("dimmer"),
+  },
   zoom: {
     state: { repos: both },
     open: (store, mock) => {
@@ -167,6 +200,7 @@ export const scenarios = {
   attestationMissing: install("cargo", { fault: { cargo: "attMissing" } }),
   attestationInvalid: install("cargo", { fault: { cargo: "attInvalid" } }),
   catalogMismatch: install("cargo", { fault: { cargo: "mismatch" } }),
+  flaggedMany: install("cargo", { fault: { cargo: "vtMany" } }),
   releaseReplaced: install("cargo", { fault: { cargo: "replaced" } }),
   seeWhy: {
     state: {
@@ -242,7 +276,9 @@ export function scenarioMock(name: string, options?: { speed?: number }) {
     /** Call once, with a store built on `mock`. */
     async play(store: ModsStore) {
       mock.onNote(store.toast);
-      await store.refresh();
+      const first = store.refresh();
+      // The loading scenario's first answer never comes.
+      if (!scenario.state?.loading) await first;
       await scenario.open?.(store, mock);
     },
   };

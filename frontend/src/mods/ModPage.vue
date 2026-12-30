@@ -9,6 +9,7 @@ import {
   Puzzle,
 } from "@lucide/vue";
 import ExtLink from "./ExtLink.vue";
+import GameChanged from "./GameChanged.vue";
 import { ownHomepage } from "./homepage";
 import { formatBuild, localized } from "./i18n";
 import MarkdownText from "./MarkdownText";
@@ -53,6 +54,7 @@ const caption = (i: number) =>
             <StatePill :store="store" :state="summary.state" />
             <small>{{ versionLine(store, summary) }}</small>
           </div>
+          <GameChanged v-if="summary.gameChanged" :store="store" />
         </div>
         <ModActions :store="store" :mod="summary" page />
       </section>
@@ -120,8 +122,8 @@ const caption = (i: number) =>
               </ul>
             </template>
             <p v-if="homepage" class="homepage">
-              <ExtLink :store="store" :url="homepage" k="home">{{
-                homepage.replace("https://", "")
+              <ExtLink :store="store" :url="homepage" k="hp">{{
+                store.t("pg.homepage")
               }}</ExtLink>
             </p>
             <small class="author">{{ store.t("pg.author") }}</small>

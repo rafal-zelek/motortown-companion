@@ -20,6 +20,10 @@ export const UnknownGameVersion: Story = {
   args: { scenario: "pageUnknownBuild" },
 };
 export const EnlargedScreenshot: Story = { args: { scenario: "zoom" } };
+export const NoScreenshots: Story = { args: { scenario: "pageNoShots" } };
+export const EightScreenshots: Story = { args: { scenario: "pageEight" } };
+export const CatalogMismatch: Story = { args: { scenario: "pageMismatch" } };
+export const GameUpdated: Story = { args: { scenario: "pageGameChanged" } };
 export const Wide: Story = {
   args: { scenario: "page", width: 920, height: 688 },
 };

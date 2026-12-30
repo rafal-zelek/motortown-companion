@@ -13,7 +13,13 @@ import ExtLink from "./ExtLink.vue";
 import type { ModsStore } from "./store";
 const props = defineProps<{ store: ModsStore; mod: ModDetails }>();
 const provenance = computed(() => props.mod.provenance);
-const bad = computed(() => provenance.value.status === "rejected");
+/** Why the file is refused, if it is: heading of the red line. */
+const bad = computed(() => {
+  const kind = props.mod.block?.kind;
+  if (kind === "catalogMismatch") return "bl.mismatch.h";
+  if (kind === "releaseReplaced") return "bl.replaced.h";
+  return provenance.value.status === "rejected" ? "tr.att.bad" : undefined;
+});
 const scan = computed(() => {
   const vt = provenance.value.virusTotal;
   if (!vt) return;
@@ -67,7 +73,7 @@ const scan = computed(() => {
         <component :is="bad ? ShieldX : ShieldCheck" aria-hidden="true" />
         <b>{{
           bad
-            ? store.t("tr.att.bad")
+            ? store.t(bad)
             : store.t("tr.att.ok", { repo: "github.com/" + mod.repo })
         }}</b>
         <p>{{ store.t(bad ? "tr.att.bad.p" : "tr.att.ok.p") }}</p>

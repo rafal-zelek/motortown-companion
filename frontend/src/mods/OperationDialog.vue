@@ -14,6 +14,7 @@ import {
   Wrench,
   X,
 } from "@lucide/vue";
+import DialogFrame from "./DialogFrame.vue";
 import ExtLink from "./ExtLink.vue";
 import {
   blockerButtons,
@@ -91,7 +92,7 @@ const box = computed(() => {
     attestationMissing: [ShieldX, "bl.attMissing"],
     attestationInvalid: [ShieldX, "bl.attInvalid"],
     catalogMismatch: [ShieldX, "bl.mismatch"],
-    releaseReplaced: [ShieldX, "bl.releaseReplaced"],
+    releaseReplaced: [ShieldX, "bl.replaced"],
     flagged: [TriangleAlert, "bl.vt"],
     unscanned: [ShieldQuestion, "bl.noscan"],
     interrupted: [Wrench, "bl.interrupted"],
@@ -149,25 +150,31 @@ function press(id: ButtonId) {
     props.store.run("repair", b.modId);
   else void props.store.resume();
 }
-const wait = computed(() =>
-  op.value.step === "install" ||
-  op.value.action === "remove" ||
-  op.value.action === "repair"
-    ? t("fl.wait")
-    : "",
+/** What is happening right now, one line per step. */
+const now = computed(() => {
+  const { step } = op.value;
+  return step === "check" || step === "download" || step === "verify"
+    ? t(`fl.now.${step}`)
+    : t("fl.wait");
+});
+/** A long scanner list shows three names and how many are left. */
+const detections = computed(() =>
+  blocker.value?.kind === "flagged" ? blocker.value.detections : [],
 );
 </script>
 <template>
-  <section class="dlg" role="dialog" aria-modal="true" aria-labelledby="mt-dt">
-    <div class="fh">
+  <DialogFrame :title="t(`fl.${op.action}`)">
+    <template #icon>
       <ModIcon :store="store" :path="mod?.icon ?? null" />
-      <h2 id="mt-dt" tabindex="-1" data-k="dt">{{ t(`fl.${op.action}`) }}</h2>
-    </div>
+    </template>
     <ol class="steps">
       <li
         v-for="(step, i) in steps[op.action]"
         :key="step"
-        :class="stepClass(i)"
+        :class="[
+          stepClass(i),
+          { dl: step === 'download' && stepClass(i) === 'run' && op.progress },
+        ]"
         :aria-current="
           stepClass(i) && stepClass(i) !== 'done' ? 'step' : undefined
         "
@@ -178,11 +185,17 @@ const wait = computed(() =>
           <TriangleAlert v-else-if="stepClass(i) === 'stop'" />
         </span>
         <span>{{ store.t(`fl.s.${step}`) }}</span>
-        <div
+        <template
           v-if="step === 'download' && stepClass(i) === 'run' && op.progress"
-          class="prog"
         >
+          <small class="mb">{{
+            store.t("fl.pct", {
+              a: megabytes(store.lang, op.progress.received),
+              b: megabytes(store.lang, op.progress.total),
+            })
+          }}</small>
           <div
+            class="prog"
             role="progressbar"
             :aria-label="store.t('fl.s.download')"
             :aria-valuenow="percent"
@@ -191,17 +204,11 @@ const wait = computed(() =>
           >
             <i :style="{ width: percent + '%' }" />
           </div>
-          <small>{{
-            store.t("fl.pct", {
-              a: megabytes(store.lang, op.progress.received),
-              b: megabytes(store.lang, op.progress.total),
-            })
-          }}</small>
-        </div>
+        </template>
       </li>
     </ol>
     <small v-if="op.state === 'running'" class="wait" role="status">{{
-      wait
+      now
     }}</small>
     <div v-else-if="op.state === 'done'" class="box ok" role="status">
       <h3>
@@ -235,9 +242,12 @@ const wait = computed(() =>
             box.title
           }}</span>
         </h3>
-        <ul v-if="blocker.kind === 'flagged'">
-          <li v-for="d in blocker.detections" :key="d.engine">
+        <ul v-if="detections.length">
+          <li v-for="d in detections.slice(0, 3)" :key="d.engine">
             <b>{{ d.engine }}</b> · {{ d.name }}
+          </li>
+          <li v-if="detections.length > 3">
+            {{ store.t("bl.vt.more", { n: detections.length - 3 }) }}
           </li>
         </ul>
         <p>{{ box.text }}</p>
@@ -271,13 +281,14 @@ const wait = computed(() =>
         }}</span>
       </label>
     </template>
-    <div class="acts">
+    <template #actions>
       <button
         v-for="button in buttons"
         :key="button.id"
         type="button"
         :class="{ primary: 'primary' in button && button.primary }"
         :data-k="button.id"
+        :role="button.id === 'github' ? 'link' : undefined"
         :disabled="disabled(button.id)"
         @click="press(button.id)"
       >
@@ -288,6 +299,6 @@ const wait = computed(() =>
         />
         {{ store.t(looks[button.id][0]) }}
       </button>
-    </div>
-  </section>
+    </template>
+  </DialogFrame>
 </template>

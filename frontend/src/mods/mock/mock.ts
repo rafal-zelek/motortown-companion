@@ -23,6 +23,7 @@ type Fault =
   | "mismatch"
   | "replaced"
   | "vt"
+  | "vtMany"
   | "noscan"
   | "later"
   | "download"
@@ -43,6 +44,8 @@ export type MockState = {
   offline: boolean;
   loader: boolean;
   noticeAccepted: boolean;
+  /** The launcher hasn't answered yet: the list shows its skeleton. */
+  loading: boolean;
   /** Keeps "Looking for mods in…" on screen. */
   slowAdd: boolean;
   checkedMinutesAgo: number;
@@ -56,6 +59,11 @@ const repositories: Record<string, { name: string; mods: ModKey[] }> = {
     mods: ["dimmer", "cargo"],
   },
   "example-rally/co-driver": { name: "Co-Driver", mods: ["pace"] },
+  // The longest names the catalog format allows.
+  "example-longhaul-logistics-collective/motortown-quality-of-life-mods": {
+    name: "Long-Haul Logistics Collective: Quality of Life Mods (Beta)",
+    mods: ["long", "eight"],
+  },
 };
 const replies: Record<string, AddError> = {
   "example-studio/deleted-repo": "notFound",
@@ -71,6 +79,17 @@ const hardKinds: Partial<Record<Fault, HardBlockKind>> = {
   mismatch: "catalogMismatch",
   replaced: "releaseReplaced",
 };
+const detections = [
+  ["ExampleAV", "Trojan.Generic"],
+  ["SampleScan", "Suspicious.Packed"],
+  ["DemoSec", "Riskware.Hook"],
+  ["MockShield", "Malware.Heuristic"],
+  ["TestGuard", "PUA.Injector"],
+  ["FakeSoft", "Trojan.Agent"],
+  ["NullScan", "Suspicious.Loader"],
+  ["DummyAV", "Riskware.Tool"],
+  ["StubDefender", "Generic.Dll"],
+];
 const build = "0.7.21-B1194";
 const testedBuilds = [build, "0.7.20-B1171"];
 
@@ -119,6 +138,7 @@ export function createMockApi(
     loader: false,
     noticeAccepted: true,
     slowAdd: false,
+    loading: false,
     checkedMinutesAgo: 5,
     ...initial,
   };
@@ -157,11 +177,11 @@ export function createMockApi(
       name: m.name,
       summary: { ...m.summary },
       icon: imagePath("icon-" + key),
-      cover: imagePath("shot-" + m.shots[0].image),
+      cover: m.shots.length ? imagePath("shot-" + m.shots[0].image) : null,
       state,
       version: m.version,
       installedVersion: installed,
-      gameChanged: !!(installed && s.gameChanged[key]),
+      gameChanged: !!(installed && s.gameChanged[key] && !s.broken[key]),
       block: block && {
         kind: hardKinds[block]!,
         version: m.version,
@@ -197,13 +217,10 @@ export function createMockApi(
     const m = mods[key];
     const fault = s.fault[key];
     const unchecked = s.offline || fault === "later";
-    const flagged = fault === "vt" ? 3 : m.vt[0];
+    const flagged = fault === "vt" ? 3 : fault === "vtMany" ? 9 : m.vt[0];
     return {
       ...summary(key),
-      homepage:
-        key === "dimmer"
-          ? "https://github.com/example-garage/motortown-mods/tree/main/dash-dimmer"
-          : undefined,
+      homepage: m.homepage,
       description: { ...m.description },
       changes: copy(m.changes) as unknown as ModDetails["changes"],
       screenshots: m.shots.map((shot) => ({
@@ -318,19 +335,17 @@ export function createMockApi(
         if (hardKind)
           return block(run, { kind: hardKind, releaseUrl: releaseUrl(key) });
         if (!s.accepted[key + m.version]) {
-          if (fault === "vt")
+          if (fault === "vt" || fault === "vtMany") {
+            const found = detections.slice(0, fault === "vt" ? 3 : 9);
             return block(run, {
               kind: "flagged",
               digest: digest(key),
-              flagged: 3,
+              flagged: found.length,
               total: m.vt[1],
-              detections: [
-                { engine: "ExampleAV", name: "Trojan.Generic" },
-                { engine: "SampleScan", name: "Suspicious.Packed" },
-                { engine: "DemoSec", name: "Riskware.Hook" },
-              ],
+              detections: found.map(([engine, name]) => ({ engine, name })),
               reportUrl: reportUrl(key),
             });
+          }
           if (fault === "noscan")
             return block(run, { kind: "unscanned", digest: digest(key) });
         }
@@ -387,8 +402,12 @@ export function createMockApi(
   };
 
   const api: ModsApi = {
-    overview: async () => overview(),
+    overview: async () => {
+      if (s.loading) await new Promise(() => {});
+      return overview();
+    },
     check: async (force) => {
+      if (s.loading) await new Promise(() => {});
       if (force) {
         await sleep(1000);
         if (!s.offline) checkedAt = Date.now();

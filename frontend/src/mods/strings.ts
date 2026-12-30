@@ -1,12 +1,12 @@
-// Texts from the UX specification, generated once from the reviewed prototype
-// and amended after review; a few cover states the prototype does not draw.
+// The prototype's dictionary (the UX specification's string table), then the
+// launcher's own texts for states the prototype does not draw.
 // Plural entries are keyed by Intl.PluralRules category.
 export const strings = {
   "home.mods": { en: "Mods", pl: "Mody" },
   "home.open": { en: "Open mods", pl: "Otwórz mody" },
   "home.gpsMissing": {
-    en: "Install GPS Integration to see your Companion route on the in-game GPS.",
-    pl: "Zainstaluj GPS Integration, aby widzieć trasę z Companion na GPS w grze.",
+    en: "Install GPS Integration to send destinations from Companion to the in-game GPS.",
+    pl: "Zainstaluj GPS Integration, aby wysyłać cele z Companion do GPS w grze.",
   },
   "home.updates": {
     en: { one: "{n} update available", other: "{n} updates available" },
@@ -92,7 +92,7 @@ export const strings = {
   },
   "repo.gone": {
     en: "We can no longer open this repository. It may be deleted, renamed or private. Installed mods keep working, but won’t get updates.",
-    pl: "Nie możemy już otworzyć tego repozytorium. Mogło zostać usunięte, przemianowane albo ukryte. Zainstalowane mody działają dalej, ale nie dostaną aktualizacji.",
+    pl: "Nie możemy już otworzyć tego repozytorium. Mogło zostać usunięte, zmienić nazwę albo stać się prywatne. Zainstalowane mody działają dalej, ale nie dostaną aktualizacji.",
   },
   "st.installed": { en: "Installed", pl: "Zainstalowany" },
   "st.update": { en: "Update available", pl: "Jest aktualizacja" },
@@ -102,6 +102,10 @@ export const strings = {
   "mod.version": { en: "Version {v}", pl: "Wersja {v}" },
   "mod.vchange": { en: "{a} → {b}", pl: "{a} → {b}" },
   "mod.by": { en: "from {repo}", pl: "z {repo}" },
+  "mod.gameChanged": {
+    en: "The game was updated after you installed this mod. If the game misbehaves, remove the mod or wait for an update.",
+    pl: "Gra została zaktualizowana po zainstalowaniu tego moda. Jeśli gra działa źle, usuń mod albo poczekaj na aktualizację.",
+  },
   "mod.updateBlocked": {
     en: "Version {v} can’t be installed. You still have {old}.",
     pl: "Wersji {v} nie można zainstalować. Nadal masz {old}.",
@@ -118,7 +122,7 @@ export const strings = {
   "act.done": { en: "Done", pl: "Gotowe" },
   "act.retry": { en: "Try again", pl: "Spróbuj ponownie" },
   "act.recheck": { en: "Check again", pl: "Sprawdź ponownie" },
-  "act.continue": { en: "Continue", pl: "Dalej" },
+  "act.continue": { en: "Continue", pl: "Kontynuuj" },
   "act.anyway": { en: "Install anyway", pl: "Zainstaluj mimo to" },
   "act.folder": { en: "Open folder", pl: "Otwórz folder" },
   "act.report": {
@@ -144,6 +148,10 @@ export const strings = {
   "add.e.invalid": {
     en: "That’s not a link to a GitHub repository. It should look like github.com/author/repository.",
     pl: "To nie jest link do repozytorium na GitHubie. Powinien wyglądać tak: github.com/autor/repozytorium.",
+  },
+  "add.e.notfound": {
+    en: "We can’t find mods in {repo}. The repository doesn’t exist, is private, or the author hasn’t published a mod catalog.",
+    pl: "Nie znaleźliśmy modów w {repo}. Repozytorium nie istnieje, jest prywatne albo autor nie opublikował katalogu modów.",
   },
   "add.e.server": {
     en: "{repo} only has mods for dedicated servers. There’s nothing to install in your game.",
@@ -175,13 +183,14 @@ export const strings = {
   "pg.next": { en: "Next screenshot", pl: "Następny zrzut" },
   "pg.about": { en: "About this mod", pl: "O modzie" },
   "pg.changes": { en: "What it changes in the game", pl: "Co zmienia w grze" },
+  "pg.homepage": { en: "Mod page on GitHub", pl: "Strona moda na GitHubie" },
   "pg.author": {
     en: "The description, screenshots and version notes come from the author.",
     pl: "Opis, zrzuty ekranu i informacje o wersjach pochodzą od autora.",
   },
   "pg.history": { en: "Versions", pl: "Wersje" },
   "pg.latest": { en: "Latest", pl: "Najnowsza" },
-  "pg.yours": { en: "You have this", pl: "Masz tę" },
+  "pg.yours": { en: "Your version", pl: "Twoja wersja" },
   "pg.builds": { en: "Tested game versions", pl: "Sprawdzone wersje gry" },
   "pg.build.yes": {
     en: "The author tested it on your version, {b}.",
@@ -255,8 +264,8 @@ export const strings = {
   },
   "tr.tech": { en: "Technical details", pl: "Szczegóły techniczne" },
   "tr.later": {
-    en: "We’ll check who built this file and whether scanners flag it when you click Install. If something’s wrong, nothing gets installed.",
-    pl: "Po kliknięciu Zainstaluj sprawdzimy, kto zbudował ten plik i czy skanery coś zgłaszają. Jeśli coś się nie zgadza, nic się nie zainstaluje.",
+    en: "When you click Install, we check who published this file and whether scanners flag it. If something’s wrong, nothing gets installed.",
+    pl: "Po kliknięciu Zainstaluj sprawdzimy, kto opublikował ten plik i czy skanery coś zgłaszają. Jeśli coś się nie zgadza, nic się nie zainstaluje.",
   },
   "tr.offline": {
     en: "We’ll check this when you’re online.",
@@ -272,11 +281,11 @@ export const strings = {
   },
   "nt.p2": {
     en: "The game may record which mods you use. Its privacy policy says mod checksums can be saved with your account to detect cheat mods.",
-    pl: "Gra może zapisywać, jakich modów używasz. Według jej polityki prywatności sumy kontrolne modów mogą być zapisane przy Twoim koncie, żeby wykrywać oszustwa.",
+    pl: "Gra może zapisywać, jakich modów używasz. Według jej polityki prywatności sumy kontrolne modów mogą być zapisane przy Twoim koncie, żeby wykrywać mody do oszukiwania.",
   },
   "nt.p3": {
     en: "We don’t know how the game’s developer treats any particular mod, so we can’t promise it’s risk-free for your account.",
-    pl: "Nie wiemy, jak twórcy gry traktują konkretne mody, więc nie możemy obiecać, że konto jest wolne od ryzyka.",
+    pl: "Nie wiemy, jak twórcy gry traktują konkretne mody, więc nie możemy obiecać, że nic nie grozi Twojemu kontu.",
   },
   "nt.once": {
     en: "We’ll show this only once. You can find it later at the bottom of Mods.",
@@ -308,8 +317,8 @@ export const strings = {
     pl: "{name} ma teraz wersję {v}. Uruchom Motor Town, kiedy chcesz.",
   },
   "fl.ok.remove": {
-    en: "{name} is removed. Its saved data stays in case you come back.",
-    pl: "{name} został usunięty. Jego zapisane dane zostają na wypadek, gdybyś wrócił.",
+    en: "{name} is removed. Its saved data stays in case you install it again.",
+    pl: "{name} został usunięty. Jego zapisane dane zostają na wypadek ponownej instalacji.",
   },
   "fl.ok.repair": {
     en: "{name} {v} is complete again. You can start the game.",
@@ -337,11 +346,11 @@ export const strings = {
   },
   "bl.build.p": {
     en: "The game was probably updated recently. {name} was tested on {b}. On your version it may not work or may crash the game. You can remove it at any time.",
-    pl: "Gra pewnie została niedawno zaktualizowana. {name} sprawdzono na {b}. Na Twojej wersji może nie działać albo zawieszać grę. Możesz go w każdej chwili usunąć.",
+    pl: "Gra prawdopodobnie została niedawno zaktualizowana. {name} sprawdzono na {b}. Na Twojej wersji może nie działać albo powodować awarie gry. Możesz go w każdej chwili usunąć.",
   },
   "bl.loader.h": {
-    en: "Another mod loader is already there",
-    pl: "W grze jest już inny program do modów",
+    en: "Another mod loader is already installed",
+    pl: "Gra ma już inny program wczytujący mody",
   },
   "bl.loader.p": {
     en: "These files in the game folder weren’t installed by Companion, so we won’t touch them. Move them out of the game folder, then check again. Mods that use them will stop working.",
@@ -385,20 +394,20 @@ export const strings = {
     pl: "Akceptuję {name} {v} bez skanu, tylko ten plik.",
   },
   "bl.attMissing.h": {
-    en: "We can’t tell who made this file",
-    pl: "Nie wiemy, kto zrobił ten plik",
+    en: "We can’t tell who published this file",
+    pl: "Nie wiemy, kto opublikował ten plik",
   },
   "bl.attMissing.p": {
     en: "The release has no confirmation from GitHub. Companion doesn’t install such files, and you can’t skip this check. The author needs to publish the mod again with the Mod Federation release workflow.",
     pl: "Tego wydania nie potwierdza GitHub. Companion nie instaluje takich plików i nie da się tego pominąć. Autor musi opublikować mod ponownie przez workflow Mod Federation.",
   },
   "bl.attInvalid.h": {
-    en: "This file isn’t what GitHub built",
-    pl: "To nie jest plik, który zbudował GitHub",
+    en: "This isn’t the file the repository published",
+    pl: "To nie jest plik opublikowany przez to repozytorium",
   },
   "bl.attInvalid.p": {
-    en: "It was changed after it was built, or it belongs to another repository. We deleted the download. You can’t skip this check. Please tell the author.",
-    pl: "Został zmieniony po zbudowaniu albo należy do innego repozytorium. Usunęliśmy pobrany plik. Nie da się tego pominąć. Daj znać autorowi.",
+    en: "It was changed after it was published, or it comes from another repository. We deleted the download. You can’t skip this check. Please tell the author.",
+    pl: "Został zmieniony po opublikowaniu albo pochodzi z innego repozytorium. Usunęliśmy pobrany plik. Nie da się tego pominąć. Daj znać autorowi.",
   },
   "bl.mismatch.h": {
     en: "The author’s catalog doesn’t match the release",
@@ -407,6 +416,14 @@ export const strings = {
   "bl.mismatch.p": {
     en: "The catalog promises {name} {v}, but the release contains something else. Nothing was installed. Please tell the author.",
     pl: "Katalog zapowiada {name} {v}, ale wydanie zawiera coś innego. Nic nie zainstalowano. Daj znać autorowi.",
+  },
+  "bl.replaced.h": {
+    en: "This release was replaced",
+    pl: "To wydanie zostało podmienione",
+  },
+  "bl.replaced.p": {
+    en: "The author published different files under the same version {v}. Companion won’t install them. Please tell the author.",
+    pl: "Autor opublikował inne pliki pod tą samą wersją {v}. Companion ich nie zainstaluje. Daj znać autorowi.",
   },
   "bl.interrupted.h": {
     en: "The install didn’t finish",
@@ -443,21 +460,30 @@ export const strings = {
     en: "{name} removed from the list.",
     pl: "Usunięto {name} z listy.",
   },
-  "add.e.notFound": {
-    en: "We can’t find mods in {repo}. The repository doesn’t exist, is private, or the author hasn’t published a mod catalog.",
-    pl: "Nie znaleźliśmy modów w {repo}. Repozytorium nie istnieje, jest prywatne albo autor nie opublikował katalogu modów.",
+  "home.gameChanged": {
+    en: "{name} was installed before the last game update. If the game misbehaves, remove it or wait for an update.",
+    pl: "Mod {name} zainstalowano przed ostatnią aktualizacją gry. Jeśli gra działa źle, usuń go albo poczekaj na aktualizację.",
   },
-  "bl.releaseReplaced.h": {
-    en: "This release was replaced",
-    pl: "To wydanie zostało podmienione",
+  "home.gameChangedMany": {
+    en: {
+      one: "{n} mod was installed before the last game update. If the game misbehaves, remove it or wait for an update.",
+      other:
+        "{n} mods were installed before the last game update. If the game misbehaves, remove them or wait for updates.",
+    },
+    pl: {
+      one: "{n} mod zainstalowano przed ostatnią aktualizacją gry. Jeśli gra działa źle, usuń go albo poczekaj na aktualizację.",
+      few: "{n} mody zainstalowano przed ostatnią aktualizacją gry. Jeśli gra działa źle, usuń je albo poczekaj na aktualizacje.",
+      many: "{n} modów zainstalowano przed ostatnią aktualizacją gry. Jeśli gra działa źle, usuń je albo poczekaj na aktualizacje.",
+      other:
+        "{n} modów zainstalowano przed ostatnią aktualizacją gry. Jeśli gra działa źle, usuń je albo poczekaj na aktualizacje.",
+    },
   },
-  "bl.releaseReplaced.p": {
-    en: "The author published different files under the same version {v}. Companion won’t install them. Please tell the author.",
-    pl: "Autor opublikował inne pliki pod tą samą wersją {v}. Companion ich nie zainstaluje. Daj znać autorowi.",
-  },
-  "mod.gameChanged": {
-    en: "The game was updated after you installed this mod. If the game misbehaves, remove the mod or wait for an update.",
-    pl: "Gra została zaktualizowana po zainstalowaniu tego moda. Jeśli gra działa źle, usuń mod albo poczekaj na aktualizację.",
+  "bl.vt.more": { en: "and {n} more", pl: "i jeszcze {n}" },
+  "fl.now.check": { en: "Checking your game…", pl: "Sprawdzam grę…" },
+  "fl.now.download": { en: "Downloading the file…", pl: "Pobieram plik…" },
+  "fl.now.verify": {
+    en: "Checking who published the file…",
+    pl: "Sprawdzam, kto opublikował plik…",
   },
   "mods.loading": { en: "Loading mods…", pl: "Wczytuję mody…" },
   "mods.loadError": {

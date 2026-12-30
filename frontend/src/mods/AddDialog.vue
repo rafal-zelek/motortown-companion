@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { TriangleAlert } from "@lucide/vue";
+import DialogFrame from "./DialogFrame.vue";
 import type { Dialog, ModsStore } from "./store";
 defineProps<{ store: ModsStore; dialog: Extract<Dialog, { type: "add" }> }>();
 const messages = {
   invalid: "add.e.invalid",
-  notFound: "add.e.notFound",
+  notFound: "add.e.notfound",
   serverOnly: "add.e.server",
   badCatalog: "add.e.badcatalog",
   newerCatalog: "add.e.newer",
@@ -13,8 +14,7 @@ const messages = {
 } as const;
 </script>
 <template>
-  <section class="dlg" role="dialog" aria-modal="true" aria-labelledby="mt-dt">
-    <h2 id="mt-dt" tabindex="-1" data-k="dt">{{ store.t("add.title") }}</h2>
+  <DialogFrame :title="store.t('add.title')">
     <form id="mt-add" novalidate @submit.prevent="store.add()">
       <label class="fld">
         <span>{{ store.t("add.label") }}</span>
@@ -47,7 +47,7 @@ const messages = {
         <small v-else>{{ store.t("add.hint") }}</small>
       </div>
     </form>
-    <div class="acts">
+    <template #actions>
       <button type="button" data-k="cancel" @click="store.close()">
         {{ store.t("act.cancel") }}
       </button>
@@ -60,6 +60,6 @@ const messages = {
       >
         {{ store.t(dialog.error === "offline" ? "act.retry" : "add.go") }}
       </button>
-    </div>
-  </section>
+    </template>
+  </DialogFrame>
 </template>

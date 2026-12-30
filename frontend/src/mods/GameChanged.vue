@@ -4,7 +4,7 @@ import type { ModsStore } from "./store";
 defineProps<{ store: ModsStore }>();
 </script>
 <template>
-  <p class="hint">
+  <p class="flag">
     <TriangleAlert aria-hidden="true" />
     <span>{{ store.t("mod.gameChanged") }}</span>
   </p>

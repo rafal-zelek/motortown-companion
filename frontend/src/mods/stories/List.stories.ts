@@ -8,6 +8,11 @@ const meta = {
 } satisfies Meta<typeof ModsHarness>;
 export default meta;
 type Story = StoryObj<typeof meta>;
+export const Loading: Story = { args: { scenario: "loading" } };
+export const LongNames: Story = { args: { scenario: "stress" } };
+export const LongNamesNarrow: Story = {
+  args: { scenario: "stress", width: 340 },
+};
 export const SeveralRepositories: Story = { args: { scenario: "mixed" } };
 export const FirstVisit: Story = { args: { scenario: "first" } };
 export const Empty: Story = { args: { scenario: "empty" } };

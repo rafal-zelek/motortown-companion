@@ -69,7 +69,7 @@ const label = (action: string) =>
       {{ store.t("act.details") }}
     </button>
     <button
-      v-if="mod.installedVersion"
+      v-if="mod.installedVersion && (page || orphan)"
       type="button"
       class="danger"
       :data-k="'rm:' + mod.id"
