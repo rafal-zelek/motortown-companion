@@ -77,8 +77,8 @@ jobs:
       # workflow below is called by a Federation release tag, not a commit.
       id-token: write
       attestations: write
-    # [[mods]] recipes need v0.0.1-rc.9 or later.
-    uses: rafal-zelek/motortown-mod-federation/.github/workflows/mod-release.yml@v0.0.1-rc.9
+    # Checks itself that GitHub-hosted runners made what it attests.
+    uses: rafal-zelek/motortown-mod-federation/.github/workflows/mod-release.yml@v0.0.1-rc.11
     with:
       channel: ${{ inputs.channel }}
       tag: ${{ inputs.tag }}

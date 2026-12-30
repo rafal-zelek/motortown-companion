@@ -13,7 +13,7 @@ A second-screen GPS for [Motor Town: Behind The Wheel](https://store.steampowere
 ## Current state (30 December 2026)
 
 - **App:** no stable release. The only published EXE, [v1.0.0-rc.1](https://github.com/rafal-zelek/motortown-companion/releases/tag/v1.0.0-rc.1), is older than this README: it has no Mods screen and has its own game-integration installer. For what is described here, [build from source](#build-from-source).
-- **Mods:** [v0.2.0](https://github.com/rafal-zelek/motortown-companion/releases/tag/v0.2.0) (five mods, version `1.1.0`). **Install** on GPS Integration in the launcher uses it; that has not been tried with this release. [Server operators](dedicated/README.md) install the others by version.
+- **Mods:** [v0.2.0](https://github.com/rafal-zelek/motortown-companion/releases/tag/v0.2.0) (five mods, version `1.1.0`). The launcher built from source installed, repaired and removed GPS Integration from it on macOS, in a stand-in game folder, not in the game. [Server operators](dedicated/README.md) install the others by version.
 
 ## What you need
 
@@ -52,7 +52,7 @@ There is no pairing and no password, and HTTP and UDP are unencrypted. **Anyone 
 - does **not** draw Companion's route on the in-game GPS;
 - reports to the launcher why a waypoint cannot be set.
 
-It cannot be installed from the launcher yet, see [Current state](#current-state-30-december-2026). Local navigation works without it. Lane suggestions follow the route, not your detected lane. Cargo filters show possible loads, not live jobs.
+Install it with **Install** on the launcher's home page or under **Mods**. Local navigation works without it. Lane suggestions follow the route, not your detected lane. Cargo filters show possible loads, not live jobs.
 
 ## Market
 
@@ -101,7 +101,7 @@ Jeju roads and game POIs come from Steam build 27589408. Terrain and additional 
 | VirusTotal | publication requires a completed scan; findings block it, except the [one reviewed rc.1 file](.github/scripts/verdict.jq) | result attached; you decide |
 
 - Only the repository owner can start either release workflow, on `main`. `manual.yml` starts `publish.yml` at the release tag.
-- GitHub's and other actions are pinned by commit SHA. The reusable Federation release workflow is referenced by tag (`v0.0.1-rc.9`), as is the Federation checkout in `mods-ci.yml`.
+- GitHub's and other actions are pinned by commit SHA. The reusable Federation release workflow is referenced by tag (`v0.0.1-rc.11`), as is the Federation checkout in `mods-ci.yml`.
 - The launcher updates only after you approve. It installs only a newer stable version whose EXE [GitHub attests](docs/split-releases.md#what-the-updater-checks). There is no revocation list.
 - To check a manual download, compare `Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256` in PowerShell with `SHA256SUMS` of the same release, or run `gh attestation verify MotorTownCompanion.exe --repo rafal-zelek/motortown-companion` for releases made by `publish.yml` (neither command was run here).
 
