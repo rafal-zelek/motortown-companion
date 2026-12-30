@@ -35,11 +35,12 @@ func RequireToken(header, token, denied string, next http.Handler) http.Handler 
 	})
 }
 
-// JSON limits an API route to JSON bodies of at most maxBody bytes.
+// JSON limits an API route to JSON bodies of at most maxBody bytes. DELETE needs
+// no body: a browser never sends it to another origin without a preflight.
 func JSON(maxBody int64, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("Content-Type") != "application/json" {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && (r.Method != http.MethodDelete || r.ContentLength != 0) && r.Header.Get("Content-Type") != "application/json" {
 			http.Error(w, "Expected JSON", http.StatusUnsupportedMediaType)
 			return
 		}

@@ -4,7 +4,6 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,8 +16,11 @@ import (
 	"time"
 )
 
-const api = "https://api.github.com/repos/rafal-zelek/motortown-companion/releases/latest"
-const base = "https://github.com/rafal-zelek/motortown-companion/releases/download/"
+const releases = "https://github.com/rafal-zelek/motortown-companion/releases/"
+
+// latest redirects to the same file of the release that GitHub marks as latest.
+const latest = releases + "latest/download/"
+const base = releases + "download/"
 const exe = "MotorTownCompanion.exe"
 
 var client = &http.Client{Timeout: 90 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
@@ -28,7 +30,9 @@ var client = &http.Client{Timeout: 90 * time.Second, CheckRedirect: func(r *http
 	}
 	return nil
 }}
-var tag = regexp.MustCompile(`^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
+
+// tag leaves out v0.Y.Z, which are releases of the mods.
+var tag = regexp.MustCompile(`^v([1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
 
 func newer(a, b string) bool {
 	x, y := tag.FindStringSubmatch(a), tag.FindStringSubmatch(b)
@@ -53,44 +57,54 @@ type Info struct {
 	Busy    bool   `json:"busy"`
 }
 
+// Check looks up the newest release without the GitHub API, which limits how
+// often an address may ask. Its signature is checked only by Download.
 func Check(current string) Info {
 	out := Info{Current: current, Message: "Can't reach GitHub. Try again later."}
+	version, signed, err := newest()
+	switch {
+	case err != nil:
+	case version == "":
+		out.Message = "No stable release found."
+	case !newer(version, current):
+		out.Message = "Up to date"
+	case !signed:
+		out.Message = "Release missing signed update."
+	default:
+		out.Version = version
+		out.Message = version + " available"
+		if notes, err := fetch(base+version+"/RELEASE_NOTES.md", 256<<10); err == nil {
+			out.Notes = string(notes)
+		}
+	}
+	return out
+}
+
+// newest follows the redirect of latest to learn the version. It is empty if
+// there is no release of the application.
+func newest() (version string, signed bool, err error) {
 	c := *client
 	c.Timeout = 12 * time.Second
-	r, e := c.Get(api)
-	if e != nil {
-		return out
+	c.CheckRedirect = func(r *http.Request, via []*http.Request) error {
+		if err := client.CheckRedirect(r, via); err != nil {
+			return err
+		}
+		if rest, ok := strings.CutPrefix(r.URL.String(), base); ok {
+			if name, ok := strings.CutSuffix(rest, "/update.sig"); ok && tag.MatchString(name) {
+				version = name
+			}
+		}
+		return nil
 	}
-	defer r.Body.Close()
-	if r.StatusCode == 404 {
-		out.Message = "No stable release found."
-		return out
+	r, err := c.Get(latest + "update.sig")
+	if err != nil {
+		return "", false, err
 	}
-	var v struct {
-		Tag               string `json:"tag_name"`
-		Body              string
-		Draft, Prerelease bool
-		Assets            []struct{ Name string }
+	r.Body.Close()
+	if r.StatusCode != http.StatusOK && r.StatusCode != http.StatusNotFound {
+		return "", false, fmt.Errorf("latest release: HTTP %d", r.StatusCode)
 	}
-	if r.StatusCode != 200 || json.NewDecoder(io.LimitReader(r.Body, 2<<20)).Decode(&v) != nil || v.Draft || v.Prerelease || !tag.MatchString(v.Tag) {
-		return out
-	}
-	out.Message = "Up to date"
-	if !newer(v.Tag, current) {
-		return out
-	}
-	assets := map[string]bool{}
-	for _, a := range v.Assets {
-		assets[a.Name] = true
-	}
-	if !assets[exe] || !assets["update.sig"] || !assets["SHA256SUMS"] {
-		out.Message = "Release missing signed update."
-		return out
-	}
-	out.Version = v.Tag
-	out.Notes = v.Body
-	out.Message = v.Tag + " available"
-	return out
+	return version, r.StatusCode == http.StatusOK, nil
 }
 
 func fetch(url string, limit int64) ([]byte, error) {

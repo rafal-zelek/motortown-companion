@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/rafal-zelek/motortown-companion/internal/jsonfile"
 )
 
 type bindings struct {
@@ -61,7 +63,7 @@ func (b *bindings) finish(next shortcuts, message string) {
 		return
 	}
 	if next != prev {
-		if err := saveJSON(b.file, next); err != nil {
+		if err := jsonfile.Save(b.file, next); err != nil {
 			log.Print(err)
 			b.unregister()
 			b.shortcuts = prev

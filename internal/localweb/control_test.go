@@ -73,6 +73,17 @@ func TestControlBodies(t *testing.T) {
 	if a, b, d := post("/api/small", "application/json"), post("/api/large", "application/json"), post("/api/large", "text/plain"); a != 413 || b != 200 || d != 415 {
 		t.Fatal(a, b, d)
 	}
+	// fetch sends no Content-Type with a DELETE that has no body.
+	c.HandleFunc("DELETE /api/small", func(http.ResponseWriter, *http.Request) {})
+	for body, want := range map[string]int{"": 200, "x": 415} {
+		r := httptest.NewRequest("DELETE", "/api/small", strings.NewReader(body))
+		r.Header.Set(TokenHeader, "private")
+		w := httptest.NewRecorder()
+		c.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatal("DELETE", body, w.Code)
+		}
+	}
 	for _, pattern := range []string{"/api/any", "GET /", " /api/x"} {
 		func() {
 			defer func() {

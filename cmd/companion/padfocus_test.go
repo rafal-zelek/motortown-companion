@@ -8,10 +8,14 @@ import (
 )
 
 func TestPadFocus(t *testing.T) {
-	old := discoverGPS
-	defer func() { discoverGPS = old }()
-	d := t.TempDir()
-	discoverGPS = func() []string { return []string{d} }
+	old := gameFolders
+	defer func() { gameFolders = old }()
+	game := t.TempDir()
+	d := gpsDataDir(game)
+	if err := os.MkdirAll(d, 0700); err != nil {
+		t.Fatal(err)
+	}
+	gameFolders = func() []string { return []string{game} }
 	var p padFocus
 	now := time.Now()
 	p.update(true, now)

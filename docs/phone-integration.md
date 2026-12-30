@@ -5,12 +5,12 @@ Closing the window exits the app. Launch Motor Town separately through Steam.
 
 ## Gamepad focus
 
-With MTGPS installed, the mod requests `Slate.RequireFocusForGamepadInput=1`
+With [GPS Integration](#gps-integration) installed, the mod requests `Slate.RequireFocusForGamepadInput=1`
 while the phone has foreground focus. Closing it or losing the launcher heartbeat
 restores the original value on the next active game ticks. It does not edit Engine.ini. The request runs in the game and requires
 a new game session after installing an updated mod.
 
-Check `ue4ss/Mods/MTGPS/gamepad.live` while controlling the phone. `enabled` means the game
+Check `mtmod/data/rafal.gps-integration/gamepad.live` while controlling the phone. `enabled` means the game
 reported the setting as active. `unconfirmed` means the request was unsuccessful.
 An idle phone reports `idle`. The readback alone cannot confirm how the game handles each controller.
 
@@ -30,17 +30,47 @@ cannot start, a message names the cause. `companion.log`, `companion.log.1` and
 `crash.log` are next to `settings.json` in `%APPDATA%\MotorTownCompanion`. A damaged
 settings file is kept as `settings.json.corrupt` and the defaults apply.
 
-## Game files
+## Mods
 
-- **Install** adds UE4SS 4 and MTGPS for Steam builds 27589408 and 27623177. The EXE includes all eight files. No runtime download is needed.
-- **Uninstall** removes the managed files. Identical installations are recognized. Replacements are backed up under `%APPDATA%\MotorTownCompanion\integration`.
-- If Motor Town is running, leave Companion open until the game exits. Closing Companion cancels pending requests.
-- Local navigation works without the mod. In-game marker placement requires the local driver and works in singleplayer and multiplayer. The game route reader is separate.
-- A different loader or changed file blocks replacement. Other mods and generated data stay on disk.
+**Mods** lists what the repositories on your list offer. Adding a repository
+installs nothing. [Motor Town Mod Federation](https://github.com/rafal-zelek/motortown-mod-federation)
+checks, installs, repairs and removes the mods, and downloads UE4SS with the first
+one that needs it.
+
+- Close the game first. Companion waits until you choose **Continue**.
+- A release without a valid GitHub attestation, or with another content than its
+  catalog says, cannot be installed. You decide about VirusTotal findings and
+  about versions of the game that the author did not test.
+- UE4SS or files that Companion did not install are never overwritten.
+- A removed mod keeps its data in `mtmod/data` in the game folder.
+- The list, your decisions and the records of installed files are in
+  `%APPDATA%\MotorTownCompanion\mods`.
+
+The API is described in [mods-api.md](mods-api.md).
+
+## GPS Integration
+
+Local navigation and the route of the game work without a mod. A waypoint in the
+game needs `rafal.gps-integration`. It writes to
+`mtmod/data/rafal.gps-integration` in the game folder, and `status.json` there tells
+Companion about it once a second:
+
+```json
+{"protocol": 1, "modVersion": "1.1.0", "gameBuild": "27623177", "state": "notReady", "reason": "no-session"}
+```
+
+- `protocol` rises when the files between the mod and Companion change. Companion
+  needs at least `minGPSProtocol` in `cmd/companion/gpsmod.go`, and asks for an
+  update of the mod otherwise.
+- `gameBuild` is the Steam build that the mod recognized, or empty.
+- `state` is `ready` or `notReady`. `reason` is then a short code, such as
+  `wrong-build` or `no-session`.
+- A file older than three seconds means that the game is not running with the mod.
 
 ## Updates
 
-The launcher checks the latest stable GitHub release on startup. Review the notes
+The launcher follows GitHub's `releases/latest` link on startup. It must lead to a
+release of the app, `v1.0.0` or later; releases of the mods are never marked as latest. Review the notes
 and choose **Update** to download, verify and restart. **Later** keeps the current
 version. No account is required. A failed check leaves the map usable.
 

@@ -6,7 +6,7 @@
 
 Motor Town is an open-world driving simulator. You can haul freight, drive taxis and buses, tow vehicles or run a transport company.
 
-![Jeju route overview with a 30 km drive to Jeju](docs/screenshots/overview.png)
+![Jeju route overview with a 23 km drive to Gwangjin](docs/screenshots/overview.png)
 
 ## Features
 
@@ -15,7 +15,8 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 - **Map** · Tilted driving view, speed-based zoom, 2D exploration and full-route overview.
 - **Places** · Search, grouped icons, category filters and dropped pins.
 - **Cargo** · Find pickup and delivery points by exports, accepted goods and estimated storage type.
-- **One Windows executable** · Windows x64 with an embedded map, web app and UE4SS + MTGPS integration.
+- **Mods** · Install client mods from GitHub, among them Companion's own GPS Integration for waypoints in the game.
+- **One Windows executable** · Windows x64 with an embedded map and web app.
 
 | Lane guidance | Delivery details | Pickup filter |
 | :---: | :---: | :---: |
@@ -25,12 +26,12 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 
 ## Quick start
 
-1. Run `MotorTownCompanion.exe` on your Windows gaming PC. For in-game markers, click **Install** with the game closed. Start Motor Town yourself. Keep the launcher open or minimized.
+1. Run `MotorTownCompanion.exe` on your Windows gaming PC. For waypoints in the game, close the game and install **GPS Integration** under **Mods**. Start Motor Town yourself. Keep the launcher open or minimized.
 2. In Motor Town, enable **Telemetry Output → Motor Town v1**. Use UDP port `33330` and the receiver’s IPv4 address (`127.0.0.1` on the same PC).
 3. Take the driver’s seat. For a phone, join the same LAN and scan the QR code on the launcher home screen.
 4. Search or tap the map → **Set destination**. Drag or pinch to explore. Tap **Drive** to resume guidance.
 
-**Trusted LAN only.** HTTP listens on all IPv4 interfaces on port `33331`. Anyone with access can see your position and set or clear the destination, including the waypoint in your game. HTTP and UDP are unencrypted. Keep ports 33330 and 33331 private. Open the map by IP address: other host names are rejected. Settings, game integration and Market profiles use a separate listener on `127.0.0.1` that only the launcher window can access.
+**Trusted LAN only.** HTTP listens on all IPv4 interfaces on port `33331`. Anyone with access can see your position and set or clear the destination, including the waypoint in your game. HTTP and UDP are unencrypted. Keep ports 33330 and 33331 private. Open the map by IP address: other host names are rejected. Settings, mods and Market profiles use a separate listener on `127.0.0.1` that only the launcher window can access.
 
 ## Market and dedicated servers
 
@@ -38,16 +39,17 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 | --- | --- | --- |
 | Companion | Windows GPS and the same Vue map as a static website. Open **Market** for the cargo network. The map and cargo catalog are available offline. | [Server profiles and release files](docs/split-releases.md) |
 | Market API | Public read API over the operator’s official Motor Town Web API, plus a SQLite history collector that runs with the browser closed. | [Run Market API](market-api/README.md) |
-| Dedicated server mod | Optional production and vehicle telemetry, company vehicle repair and fleet recovery. Installed with `mtpm` from MotorTown Mod Federation. | [Install the dedicated mod](dedicated/README.md) |
+| Companion Server (dedicated server mod) | Optional production and vehicle telemetry, company vehicle repair and fleet recovery. Installed with `mtpm` from MotorTown Mod Federation. | [Install Companion Server](dedicated/README.md) |
 
 Keep the game API key on the Market host. To serve the website and Market together on Kubernetes, use the [operator deployment guide](deploy/k3s/market/README.md).
 
 ## Build and update security
 
-- **Build access.** Only the repository owner can start the [build and release workflow](.github/workflows/manual.yml) on `main`. Pull requests cannot trigger it. Actions are pinned to commit SHAs. The [packager](mod/package.py) checks the UE4SS archive against a fixed SHA-256 before bundling it.
+- **Build access.** Only the repository owner can start the [build and release workflow](.github/workflows/manual.yml) on `main`. Pull requests cannot trigger it. Actions are pinned to commit SHAs.
 - **VirusTotal.** Publication requires a completed scan for the exact EXE hash. Suspicious or malicious findings block publication, with one [explicit exception](.github/scripts/verdict.jq) for the reviewed Bkav and Symantec findings on one specific binary. The maintainer must opt in for each publication. A false positive has not been confirmed. Failed scans can still produce test artifacts marked with a warning.
 - **Same binary.** Candidate and stable tags pin the EXE checksum file and the complete distribution manifest. Promotion verifies every artifact and rescans the original EXE. See [server profiles and split releases](docs/split-releases.md).
 - **Signed updates.** After you approve an update, the launcher verifies the Ed25519 signature over the version and `SHA256SUMS`, then checks the downloaded EXE against that manifest. This signature is separate from Windows Authenticode.
+- **Mods.** Nothing is installed until you ask. [Mod Federation](https://github.com/rafal-zelek/motortown-mod-federation) checks GitHub's attestation of each release, shows its VirusTotal result and downloads UE4SS with a fixed SHA-256. A release without a valid attestation cannot be installed.
 - **Revocation.** The launcher checks a [separately signed policy](updates/README.md) before and after downloading the EXE. Retired keys, blocked hashes, expired policies and revisions older than the last verified one stop installation. Existing copies keep running.
 
 **Check a manual download** in PowerShell from the download folder. Compare the result with the EXE entry in `SHA256SUMS` from the same release. This checks file integrity only.
@@ -59,8 +61,8 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 ## Scope
 
 - Companion follows your local navigation automatically while Motor Town is running on the PC (Steam builds 27589408 and 27623177). The autopilot target takes priority while it drives.
-- **Set in game** replaces your personal waypoint from any connected map, in singleplayer or multiplayer. Sit in the driver’s seat with telemetry enabled.
-- Toggle the overlay from the launcher. **Uninstall** removes integration. Closing the window exits Companion. [Integration and signed updates](docs/phone-integration.md).
+- **Set in game** replaces your personal waypoint from any connected map, in singleplayer or multiplayer. It needs the GPS Integration mod. Sit in the driver’s seat with telemetry enabled.
+- Toggle the overlay from the launcher. Remove GPS Integration under **Mods**. Closing the window exits Companion. [Mods and signed updates](docs/phone-integration.md).
 - Lane recommendations follow the route. Vehicle lane detection is unavailable.
 - Cargo filters use recipes and demand. Check live jobs and vehicle capacity in the game.
 
@@ -72,7 +74,9 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 - Requires Go 1.27.5+, Node 24, npm, uv, Python 3, a C++ compiler, Bash and sha256sum.
 - `./dev.sh` starts Vite on port 5180 with a synthetic 60 Hz driver on UDP 33340. The mock follows a fixed path and updates navigation fields in the official v1.2 sample.
 - `cd frontend && npm run storybook` opens component examples on port 6006.
-- `./build.sh` compiles MTNav and the frontend, verifies UE4SS, runs tests and builds `dist/MotorTownCompanion.exe` for Windows x64.
+- `./build.sh` compiles the GPS mod and the frontend, runs tests and builds `dist/MotorTownCompanion.exe` for Windows x64.
+- To work on the Mods screen without the game, pass `-game <folder>` with a file `MotorTown/Binaries/Win64/MotorTown-Win64-Shipping.exe`, and `-github <address>` of a local server that answers `/<host>/<path>` for GitHub. The Windows launcher has neither flag.
+- After changing Go modules, run `python3 scripts/go_licenses.py`.
 - For the smoke test, build the frontend first, then run `go build -o dist/companion ./cmd/companion`, `go build -o dist/mock ./cmd/mock` and `uv run --with playwright python tests/smoke.py` with Chrome installed. With Companion running, `tests/dismiss.py` and `tests/map_ui.py` take its URL and also check WebKit.
 - In the Windows launcher, use **Settings → Connection → Save settings** for UDP and game GPS. Use **Settings → Shortcuts** for controller, keyboard and wheel bindings. Settings persist under `MotorTownCompanion` in the user config directory.
 - Jeju roads and game POIs come from Steam build 27589408. Terrain and additional places derive from AMC 721a.
@@ -82,20 +86,48 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 ## Manual E2E
 
 1. Run **Build and release** on main. Choose **Build** for a test artifact or **Pre-release** for a public RC.
-2. On Windows x64 verify the EXE checksum. Start Companion before Motor Town and check the integration status.
+2. On Windows x64 verify the EXE checksum. Install GPS Integration under **Mods**, then start Motor Town.
 3. Check telemetry, reconnect, controller focus, local routing and waypoint replacement in singleplayer and multiplayer.
-4. Close the game, choose **Uninstall**, restart Companion and confirm installation stays disabled. Use **Install** to restore it.
+4. While the game runs, try to remove the mod: Companion must ask you to close the game. Close it and choose **Continue**. Setting a waypoint must then say that the mod is not installed.
 
 ## Maintainer release
 
 - Set `CI_RUNNER`, `VT_API_KEY` and the Ed25519 PEM secret `COMPANION_UPDATE_KEY`. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
 - Set the separate Ed25519 PEM secret `COMPANION_POLICY_KEY` for [automatic renewal and revocation](updates/README.md). The renewal job requires OpenSSL 3.
-- The [dedicated mod](dedicated/README.md#development) is released by its own [workflow](.github/workflows/mod.yml), independently of the Companion Release. It needs no key: GitHub attests each release. `VT_API_KEY` makes it upload the mod package to VirusTotal, which is public.
+- The two mods are released apart from the application; see [Releasing the mods](#releasing-the-mods).
 - Update the base version in the frontend package and lockfile, and add its heading in `RELEASE_NOTES.md`.
 - **Build** submits the Windows EXE to standard VirusTotal for reporting. Artifacts remain downloadable if scanning fails, with a warning. Treat the upload as shared.
 - **Pre-release** publishes all three components and their versioned hash manifest after the Windows scan and browser tests pass.
 - **Release** verifies the EXE against the manifest pinned to the tested RC tag, rescans the file, signs its version and checksum and promotes it without rebuilding.
 - **Release with known issue** only accepts the reviewed Bkav `W32.Malware.B29D261D` and Symantec `ML.Attribute.HighConfidence` findings for the pinned 1.0.0 EXE hash. Select it separately for each publication. Other findings block publication.
+
+## Releasing the mods
+
+[`creator-release.toml`](creator-release.toml) holds both mods: [Companion Server](dedicated/README.md) (`rafal.companion-server`, dedicated server) and GPS Integration (`rafal.gps-integration`, game client). They share one version, one tag and one `mtmod-federation.zip`. Mod tags are `v0.Y.Z`, application tags `v1.0.0` and up. The tag numbers the release line, so it differs from the mods' version.
+
+For a new release raise `version` in the recipe, then update the catalog that launchers read, with the tag the release will get, and commit both:
+
+```sh
+mtmod catalog --tag v0.2.0
+```
+
+Only the repository owner can run the [workflow](.github/workflows/mods.yml), on `main`:
+
+```sh
+gh workflow run mods.yml --ref main -f channel=snapshot
+gh workflow run mods.yml --ref main -f channel=rc -f tag=v0.2.0-rc.1
+gh workflow run mods.yml --ref main -f channel=stable -f tag=v0.2.0 -f promote-from=v0.2.0-rc.1
+```
+
+| Channel | Result | Version of the mods |
+| --- | --- | --- |
+| `snapshot` | Attested workflow artifact, nothing published | `1.1.0-snapshot.g<commit>` |
+| `rc` | GitHub prerelease `v0.Y.Z-rc.N` with `mtmod-federation.zip` | `1.1.0-rc.N` |
+| `stable` | GitHub release `v0.Y.Z` with the promoted candidate, not rebuilt | `1.1.0` |
+
+The workflow creates the release and its tag; do not create them beforehand. It needs no key: GitHub attests each release. `VT_API_KEY` makes it upload the mod packages to VirusTotal, which is public.
+
+To build the release input and test it locally, run `bash mod/build.sh` and `uv run mod/tests/offline.py`.
 
 ## License
 

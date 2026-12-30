@@ -1,5 +1,5 @@
 -- Run from dedicated with Lua 5.4 and a fresh temp directory argument.
-package.path = "mod/ProductionExport/Scripts/?.lua;" .. package.path
+package.path = "mod/CompanionServer/Scripts/?.lua;" .. package.path
 local assert_equal = function(a,b) assert(a==b,tostring(a).." ~= "..tostring(b)) end
 local temp=assert(arg[1]).."/"
 local now=1000

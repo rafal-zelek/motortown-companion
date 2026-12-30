@@ -22,13 +22,13 @@ func (p *padFocus) update(on bool, now time.Time) {
 		*p = padFocus{}
 		return
 	}
-	if now.Before(p.next) || discoverGPS == nil {
+	if now.Before(p.next) || gameFolders == nil {
 		return
 	}
 	p.next = now.Add(500 * time.Millisecond)
 	if p.dir == "" {
 		var found string
-		for _, dir := range discoverGPS() {
+		for _, dir := range gpsDataDirs() {
 			if len(fresh(filepath.Join(dir, "gamepad.live"), 4*time.Second, 128)) == 0 {
 				continue
 			}

@@ -167,7 +167,7 @@ for _, name in ipairs({"class", "heading", "speed_kmh", "throttle", "brake", "st
     eq(rows()[1][name], "", name)
 end
 eq(rows()[1].movement_owner, "0")
-eq(select(2, read("production-probe.log"):gsub("cannot read Throttle", "")), 1, "one note for each missing property")
+eq(select(2, read("companion-server.log"):gsub("cannot read Throttle", "")), 1, "one note for each missing property")
 -- A truck whose position cannot be read has not disappeared.
 local locate = truck.K2_GetActorLocation
 truck.K2_GetActorLocation = function() error("unreadable") end; tick(3); eq(#rows(), 1)
@@ -179,7 +179,7 @@ for _, config in ipairs({{interval_seconds = 0.5, window_seconds = 45, radius_m 
     {interval_seconds = 60, window_seconds = 45, radius_m = 3}}) do
     boot(true, config); eq(#timers, 0)
 end
-eq(select(2, read("production-probe.log"):gsub("stuck log not started", "")), 3)
+eq(select(2, read("companion-server.log"):gsub("stuck log not started", "")), 3)
 
 -- The file is bounded with one previous file, and both start with the header.
 case("bounded"); company.TruckRoutes[2].RouteName = str(string.rep("x", 40000))

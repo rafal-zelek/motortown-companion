@@ -28,7 +28,7 @@ func startServers(t *testing.T) (lan, launcher string) {
 	profiles := &profileStore{path: filepath.Join(dir, "market-profiles.json")}
 	profiles.register(control)
 	s.registerSettings(control, filepath.Join(dir, "settings.json"), nil)
-	control.HandleFunc("GET /api/integration", func(http.ResponseWriter, *http.Request) {})
+	control.HandleFunc("GET /api/mods", func(http.ResponseWriter, *http.Request) {})
 	serve := func(srv *http.Server) string {
 		l, err := net.Listen("tcp4", "127.0.0.1:0")
 		if err != nil {
@@ -68,7 +68,7 @@ func (c call) do(t *testing.T) (int, http.Header, string) {
 	return res.StatusCode, res.Header, string(body)
 }
 
-var controlPaths = []string{"/api/settings", "/api/market-profiles", "/api/integration"}
+var controlPaths = []string{"/api/settings", "/api/market-profiles", "/api/mods"}
 
 func TestForeignHostRejected(t *testing.T) {
 	lan, launcher := startServers(t)

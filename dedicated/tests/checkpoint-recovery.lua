@@ -3,7 +3,7 @@
 -- crashes that empty both slots, and vehicles which cannot be read.
 -- Run from dedicated with Lua 5.4 and a fresh temp directory argument.
 -- Every case runs even if an earlier one fails; the failures are listed together.
-package.path = "mod/ProductionExport/Scripts/?.lua;" .. package.path
+package.path = "mod/CompanionServer/Scripts/?.lua;" .. package.path
 local root = assert(arg[1])
 local temp, gone = root .. "/", root .. ".gone"
 local open, remove, rename = io.open, os.remove, os.rename

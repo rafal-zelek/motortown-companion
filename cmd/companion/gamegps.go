@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"github.com/rafal-zelek/motortown-companion/internal/routing"
 	"github.com/rafal-zelek/motortown-companion/internal/telemetry"
 	"math"
@@ -13,12 +15,15 @@ import (
 )
 
 var nativeGPS func() []gameRoute
-var discoverGPS func() []string
+
+// gameFolders lists where the game would be in each local Steam library. Set by
+// the Windows build, or by a flag in others.
+var gameFolders func() []string
 
 var libraryPath = regexp.MustCompile(`"path"\s+"([^"]+)"`)
 
-// gpsDirs lists where MTGPS would be in each local Steam library.
-func gpsDirs(root string, vdf []byte) []string {
+// steamGames lists where the game would be in each library of libraryfolders.vdf.
+func steamGames(root string, vdf []byte) []string {
 	paths := []string{root}
 	for _, m := range libraryPath.FindAllSubmatch(vdf, -1) {
 		path := strings.ReplaceAll(string(m[1]), `\\`, `\`)
@@ -29,14 +34,33 @@ func gpsDirs(root string, vdf []byte) []string {
 	var dirs []string
 	for _, path := range paths {
 		if filepath.IsAbs(path) && !strings.HasPrefix(path, `\\`) {
-			dirs = append(dirs, gpsDir(path))
+			dirs = append(dirs, filepath.Join(path, "steamapps", "common", "Motor Town"))
 		}
 	}
 	return dirs
 }
 
-func gpsDir(library string) string {
-	return filepath.Join(library, "steamapps", "common", "Motor Town", "MotorTown", "Binaries", "Win64", "ue4ss", "Mods", "MTGPS")
+const gameProgram = "MotorTown/Binaries/Win64/MotorTown-Win64-Shipping.exe"
+
+// findGame returns the only game folder that holds the game.
+func findGame() (string, error) {
+	if gameFolders == nil {
+		return "", errors.New("Mods can be installed only on the PC with Motor Town.")
+	}
+	found := ""
+	for _, dir := range gameFolders() {
+		if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(gameProgram))); err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		if found != "" {
+			return "", fmt.Errorf("Motor Town is installed twice, in %s and %s. Uninstall one copy in Steam.", found, dir)
+		}
+		found = dir
+	}
+	if found == "" {
+		return "", errors.New("Companion can't find Motor Town in your Steam libraries.")
+	}
+	return found, nil
 }
 
 type gameRoute struct {

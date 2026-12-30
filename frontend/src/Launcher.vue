@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { QrcodeSvg } from "qrcode.vue";
 import {
   Navigation,
@@ -7,8 +7,6 @@ import {
   Map,
   Eye,
   EyeOff,
-  Trash2,
-  Puzzle,
   Settings,
   RefreshCw,
   ArrowDownToLine,
@@ -23,6 +21,13 @@ import ConnectionForm, {
   type Settings as ReceiverSettings,
 } from "./connection/ConnectionForm.vue";
 import { useConnection } from "./connection/live";
+import HomeMods from "./mods/HomeMods.vue";
+import ModsLayer from "./mods/ModsLayer.vue";
+import ModsScreen from "./mods/ModsScreen.vue";
+import type { ModsStore } from "./mods/store";
+const { mods } = defineProps<{ mods: ModsStore }>();
+let modsPoll: ReturnType<typeof setInterval>;
+onUnmounted(() => clearInterval(modsPoll));
 const { frame, connect } = useConnection();
 const token = location.hash.slice(1);
 const send = (command: string) =>
@@ -78,17 +83,6 @@ async function save(settings: ReceiverSettings) {
     saving.value = false;
   }
 }
-const mod = ref<{
-  status: string;
-  installed: boolean;
-  pending: boolean;
-  supported: boolean;
-  unverified: boolean;
-  update: boolean;
-  removable: boolean;
-  issue?: {path:string; advice:string};
-  running: boolean;
-}>();
 const update = ref<{
   current: string;
   version?: string;
@@ -98,8 +92,6 @@ const update = ref<{
 }>({ current: "", message: "Checking for updates…", busy: true });
 const links = ref<string[]>([]),
   share = ref(""),
-  error = ref(""),
-  busy = ref(false),
   confirm = ref(false),
   overlay = ref(true);
 const live = computed(() => !!frame.value?.position_cm);
@@ -107,8 +99,12 @@ const rows = computed(() => [
   {
     icon: Gamepad2,
     label: "Motor Town",
-    value: mod.value?.running ? "Running" : "Not running",
-    on: mod.value?.running,
+    value: !mods.state.overview
+      ? "Checking…"
+      : mods.state.overview.game.running
+        ? "Running"
+        : "Not running",
+    on: mods.state.overview?.game.running,
   },
   {
     icon: Radio,
@@ -129,37 +125,6 @@ const rows = computed(() => [
     on: !!frame.value?.target,
   },
 ]);
-async function copyPath(path:string) {
-  try { await navigator.clipboard.writeText(path); }
-  catch { error.value="Select the path and copy it manually."; }
-}
-async function refresh() {
-  try {
-    const r = await fetch("/api/integration", {
-      headers: { "X-Launcher": token },
-    });
-    if (r.ok) mod.value = await r.json();
-  } catch {
-    error.value = "Connection lost.";
-  }
-}
-async function install(action: "experimental"|"install"|"uninstall"|"recheck"|"folder") {
-  busy.value = true;
-  error.value = "";
-  try {
-    const r = await fetch("/api/integration", {
-      method: "POST",
-      headers: { "X-Launcher": token, "Content-Type": "application/json" },
-      body: JSON.stringify(action),
-    });
-    if (!r.ok) throw Error();
-    await refresh();
-  } catch {
-    error.value = "Could not change game integration.";
-  } finally {
-    busy.value = false;
-  }
-}
 onMounted(async () => {
   connect();
   Object.assign(window, {
@@ -169,13 +134,14 @@ onMounted(async () => {
     mtOverlay: (v: boolean) => (overlay.value = v),
   });
   send("ready");
-  void refresh();
-  setInterval(refresh, 2000);
+  void mods.refresh();
+  modsPoll = setInterval(() => void mods.refresh(), 2000);
   await readSettings();
 });
 </script>
 <template>
-  <main>
+  <ModsScreen v-if="mods.state.screen !== 'home'" :store="mods" />
+  <main v-else :inert="!!mods.state.dialog">
     <template v-if="tab !== 'home'">
       <header>
         <button :disabled="saving" @click="tab = 'home'">
@@ -251,43 +217,7 @@ onMounted(async () => {
           <component :is="r.icon" :size="17" />{{ r.label }}
           <span class="status" :class="{ ok: r.on }">{{ r.value }}</span>
         </div>
-        <div class="row">
-          <Puzzle :size="17" />Game integration
-          <span class="status" :class="{ ok: mod?.installed }">{{
-            !mod
-              ? "Checking…"
-              : mod.pending
-                ? "Pending"
-                : mod.update ? "Update available" : mod.installed
-                  ? "Installed"
-                  : mod.unverified ? "Unverified build" : mod.supported
-                    ? "Not installed"
-                    : "Unavailable"
-          }}</span>
-        </div>
-        <div class="integration">
-          <small>{{
-            error || mod?.issue?.advice ||
-            (mod?.installed
-              ? "UE4SS + MTGPS enables waypoint placement on your game GPS."
-              : mod?.status) ||
-            "Checking Steam…"
-          }}</small>
-          <small v-if="mod?.unverified" role="status">Untested game build. The map, local routes and compatible UDP telemetry remain available. Native GPS requires a recognized navigation profile. Experimental UE4SS integration may fail to load or crash the game.</small>
-          <div v-if="mod && !mod.pending" class="integration-actions">
-            <button v-if="mod.unverified && !mod.installed && !mod.issue" :disabled="busy" @click="install('experimental')">{{ mod.update ? "Update experimental integration" : "Install experimental integration" }}</button>
-            <button v-if="mod.supported && !mod.installed" class="primary" :disabled="busy" @click="install('install')">
-              <ArrowDownToLine :size="16"/>{{ mod.update ? "Update integration" : "Install" }}
-            </button>
-            <button v-if="mod.removable" class="danger" :disabled="busy" @click="install('uninstall')"><Trash2 :size="16"/>Uninstall</button>
-            <div v-if="mod.issue" class="recovery">
-              <code>{{ mod.issue.path }}</code>
-              <button :disabled="busy" @click="install('folder')">Open folder</button>
-              <button @click="copyPath(mod.issue.path)">Copy path</button>
-            </div>
-            <button v-if="!mod.supported || mod.issue" :disabled="busy" @click="install('recheck')">Recheck</button>
-          </div>
-        </div>
+        <HomeMods :store="mods" />
       </section>
       <section v-if="share" class="qr">
         <QrcodeSvg :value="share" :size="92" :margin="1" level="M" />
@@ -338,6 +268,7 @@ onMounted(async () => {
       </div>
     </template>
   </main>
+  <ModsLayer :store="mods" />
 </template>
 <style>
 * {
@@ -494,23 +425,6 @@ button:disabled {
 .ok::before {
   background: #0bab81;
 }
-.integration-actions,.recovery {display:flex; flex-wrap:wrap; gap:6px; min-width:0}
-.recovery {flex-basis:100%}
-.recovery code {flex:1 0 100%; min-width:0; overflow-wrap:anywhere; user-select:all; font-size:12px}
-.integration small {overflow-wrap:anywhere}
-.integration {
-  display: grid;
-  grid-template-columns:minmax(0,1fr);
-  gap: 8px;
-  border-top: 1px solid #e6e9f2;
-  margin-top: 6px;
-  padding-top: 12px;
-  justify-content: space-between;
-}
-.integration small,
-footer small {
-  margin: 0;
-}
 .danger {
   color: #ad3344;
   border-color: #da9ea9;
@@ -561,8 +475,7 @@ select {
 footer {
   justify-content: space-between;
 }
-footer button,
-.integration button {
+footer button {
   flex: none;
 }
 .shade .actions {
@@ -583,9 +496,6 @@ footer button,
   }
   .qr {
     gap: 10px;
-  }
-  .integration {
-    flex-wrap: wrap;
   }
 }
 .shade {

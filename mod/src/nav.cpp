@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <wchar.h>
+#include "data_path.hpp"
 #include "navigation.hpp"
 
 namespace {
@@ -17,7 +18,7 @@ static const Profile* buildMatches(Byte* b) {
     auto nt=(IMAGE_NT_HEADERS64*)(b+((IMAGE_DOS_HEADER*)b)->e_lfanew);
     return matchesBuild(b,nt->FileHeader.TimeDateStamp,nt->OptionalHeader.SizeOfImage,readable);
 }
-// Resolve the mod folder from this library. Never rely on Steam's CWD.
+// Resolve the data folder from this library. Never rely on Steam's CWD.
 struct File {
     wchar_t path[2048]{};
     explicit File(const wchar_t* name) {
@@ -25,15 +26,7 @@ struct File {
         if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                 GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,(LPCWSTR)&buildMatches,&self)) return;
         DWORD n=GetModuleFileNameW(self,path,2048);
-        if (!n || n>=2048) { path[0]=0; return; }
-        for (int i=0;i<2;++i) {
-            auto sep=wcsrchr(path,L'\\');
-            if (!sep) { path[0]=0; return; }
-            *sep=0;
-        }
-        if (wcslen(path)+wcslen(name)+2>2048) { path[0]=0; return; }
-        wcscat(path,L"\\");
-        wcscat(path,name);
+        if (!n || n>=2048 || !dataPath(path,2048,name)) path[0]=0;
     }
     FILE* open(const wchar_t* mode) const {return path[0]?_wfopen(path,mode):nullptr;}
 };
@@ -75,7 +68,7 @@ static const char* setTarget(const Profile& profile,Byte* b,Byte* nav,Byte* pc,V
     return matches() && view.manualCount==1?"accepted":"unconfirmed";
 }
 // Synchronous handoff from UE4SS's own Lua game-thread callback. The companion
-// server never submits object addresses and must never serve the mod folder.
+// server never submits object addresses and must never serve the data folder.
 static int invoke(bool apply) {
     File args(L"native.args"),result(L"native.result");
     FILE* f=args.open(L"rb");
@@ -104,3 +97,10 @@ static int invoke(bool apply) {
 } // namespace
 extern "C" __declspec(dllexport) int mt_snapshot(void*) {return invoke(false);}
 extern "C" __declspec(dllexport) int mt_place(void*) {return invoke(true);}
+// Names the Steam build of the running game, or nothing for an unknown one.
+extern "C" __declspec(dllexport) int mt_build(void*) {
+    const auto* profile=buildMatches((Byte*)GetModuleHandleW(nullptr));
+    FILE* f=File(L"native.result").open(L"wb");
+    if (f) { fprintf(f,"build %s",profile?profile->steamBuild:""); fclose(f); }
+    return 0;
+}

@@ -1,0 +1,50 @@
+{
+  "catalog": 1,
+  "name": "MotorTown Companion",
+  "homepage": "https://github.com/rafal-zelek/motortown-companion",
+  "mods": [
+    {
+      "id": "rafal.gps-integration",
+      "target": "client",
+      "name": "GPS Integration",
+      "summary": "Set a waypoint on the in-game GPS from Companion's map.",
+      "description": "Connects the game to **MotorTown Companion**, the second-screen GPS for your phone, tablet or monitor. You need Companion running on the game PC.\n\n- Choose a place on Companion's map on the game PC and set it as your waypoint in the game\n- Does not draw Companion's route on the in-game GPS\n- Works in singleplayer and multiplayer, from the driver's seat, with telemetry enabled\n- Only for the game builds this mod was made for",
+      "changes": [
+        "Replaces your personal in-game waypoint when you set one from Companion",
+        "While Companion's in-game phone has focus, the game ignores background gamepad input",
+        "Loads a native DLL that calls the game's navigation functions",
+        "Writes route and road data to mtmod/data/rafal.gps-integration in the game folder"
+      ],
+      "screenshots": [
+        {
+          "file": "docs/screenshots/overview.png",
+          "caption": "Companion's map with simulated telemetry, not a picture of the game"
+        }
+      ],
+      "tags": [
+        "navigation",
+        "gps"
+      ],
+      "release": {
+        "version": "1.1.0",
+        "tag": "v0.2.0",
+        "asset": "mtmod-federation.zip"
+      },
+      "translations": {
+        "pl": {
+          "summary": "Ustawiaj znacznik na GPS-ie w grze z mapy Companion.",
+          "description": "Łączy grę z **MotorTown Companion**, czyli GPS-em na drugim ekranie: telefonie, tablecie lub monitorze. Companion musi działać na komputerze z grą.\n\n- Wybierz miejsce na mapie Companion na komputerze z grą i ustaw je jako znacznik w grze\n- Nie rysuje trasy z Companion na GPS-ie w grze\n- Działa w trybie jednoosobowym i wieloosobowym, z fotela kierowcy, przy włączonej telemetrii\n- Tylko dla wersji gry, pod które powstał ten mod",
+          "changes": [
+            "Zastępuje Twój znacznik w grze, gdy ustawisz nowy z Companion",
+            "Gdy telefon Companion w grze ma fokus, gra ignoruje pada działającego w tle",
+            "Wczytuje natywną bibliotekę DLL, która wywołuje funkcje nawigacji gry",
+            "Zapisuje dane trasy i dróg w folderze gry, w mtmod/data/rafal.gps-integration"
+          ],
+          "captions": [
+            "Mapa Companion z symulowaną telemetrią, to nie jest obraz z gry"
+          ]
+        }
+      }
+    }
+  ]
+}

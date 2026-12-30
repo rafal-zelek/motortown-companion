@@ -1,19 +1,15 @@
-//go:build phoneintegration && localgametest
+//go:build localgametest
 
 package main
 
-import (
-	"os"
-	"path/filepath"
-	"testing"
-)
+import "testing"
 
-func TestInstalledSteamBuildDetected(t *testing.T) {
-	dir, _ := findGame()
-	if dir == "" {
-		t.Fatal("expected to detect installed Steam build 27623177")
+func TestInstalledGameFound(t *testing.T) {
+	root, err := findGame()
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Log(dir)
+	t.Log(root)
 }
 
 func TestLiveLocalPlayerNavigation(t *testing.T) {
@@ -24,16 +20,4 @@ func TestLiveLocalPlayerNavigation(t *testing.T) {
 		t.Skip("local player navigation is not initialized")
 	}
 	t.Log("validated local player, navigation owner and destination array")
-}
-
-func TestInspectCurrentReinstall(t *testing.T) {
-	base, e := os.UserConfigDir()
-	if e != nil {
-		t.Fatal(e)
-	}
-	var m integration
-	if e = m.run(filepath.Join(base, "MotorTownCompanion"), ""); e != nil || m.Issue != nil || !m.Supported {
-		t.Fatal(e, m)
-	}
-	t.Log(m.Status)
 }

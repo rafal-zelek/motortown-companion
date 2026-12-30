@@ -4,20 +4,19 @@ import (
 	"flag"
 	"fmt"
 	"github.com/rafal-zelek/motortown-companion/internal/localweb"
+	"github.com/rafal-zelek/motortown-companion/internal/mods"
 	"github.com/rafal-zelek/motortown-companion/internal/routing"
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"time"
 )
 
 // Set by the Windows build.
-var setupIntegration func(control *localweb.Control, dir string)
 var phoneMain func(windowConfig)
 
 type windowConfig struct {
@@ -59,14 +58,28 @@ func main() {
 	web := "0.0.0.0:33331"
 	private := "127.0.0.1:0"
 	launch := false
+	modOptions := mods.Options{Dir: filepath.Join(filepath.Dir(file), "mods"), FindGame: findGame, OpenURL: openURL, OpenFolder: openFolder}
 	if phoneMain == nil {
+		var game, github string
 		flag.StringVar(&c.Bind, "bind", c.Bind, "UDP address")
 		flag.IntVar(&c.Port, "port", c.Port, "UDP port")
 		flag.StringVar(&c.Source, "source", c.Source, "Game IPv4 filter")
 		flag.StringVar(&web, "http", web, "HTTP address")
 		flag.StringVar(&private, "control", private, "Loopback address of the settings API")
 		flag.BoolVar(&launch, "open", true, "Open the default browser")
+		flag.StringVar(&game, "game", "", "Game folder for the mods")
+		flag.StringVar(&github, "github", "", "Address of a stand-in for GitHub: it gets http://…/<host>/<path>")
 		flag.Parse()
+		if game != "" {
+			gameFolders = func() []string { return []string{game} }
+		}
+		if github != "" {
+			standIn, err := url.Parse(github)
+			if err != nil {
+				fatal("Check the -github address.", err)
+			}
+			modOptions.Transport = rewrite{standIn}
+		}
 	}
 	listener, err := listenRetry(web, portWait)
 	if err != nil {
@@ -114,8 +127,12 @@ func main() {
 	profiles := &profileStore{path: filepath.Join(filepath.Dir(file), "market-profiles.json")}
 	s.registerSettings(control, file, links)
 	profiles.register(control)
-	if setupIntegration != nil {
-		setupIntegration(control, filepath.Dir(file))
+	modService, err := mods.New(modOptions)
+	if err != nil {
+		notify("The Mods screen does not work.\n\n" + err.Error())
+	} else {
+		modService.Register(control)
+		modService.Start()
 	}
 	srv, controlSrv := s.servers(profiles, control)
 	go func() {
@@ -149,14 +166,7 @@ func main() {
 		return
 	}
 	if launch {
-		cmd := []string{"xdg-open"}
-		switch runtime.GOOS {
-		case "windows":
-			cmd = []string{"rundll32", "url.dll,FileProtocolHandler"}
-		case "darwin":
-			cmd = []string{"open"}
-		}
-		if err := exec.Command(cmd[0], append(cmd[1:], links[0])...).Start(); err != nil {
+		if err := openURL(links[0]); err != nil {
 			log.Print(err)
 		}
 	}

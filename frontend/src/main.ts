@@ -1,12 +1,16 @@
 import { createApp } from "vue";
-const view =
-  new URLSearchParams(location.search).has("market")
-    ? new URLSearchParams(location.search).has("dispatch")
+const query = new URLSearchParams(location.search);
+if (!query.has("market") && query.has("launcher")) {
+  void import("./mods/launcher").then(({ startLauncher }) => startLauncher());
+} else {
+  const view = query.has("market")
+    ? query.has("dispatch")
       ? import("./market/Dispatch.vue")
-      : new URLSearchParams(location.search).has("demo")
+      : query.has("demo")
         ? import("./market/Market.vue")
         : import("./market/MarketSession.vue")
-    : new URLSearchParams(location.search).has("launcher")
-      ? import("./Launcher.vue")
-      : import("./App.vue");
-void view.then(({ default: component }) => createApp(component).mount("#app"));
+    : import("./App.vue");
+  void view.then(({ default: component }) =>
+    createApp(component).mount("#app"),
+  );
+}
