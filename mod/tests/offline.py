@@ -13,7 +13,7 @@ here = Path(__file__).resolve().parents[1]
 scripts = here
 pe = pefile.PE(str(here.parent/'dist/MTNav.dll'))
 assert pe.FILE_HEADER.Machine == 0x8664
-assert {s.name for s in pe.DIRECTORY_ENTRY_EXPORT.symbols} == {b'mt_snapshot', b'mt_place'}
+assert {s.name for s in pe.DIRECTORY_ENTRY_EXPORT.symbols} == {b'mt_snapshot', b'mt_place', b'mt_build'}
 print('x64 exports OK')
 release = tomllib.loads((here.parent/'creator-release.toml').read_text())
 mods = {m['id']: m for m in release['mods']}
@@ -92,14 +92,21 @@ with TemporaryDirectory() as temp:
             return sys
         end
         calls=0
+        build='27623177'
+        snapshot='ready'
         function package.loadlib(path, name)
             assert(path==library)
+            if name=="mt_build" then return function()
+                local f=assert(io.open(folder.."native.result","w"))
+                f:write("build "..build)
+                f:close()
+            end end
             return function()
                 local f=assert(io.open(folder.."native.args","r"))
                 local id,nav,controller,x,y,z=f:read("*a"):match("(%S+) (%d+) (%d+) (%-?%d+) (%-?%d+) (%-?%d+)")
                 f:close()
                 assert(nav=="30" and controller=="10")
-                local msg="ready"
+                local msg=snapshot
                 if name=="mt_place" then
                     calls=calls+1
                     pc.PlayerState.CustomDestinationAbsoluteLocation={X=tonumber(x),Y=tonumber(y),Z=tonumber(z)}
@@ -115,8 +122,10 @@ with TemporaryDirectory() as temp:
         function join() gs.PlayerArray[2]=2; pc.HasAuthority=function() return false end end
     """)
     lua.execute((scripts/'main.lua').read_text())
+    status=lambda: json.loads((folder/'status.json').read_text())
     lua.execute('tick();tick()')
-    assert (folder/'waypoint.live').read_text()=='ready'
+    ready = dict(protocol=1, modVersion=release['version'], gameBuild='27623177', state='ready', reason='')
+    assert status()==ready, status()
     graph=json.loads((folder/'graph.json').read_text())
     assert len(graph['nodes'])==graph['count']==401
     assert graph['nodes'][400]['edges']==[[0,2,9,8]]
@@ -131,15 +140,20 @@ with TemporaryDirectory() as temp:
     assert (folder/'waypoint.ack').read_text().endswith(' confirmed')
     send('b')
     lua.execute('join();tick()')
-    assert (folder/'waypoint.live').read_text()=='ready'
+    assert status()==ready
     assert send('c').endswith(' called')
     lua.execute('tick();tick();tick();tick()')
     assert (folder/'waypoint.ack').read_text().endswith(' confirmed')
     lua.execute('pc.IsLocalController=function() return false end; tick()')
-    assert (folder/'waypoint.live').read_text()=='offline'
+    assert status()==ready|dict(state='notReady', reason='no-session')
     send('d')
     assert lua.globals().calls==2
     lua.execute('pc.IsLocalController=function()return true end')
+    lua.execute("os.time=function()return 11 end; snapshot='bad-nav'; tick()")
+    assert status()==ready|dict(state='notReady', reason='bad-nav')
+    lua.execute("os.time=function()return 12 end; snapshot='ready'; tick()")
+    assert status()==ready
+    print('status.json contract OK')
     print('Lua 5.4 chunked graph, stale command, duplicate and offline gates OK')
     def focus_tick(now, active=True):
         if active:
@@ -157,4 +171,10 @@ with TemporaryDirectory() as temp:
     (folder/'pad.focus').unlink()
     assert focus_tick(19,False)=='idle' and lua.globals().focus
     assert lua.globals().calls==2
+    lua.execute("build=''")
+    lua.execute((scripts/'main.lua').read_text())
+    lua.execute('tick()')
+    assert status()==ready|dict(gameBuild='', state='notReady', reason='wrong-build')
+    go = (here.parent/'cmd/companion/gpsmod.go').read_text()
+    assert int(re.search(r'minGPSProtocol = (\d+)', go)[1]) <= ready['protocol']
     print('Gamepad lease, retry, crash recovery, original value and offline gates OK')

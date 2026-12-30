@@ -5,6 +5,13 @@ local config = {
     markerToleranceCm = 5, stableSamples = 4, commandAgeSec = 3, confirmSec = 6,
 }
 
+-- The version in creator-release.toml; mod/tests/offline.py compares them.
+local modVersion = "1.1.0"
+-- Version of the files that Companion and this mod exchange in the data folder.
+-- Raise it when their names or content change; Companion refuses a mod older
+-- than minGPSProtocol in cmd/companion/gpsmod.go.
+local protocol = 1
+
 -- MotorTown Mod Federation loads this file and supplies the paths. Everything
 -- written here goes to the data folder, which Companion reads.
 local root = mtmod_context.data_root.."/"
@@ -24,6 +31,13 @@ local function write(name, data)
     local closed, closeErr = f:close()
     assert(ok,err)
     assert(closed,closeErr)
+end
+
+-- The Steam build, "" for one that MTNav.dll does not know.
+local function readGameBuild()
+    os.remove(root.."native.result")
+    assert(package.loadlib(dll, "mt_build"))()
+    return assert(read("native.result"):match("^build (%d*)$"), "Missing native result")
 end
 
 local snapshot, place
@@ -145,7 +159,7 @@ local function exportGraph(gs)
     graph.next = stop+1
 end
 
-local last, pending, owner, previous, beat
+local last, pending, owner
 local function report(id, status)
     write("waypoint.ack",id.." "..status)
 end
@@ -188,17 +202,23 @@ local function command(pc, now)
     pending={id=id,x=x,y=y,time=now,matches=0}
 end
 
-local function heartbeat(state,now)
-    if state~=previous or beat~=now then
-        write("waypoint.live",state=="ready" and "ready" or "offline")
-        previous,beat=state,now
-    end
+-- status.json tells Companion every second that the mod runs, and why it cannot
+-- set a waypoint: "no-session" outside of the map, or what MTNav.dll reported.
+local gameBuild, lastReason, beat
+local function heartbeat(reason,now)
+    reason = reason:gsub("[^%w%-]","-"):sub(1,60)
+    if reason==lastReason and beat==now then return end
+    write("status.json",string.format(
+        '{"protocol":%d,"modVersion":"%s","gameBuild":"%s","state":"%s","reason":"%s"}',
+        protocol,modVersion,gameBuild or "",reason=="" and "ready" or "notReady",reason))
+    lastReason,beat=reason,now
 end
 
 local snapshotAt, snapshotState
 local function tick()
     local now = os.time()
     pcall(updateFocus, now)
+    if not gameBuild then gameBuild=readGameBuild() end
     local pc, gs = session()
     local address = pc and pc.Navigation:GetAddress()
     if owner~=address then
@@ -211,9 +231,9 @@ local function tick()
         snapshotState=invoke(pc,"snapshot",0,0,0)
         snapshotAt=now
     end
-    local state = pc and snapshotState or "offline"
-    heartbeat(state,now)
-    if state~="ready" then return end
+    local ready = pc and snapshotState=="ready"
+    heartbeat(gameBuild=="" and "wrong-build" or ready and "" or pc and snapshotState or "no-session",now)
+    if not ready then return end
     command(pc,now)
     local ok = pcall(exportGraph,gs)
     if not ok then
@@ -231,7 +251,7 @@ LoopInGameThreadWithDelay(config.tickMs,function()
             complained = true
             print("[gps-integration] "..tostring(problem).."\n")
         end
-        pcall(heartbeat,"offline",os.time())
+        pcall(heartbeat,"error",os.time())
     end
     return false
 end)

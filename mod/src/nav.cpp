@@ -97,3 +97,10 @@ static int invoke(bool apply) {
 } // namespace
 extern "C" __declspec(dllexport) int mt_snapshot(void*) {return invoke(false);}
 extern "C" __declspec(dllexport) int mt_place(void*) {return invoke(true);}
+// Names the Steam build of the running game, or nothing for an unknown one.
+extern "C" __declspec(dllexport) int mt_build(void*) {
+    const auto* profile=buildMatches((Byte*)GetModuleHandleW(nullptr));
+    FILE* f=File(L"native.result").open(L"wb");
+    if (f) { fprintf(f,"build %s",profile?profile->steamBuild:""); fclose(f); }
+    return 0;
+}
