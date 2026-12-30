@@ -1,11 +1,11 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.11"
 # dependencies = ["pefile", "lupa"]
 # ///
 """Run with uv run tests/offline.py from mod/ after build.sh. No game required."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import json, os, subprocess
+import json, os, subprocess, tomllib
 import pefile
 from lupa.lua54 import LuaRuntime
 
@@ -15,6 +15,12 @@ pe = pefile.PE(str(here.parent/'dist/MTNav.dll'))
 assert pe.FILE_HEADER.Machine == 0x8664
 assert {s.name for s in pe.DIRECTORY_ENTRY_EXPORT.symbols} == {b'mt_snapshot', b'mt_place'}
 print('x64 exports OK')
+recipe = tomllib.loads((here/'creator-release.toml').read_text())
+stage = here.parent/'dist/gps-mod'
+assert {p.relative_to(stage).as_posix() for p in stage.rglob('*') if p.is_file()} == set(recipe['entrypoints'].values())
+assert (stage/recipe['entrypoints']['lua']).read_bytes() == (here/'main.lua').read_bytes()
+assert (stage/recipe['entrypoints']['native']).read_bytes() == (here.parent/'dist/MTNav.dll').read_bytes()
+print('Staged Federation payload matches the recipe')
 with TemporaryDirectory() as temp:
     exe = Path(temp)/'sample'
     subprocess.run([os.environ.get('CXX','c++'),'-std=c++17',str(here/'tests/snapshot.cpp'),'-o',str(exe)],check=True)
@@ -24,19 +30,23 @@ with TemporaryDirectory() as temp:
     assert data['nav_candidates'] == [dict(slot=79,xyz=data['manual_cm'],enabled=True)]
     assert r['native_m']==10 and r['node_ids']==[-1,42,-1] and r['points_cm'][1]==[300,400,-100]
     print('Route ABI and length checks OK')
-    folder = Path(temp)/'Steam Library/ue4ss/Mods/MTGPS'
-    (folder/'Scripts').mkdir(parents=True)
+    game = Path(temp)/'Steam Library/Motor Town'
+    folder = game/'mtmod/data'/recipe['mod']['id']
+    folder.mkdir(parents=True)
+    library = game/'mtmod/mods'/recipe['mod']['id']/recipe['entrypoints']['native']
     lua=LuaRuntime()
     lua.globals().folder=folder.as_posix()+'/'
+    lua.globals().library=library.as_posix()
     lua.execute("""
-        package.cpath=package.cpath..";"..folder.."Scripts/?.dll"
+        mtmod_context={data_root=folder:sub(1,-2),native_path=library}
         local yes=function() return true end
         local gs={IsValid=yes,PlayerArray={1},Navigation={IsValid=yes,GetAddress=function()return 20 end,GraphData={Nodes={}}}}
         for i=1,401 do
           gs.Navigation.GraphData.Nodes[i]={NodeIndex=i-1,Lane=1,CrossroadId=-1,SpeedLimit=1666.666,Flags=1,
             AbsoluteLocation={X=i,Y=i*2,Z=-4},Edges={{NodeIndex=i%401,Cost=2,Distance=9,Flags=8}}}
         end
-        pc={IsValid=yes,HasAuthority=yes,IsLocalController=yes,GetAddress=function() return 10 end,
+        local world={IsValid=yes,GameState=gs}
+        pc={IsValid=yes,HasAuthority=yes,GetWorld=function() return world end,IsLocalController=yes,GetAddress=function() return 10 end,
             PlayerState={IsValid=yes,CustomDestinationAbsoluteLocation={X=0,Y=0,Z=0}},Pawn={IsValid=yes},
             Navigation={IsValid=yes,GetAddress=function()return 30 end,
                 GetFullName=function()return "MTPlayerNavigation /Game/Maps/Jeju/Test" end}}
@@ -52,10 +62,19 @@ with TemporaryDirectory() as temp:
             attempts=attempts+1
             if not reject then focus=cmd:sub(-1)=="1" end
         end
-        function require() return {GetKismetSystemLibrary=function()return sys end,GetPlayerController=function()return pc end,GetGameStateBase=function()return gs end} end
+        function require() error("the host isolates modules: nothing outside the mod can be required") end
+        function FindAllOf(name)
+            assert(name=="PlayerController")
+            -- A listen server also holds the other players' controllers.
+            return {{IsValid=yes,IsLocalController=function() return false end},pc}
+        end
+        function StaticFindObject(path)
+            assert(path=="/Script/Engine.Default__KismetSystemLibrary")
+            return sys
+        end
         calls=0
         function package.loadlib(path, name)
-            assert(path==folder.."Scripts/MTNav.dll")
+            assert(path==library)
             return function()
                 local f=assert(io.open(folder.."native.args","r"))
                 local id,nav,controller,x,y,z=f:read("*a"):match("(%S+) (%d+) (%d+) (%-?%d+) (%-?%d+) (%-?%d+)")
