@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"flag"
 	"fmt"
 	"github.com/rafal-zelek/motortown-companion/internal/localweb"
@@ -13,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"time"
 )
 
@@ -28,19 +28,32 @@ type windowConfig struct {
 }
 
 func main() {
-	root, err := os.UserConfigDir()
-	if err != nil {
-		log.Fatal(err)
-	}
-	file := filepath.Join(root, "MotorTownCompanion", "settings.json")
-	if path := os.Getenv("COMPANION_CONFIG"); path != "" {
-		file = path
-	}
-	c := Settings{Bind: "0.0.0.0", Port: 33330}
-	if b, err := os.ReadFile(file); err == nil {
-		if err = json.Unmarshal(b, &c); err != nil {
-			log.Fatal(err)
+	file := os.Getenv("COMPANION_CONFIG")
+	if file == "" {
+		root, err := os.UserConfigDir()
+		if err != nil {
+			fatal("Could not find the settings folder.", err)
 		}
+		file = filepath.Join(root, "MotorTownCompanion", "settings.json")
+	}
+	var closing, portWait time.Duration
+	if phoneMain != nil {
+		portWait = 3 * time.Second
+		if slices.Contains(os.Args[1:], restartedFlag) {
+			// The updated copy starts before the old one has closed.
+			closing, portWait = 30*time.Second, 15*time.Second
+		}
+		if !acquireInstance(closing) {
+			return
+		}
+		if err := logToFile(filepath.Dir(file)); err != nil {
+			notify("Companion runs without a log file.\n\n" + err.Error())
+		}
+		log.Print("started")
+	}
+	c, notice := loadSettings(file, Settings{Bind: "0.0.0.0", Port: 33330})
+	if notice != "" {
+		notify(notice)
 	}
 	web := "0.0.0.0:33331"
 	private := "127.0.0.1:0"
@@ -54,20 +67,16 @@ func main() {
 		flag.BoolVar(&launch, "open", true, "Open the default browser")
 		flag.Parse()
 	}
-	listener, err := net.Listen("tcp4", web)
-	for i := 0; err != nil && phoneMain != nil && i < 20; i++ {
-		time.Sleep(100 * time.Millisecond)
-		listener, err = net.Listen("tcp4", web)
-	}
+	listener, err := listenRetry(web, portWait)
 	if err != nil {
-		log.Fatal(err)
+		fatal("Could not open the map address "+web+". Close the program that uses this port and start Companion again.", err)
 	}
 	controlListener, err := net.Listen("tcp4", private)
 	if err != nil {
-		log.Fatal(err)
+		fatal("Could not open a local port for the launcher window.", err)
 	}
 	if !controlListener.Addr().(*net.TCPAddr).IP.IsLoopback() {
-		log.Fatal("The settings API must listen on a loopback address")
+		fatal("The settings API must listen on a loopback address.", nil)
 	}
 	host := listener.Addr().(*net.TCPAddr)
 	var links []string
@@ -88,7 +97,7 @@ func main() {
 		}
 	}
 	if len(links) == 0 {
-		log.Fatal("Select a local or private HTTP address")
+		fatal("Select a local or private HTTP address.", nil)
 	}
 	s := Server{graph: routing.Load()}
 	if err := s.listen(c); err != nil {
@@ -99,7 +108,7 @@ func main() {
 	token := localweb.NewToken()
 	control, err := localweb.NewControl(token)
 	if err != nil {
-		log.Fatal(err)
+		fatal("Could not protect the launcher API.", err)
 	}
 	profiles := &profileStore{path: filepath.Join(filepath.Dir(file), "market-profiles.json")}
 	s.registerSettings(control, file, links)

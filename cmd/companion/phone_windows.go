@@ -84,17 +84,17 @@ func runPhone(config windowConfig) {
 	wc := windowClass{name: class, instance: instance, proc: user32.NewProc("DefWindowProcW").Addr(), cursor: win("LoadCursorW", 0, 32512)}
 	wc.size = uint32(unsafe.Sizeof(wc))
 	if win("RegisterClassExW", uintptr(unsafe.Pointer(&wc))) == 0 {
-		log.Fatal("register phone window")
+		fatal("Could not register the overlay window.", nil)
 	}
 	const passive = 0x080000A8
 
 	hwnd := win("CreateWindowExW", passive, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(title)), 0x86000000, 0, 0, 410, 820, 0, 0, instance, 0)
 	if hwnd == 0 {
-		log.Fatal("window creation failed")
+		fatal("Could not create the overlay window.", nil)
 	}
 	web := edge.NewChromium()
 	web.DataPath = filepath.Join(os.Getenv("LOCALAPPDATA"), "MTPhoneDev")
-	web.SetErrorCallback(func(e error) { log.Print("WebView2: ", e) })
+	web.SetErrorCallback(webViewFailed)
 	web.AdditionalBrowserArgs = []string{"--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"}
 	closeRequested := false
 	var focused bool

@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 
@@ -54,26 +53,6 @@ func readMarketProfiles(path string) (marketProfiles, error) {
 		return p, err
 	}
 	return p, p.validate()
-}
-
-func saveMarketProfiles(path string, p marketProfiles) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".market-profiles-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	err = json.NewEncoder(tmp).Encode(p)
-	closeErr := tmp.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	return os.Rename(tmp.Name(), path)
 }
 
 type profileStore struct {
@@ -125,7 +104,7 @@ func (s *profileStore) register(control *localweb.Control) {
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if err := saveMarketProfiles(s.path, p); err != nil {
+		if err := saveJSON(s.path, p); err != nil {
 			http.Error(w, "Could not save Market profiles", 500)
 			return
 		}

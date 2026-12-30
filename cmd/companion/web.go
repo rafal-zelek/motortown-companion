@@ -5,8 +5,6 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -122,9 +120,8 @@ func (s *Server) registerSettings(control *localweb.Control, file string, links 
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		b, _ := json.Marshal(next)
-		if os.MkdirAll(filepath.Dir(file), 0700) != nil || os.WriteFile(file, b, 0600) != nil {
-			log.Print("could not save ", file)
+		if err := saveJSON(file, next); err != nil {
+			log.Print(err)
 			http.Error(w, "Listening, but could not save settings", 500)
 		}
 	})

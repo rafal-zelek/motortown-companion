@@ -19,6 +19,19 @@ import (
 
 var appVersion = "v1.0.0"
 
+// Used on the window thread only.
+var quitting bool
+
+// webViewFailed names the cause, because the WebView2 library ends the process
+// after every error it reports.
+func webViewFailed(err error) {
+	if quitting {
+		log.Print("WebView2: ", err)
+		return
+	}
+	fatal("The app window failed. Repair or install the Microsoft Edge WebView2 Runtime and start Companion again.", err)
+}
+
 type launcher struct {
 	hwnd          uintptr
 	bindings      *bindings
@@ -31,12 +44,13 @@ type launcher struct {
 
 func newLauncher(config windowConfig, instance uintptr) *launcher {
 	l := &launcher{result: make(chan release.Info, 1), payload: make(chan []byte, 1)}
-	name, _ := syscall.UTF16PtrFromString("MotorTownCompanionWindow")
+	name, _ := syscall.UTF16PtrFromString(launcherClass)
 	title, _ := syscall.UTF16PtrFromString("MotorTown Companion")
 	def := user32.NewProc("DefWindowProcW")
 	proc := windows.NewCallback(func(h, m, w, p uintptr) uintptr {
 		switch m {
 		case 2:
+			quitting = true
 			win("PostQuitMessage", 0)
 			return 0
 		case 5:
@@ -59,7 +73,7 @@ func newLauncher(config windowConfig, instance uintptr) *launcher {
 	wc := windowClass{name: name, instance: instance, proc: proc, cursor: win("LoadCursorW", 0, 32512), background: 6}
 	wc.size = uint32(unsafe.Sizeof(wc))
 	if win("RegisterClassExW", uintptr(unsafe.Pointer(&wc))) == 0 {
-		log.Fatal("launcher registration failed")
+		fatal("Could not register the launcher window.", nil)
 	}
 	dpi := win("GetDpiForSystem")
 	if dpi == 0 {
@@ -69,12 +83,12 @@ func newLauncher(config windowConfig, instance uintptr) *launcher {
 	width, height := min(sw, 468*dpi/96), min(sh*9/10, 655*dpi/96)
 	h := win("CreateWindowExW", 0, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(title)), 0x02cf0000, (sw-width)/2, (sh-height)/2, width, height, 0, 0, instance, 0)
 	if h == 0 {
-		log.Fatal("launcher window failed")
+		fatal("Could not create the launcher window.", nil)
 	}
 	l.hwnd = h
 	view := edge.NewChromium()
 	view.DataPath = filepath.Join(os.Getenv("LOCALAPPDATA"), "MotorTownCompanion", "Launcher")
-	view.SetErrorCallback(func(e error) { log.Print(e) })
+	view.SetErrorCallback(webViewFailed)
 	view.MessageCallback = func(msg string, _ *edge.ICoreWebView2, _ *edge.ICoreWebView2WebMessageReceivedEventArgs) {
 		command, ok := strings.CutPrefix(msg, config.token+" ")
 		if !ok {
@@ -156,9 +170,10 @@ func (l *launcher) poll() {
 	case b := <-l.payload:
 		path, e := os.Executable()
 		if e == nil {
-			e = release.Replace(path, b, func(path string) error { return exec.Command(path).Start() })
+			e = release.Replace(path, b, func(path string) error { return exec.Command(path, restartedFlag).Start() })
 		}
 		if e == nil {
+			quitting = true
 			win("PostQuitMessage", 0)
 			return
 		}

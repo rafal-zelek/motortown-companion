@@ -25,6 +25,11 @@ Its API needs a token that changes on every start and never reaches the LAN
 listener. Every device on the LAN may set or clear the destination, also while
 the game runs.
 
+Companion runs once. Starting it again brings the open window to the front. If it
+cannot start, a message names the cause. `companion.log`, `companion.log.1` and
+`crash.log` are next to `settings.json` in `%APPDATA%\MotorTownCompanion`. A damaged
+settings file is kept as `settings.json.corrupt` and the defaults apply.
+
 ## Game files
 
 - **Install** adds UE4SS 4 and MTGPS for Steam builds 27589408 and 27623177. The EXE includes all eight files. No runtime download is needed.
