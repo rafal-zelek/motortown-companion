@@ -7,15 +7,17 @@
 Follow [Getting started](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/getting-started.md#server-operator) to set up `mtpm` and the server profile. With the server stopped, run:
 
 ```sh
-mtpm add https://github.com/rafal-zelek/motortown-companion/dedicated@1.0.0-rc.4 \
+mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.companion-server@1.1.0-rc.1 \
   --file server.toml --feature auto_repair=true
 ```
 
-The version after `@` is the mod's package version, not a GitHub tag. Only release candidates exist so far; `@latest` skips candidates, so name the candidate. Mod releases are tagged `v0.Y.Z` or `v0.Y.Z-rc.N` in this repository, apart from the application's releases; `mtpm` finds the release that carries the requested version. `mtpm` checks that GitHub attests the release was built from this repository; there is no key to fetch.
+The version after `@` is the mod's package version, not a GitHub tag. No release exists under this name yet; the command shows the first candidate. `@latest` skips candidates, so name a candidate. `mtpm` finds the release that carries the requested version and checks that GitHub attests it was built from this repository; there is no key to fetch.
+
+After the first start, `companion-server.log` in the [data directory](#data-directory) has a new `start` line, `auto-repair enabled ...` if you enabled it, and no `not started` or `cannot be written` lines. With `telemetry` on, `production-*.tsv` files appear.
 
 ## Settings
 
-[`creator-release.toml`](../creator-release.toml) defines the settings, their defaults and the mod version. Set them with `--feature` and `--config`, or in the server profile. Changes take effect on restart.
+[`creator-release.toml`](../creator-release.toml) defines the settings, their defaults and the version of both mods. Set them with `--feature` and `--config`, or in the server profile. Changes take effect on restart.
 
 | Setting | Default | Effect |
 | --- | --- | --- |
@@ -131,21 +133,7 @@ It listens on `127.0.0.1:8000`. `MT_CARGO_BIND` changes the address; there is no
 
 ## Development
 
-Federation bundles `mod/CompanionServer/` as it is; there is no build step. The [Release dedicated mod](../.github/workflows/mod.yml) workflow runs the tests and passes that directory to Federation's [reusable workflow](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/github-actions.md). It is independent of the Companion [Build and release](../.github/workflows/manual.yml) workflow. Only the repository owner can run it, on `main`:
-
-```sh
-gh workflow run mod.yml --ref main -f channel=snapshot
-gh workflow run mod.yml --ref main -f channel=rc -f tag=v0.1.0-rc.1
-gh workflow run mod.yml --ref main -f channel=stable -f tag=v0.1.0 -f promote-from=v0.1.0-rc.1
-```
-
-| Channel | Result | Package version |
-| --- | --- | --- |
-| `snapshot` | Signed workflow artifact `mtmod-federation-<commit>`, nothing published | `1.0.0-snapshot.g<commit>` |
-| `rc` | GitHub prerelease `v0.Y.Z-rc.N` with `mtmod-federation.zip` | `1.0.0-rc.N` |
-| `stable` | GitHub release `v0.Y.Z` with the promoted candidate, not rebuilt | `1.0.0` |
-
-The examples assume `[mod] version = "1.0.0"` in `creator-release.toml`. The workflow creates the release and its tag; do not create them beforehand. The tag numbers the mod's release line, not the package version: Federation requires `vX.Y.Z`, and major 0 keeps these tags apart from the application's. Keep one `v0.Y.Z` for one `[mod]` version and raise `N` for each further candidate. When the mod changes after a stable release, raise `[mod] version` and use the next `v0.Y.Z`.
+Federation bundles `mod/CompanionServer/` as it is; there is no build step. The mod is released together with the client mod [GPS Integration](../README.md#releasing-the-mods): one version, one tag and one release.
 
 Run the offline tests from the repository root. They use Lua test doubles, not the game:
 

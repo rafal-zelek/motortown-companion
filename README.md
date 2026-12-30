@@ -90,12 +90,40 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 
 - Set `CI_RUNNER`, `VT_API_KEY` and the Ed25519 PEM secret `COMPANION_UPDATE_KEY`. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
 - Set the separate Ed25519 PEM secret `COMPANION_POLICY_KEY` for [automatic renewal and revocation](updates/README.md). The renewal job requires OpenSSL 3.
-- The [dedicated mod](dedicated/README.md#development) is released by its own [workflow](.github/workflows/mod.yml), independently of the Companion Release. It needs no key: GitHub attests each release. `VT_API_KEY` makes it upload the mod package to VirusTotal, which is public.
+- The two mods are released apart from the application; see [Releasing the mods](#releasing-the-mods).
 - Update the base version in the frontend package and lockfile, and add its heading in `RELEASE_NOTES.md`.
 - **Build** submits the Windows EXE to standard VirusTotal for reporting. Artifacts remain downloadable if scanning fails, with a warning. Treat the upload as shared.
 - **Pre-release** publishes all three components and their versioned hash manifest after the Windows scan and compatibility tests pass.
 - **Release** verifies the EXE against the manifest pinned to the tested RC tag, rescans the file, signs its version and checksum and promotes it without rebuilding.
 - **Release with known issue** only accepts the reviewed Bkav `W32.Malware.B29D261D` and Symantec `ML.Attribute.HighConfidence` findings for the pinned 1.0.0 EXE hash. Select it separately for each publication. Other findings block publication.
+
+## Releasing the mods
+
+[`creator-release.toml`](creator-release.toml) holds both mods: [Companion Server](dedicated/README.md) (`rafal.companion-server`, dedicated server) and GPS Integration (`rafal.gps-integration`, game client). They share one version, one tag and one `mtmod-federation.zip`. Mod tags are `v0.Y.Z`, application tags `v1.0.0` and up. The tag numbers the release line, so it differs from the mods' version.
+
+For a new release raise `version` in the recipe, then update the catalog that launchers read, with the tag the release will get, and commit both:
+
+```sh
+mtmod catalog --tag v0.2.0
+```
+
+Only the repository owner can run the [workflow](.github/workflows/mods.yml), on `main`:
+
+```sh
+gh workflow run mods.yml --ref main -f channel=snapshot
+gh workflow run mods.yml --ref main -f channel=rc -f tag=v0.2.0-rc.1
+gh workflow run mods.yml --ref main -f channel=stable -f tag=v0.2.0 -f promote-from=v0.2.0-rc.1
+```
+
+| Channel | Result | Version of the mods |
+| --- | --- | --- |
+| `snapshot` | Attested workflow artifact, nothing published | `1.1.0-snapshot.g<commit>` |
+| `rc` | GitHub prerelease `v0.Y.Z-rc.N` with `mtmod-federation.zip` | `1.1.0-rc.N` |
+| `stable` | GitHub release `v0.Y.Z` with the promoted candidate, not rebuilt | `1.1.0` |
+
+The workflow creates the release and its tag; do not create them beforehand. It needs no key: GitHub attests each release. `VT_API_KEY` makes it upload the mod packages to VirusTotal, which is public.
+
+To build the release input and test it locally, run `bash mod/build.sh` and `uv run mod/tests/offline.py`.
 
 ## License
 
