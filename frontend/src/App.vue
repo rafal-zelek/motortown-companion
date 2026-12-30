@@ -47,7 +47,7 @@ function dismiss() {
 const hosted = import.meta.env.MODE === "static";
 async function market() {
   await commitEnd();
-  location.assign(phone ? "/?market&dedicated&phone" : "/?market&dedicated");
+  location.assign("/?market&dedicated");
 }
 const el = ref<HTMLCanvasElement>(),
   mode = ref("free"),
@@ -634,7 +634,8 @@ onUnmounted(() => {
     >
       <MapPin :size="19" /><span>POI</span>
     </button>
-    <button aria-label="Cargo market" @click="market">
+    <!-- Market has no controller support, so the in-game overlay omits it. -->
+    <button v-if="!phone" aria-label="Cargo market" @click="market">
       <ChartNoAxesCombined :size="19" /><span>Market</span>
     </button>
     <button aria-label="Zoom in" @click="zoom(1)">
