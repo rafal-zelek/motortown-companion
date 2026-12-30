@@ -1,6 +1,9 @@
 import { Perspective } from "./perspective";
 import { world } from "../game-profile";
 export type Pair = [number, number];
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+// Camera changes snap instead of gliding when the user asks for less motion.
+export const reducedMotion = () => reduced.matches;
 export class Camera {
   x = world.minX + world.size / 2;
   y = world.minY + world.size / 2;
@@ -195,7 +198,7 @@ export function gestures(
     zoom = Math.max(minZoom, Math.min(9, zoom + delta));
     cancelAnimationFrame(raf);
     function step() {
-      c.zoom += 0.32 * (zoom - c.zoom);
+      c.zoom += (reducedMotion() ? 1 : 0.32) * (zoom - c.zoom);
       if (Math.abs(zoom - c.zoom) < 0.003) {
         c.zoom = zoom;
         raf = 0;

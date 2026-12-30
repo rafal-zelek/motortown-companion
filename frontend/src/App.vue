@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, shallowRef } from "vue";
 import { phone, focused, notice, setupPhone } from "./phone";
-import { Camera, gestures } from "./map/camera";
+import { Camera, gestures, reducedMotion } from "./map/camera";
 import { renderer } from "./map/render";
 import { droppedPin, kinds, type Place } from "./map/poi";
 import { pois } from "./map-content";
 import { useConnection, post } from "./connection/live";
+import { sentence } from "./connection/errors";
+import Toast from "./map/Toast.vue";
 import { motion, nextTurn, angleDelta } from "./navigation";
 import TurnGuide from "./navigation/TurnGuide.vue";
 import DriveCard from "./navigation/DriveCard.vue";
@@ -22,6 +24,8 @@ import {
 } from "@lucide/vue";
 import { isTown } from "./map/clusters";
 import GroupList from "./map/GroupList.vue";
+import SearchPanel from "./map/SearchPanel.vue";
+import { findPlaces, title } from "./map/search";
 import { emptyFilter, fits } from "./map/cargo";
 import PoiSelector from "./map/PoiSelector.vue";
 import PlaceCard from "./map/PlaceCard.vue";
@@ -41,14 +45,17 @@ function dismiss() {
   return true;
 }
 const hosted = import.meta.env.MODE === "static";
-function market() {
-  location.assign(phone ? "/?market&dedicated&phone" : "/?market&dedicated");
+async function market() {
+  await commitEnd();
+  location.assign("/?market&dedicated");
 }
 const el = ref<HTMLCanvasElement>(),
   mode = ref("free"),
   panel = ref(""),
   query = ref("");
-const { frame, connect, error } = useConnection();
+const { frame, connect, connected } = useConnection();
+const offline = computed(() => connected.value === false);
+const error = ref("");
 const cam = new Camera(),
   track = motion();
 const selected = shallowRef<Place>(),
@@ -85,7 +92,7 @@ const turn = shallowRef<ReturnType<typeof nextTurn>>();
 // Roughly ten seconds of warning, with a minimum approach distance in town.
 const approach = computed(() => {
   const t = turn.value,
-    a = frame.value;
+    a = shown.value;
   if (
     !t ||
     !a?.target ||
@@ -102,7 +109,7 @@ const approach = computed(() => {
 });
 const guidance = computed(() => {
   if (!phone) return approach.value;
-  const a = frame.value;
+  const a = shown.value;
   if (
     focused.value ||
     !a?.target ||
@@ -120,19 +127,40 @@ const guidance = computed(() => {
     }
   );
 });
+const category = ref(""),
+  limitResults = ref(20);
+// Distances are taken when the list changes, so rows do not move under a finger.
+const origin = shallowRef<number[]>();
+watch([panel, query, category], () => {
+  origin.value = frame.value?.position_cm;
+  limitResults.value = 20;
+});
+watch(query, (text) => {
+  if (text) category.value = "";
+});
+const towns = pois.filter(isTown);
+const listing = computed(
+  () => !!(query.value || category.value || filtering.value),
+);
 const matches = computed(() =>
-  filtered.value
-    .filter(
-      (p) =>
-        (!filtering.value || !isTown(p)) &&
-        p.name.toLowerCase().includes(query.value.toLowerCase()),
-    )
-    .slice(0, 20),
+  findPlaces(
+    filtering.value ? filtered.value.filter((p) => !isTown(p)) : filtered.value,
+    {
+      query: query.value,
+      kind: category.value,
+      from: origin.value,
+      towns,
+      kindName: (k) => kinds[k][0],
+    },
+  ),
 );
 function draw() {
   dirty = true;
 }
+const overviewing = ref(false);
+watch(overviewing, draw);
 function free() {
+  overviewing.value = false;
   mode.value = "free";
   dismiss();
   first = false;
@@ -164,6 +192,12 @@ function pick(p: Place, search = false) {
   hovered.value = undefined;
 }
 let previous = performance.now();
+// What the map shows: no route while an end can still be undone.
+const shown = computed(() =>
+  ending.value && frame.value
+    ? { ...frame.value, target: null, points_cm: null }
+    : frame.value,
+);
 function animate(now: number) {
   const dt = Math.max(0, Math.min(64, now - previous));
   previous = now;
@@ -175,7 +209,8 @@ function animate(now: number) {
     const focus = cam.focus;
     const keep =
       changing && mode.value === "free" && focus ? cam.at(...focus) : null;
-    const step = Math.min(1, dt / 430);
+    const snap = reducedMotion();
+    const step = snap ? 1 : Math.min(1, dt / 430);
     cam.tilt.amount = driving
       ? Math.min(1, cam.tilt.amount + step)
       : Math.max(0, cam.tilt.amount - step);
@@ -202,10 +237,10 @@ function animate(now: number) {
         );
         desired = Math.min(fit, 7.85 + cam.zoomOffset);
       }
-      cam.zoom += (desired - cam.zoom) * (1 - Math.exp(-dt / 310));
+      cam.zoom += (desired - cam.zoom) * (snap ? 1 : 1 - Math.exp(-dt / 310));
       cam.angle +=
         angleDelta(cam.angle, -Math.PI / 2 - pose.yaw) *
-        (1 - Math.exp(-dt / 105));
+        (snap ? 1 : 1 - Math.exp(-dt / 105));
     } else {
       cam.angle = cam.tilt.amount
         ? cam.angle +
@@ -215,12 +250,13 @@ function animate(now: number) {
       if (keep && focus) cam.lock(keep, ...focus);
     }
     view.paint(
-      frame.value,
+      shown.value,
       pose,
       enabledSet.value,
       filtered.value,
       night.value,
       approach.value?.point,
+      overviewing.value,
     );
     if (focused.value && !panel.value && !selected.value) {
       const hit = underAim();
@@ -263,10 +299,29 @@ const minimap = computed(() => {
   if (!a?.gameGPS || a.target || !a.destination_kind) return;
   return minimapKinds[a.destination_kind] ?? "Unknown";
 });
+// The place this page last sent. The game may snap its marker a few metres away.
+const sent = shallowRef<Place>();
+const targetName = computed(() => targetKey.value && nameAt(targetKey.value));
+const targetKey = computed(() => frame.value?.target?.slice(0, 2).join(","));
+function nameAt(key: string) {
+  const [x, y] = key.split(",").map(Number);
+  const near = (p: Place, cm: number) => Math.hypot(p.x - x, p.y - y) < cm;
+  if (sent.value && near(sent.value, 5000)) return title(sent.value);
+  const known = pois.find((p) => near(p, 100));
+  return known ? title(known) : droppedPin(x, y, pois).name;
+}
+const confirmation = ref("");
+let confirmationTimer = 0;
+function confirm(text: string) {
+  confirmation.value = text;
+  clearTimeout(confirmationTimer);
+  confirmationTimer = window.setTimeout(() => (confirmation.value = ""), 3000);
+}
 const targetLabel = computed(() => {
   const a = frame.value;
   if (!a?.target || a.arrived) return;
-  if (!a.gameRoute) return "Companion";
+  if (!a.gameRoute || (sent.value && targetName.value === title(sent.value)))
+    return targetName.value;
   const slot = a.routeSlot;
   if (slot === undefined) return "Game GPS";
   const kind = slot === 0 ? "Missions" : slot >= 79 ? "Manual" : "Job";
@@ -302,9 +357,38 @@ watch(frame, (a) => {
   draw();
 });
 const placing = ref(false);
+// "End navigation" waits a few seconds, so a mis-tap can be taken back.
+const undoMs = 5000;
+const ending = ref(false);
+let endTimer = 0;
+function end() {
+  ending.value = true;
+  endTimer = window.setTimeout(commitEnd, undoMs);
+  draw();
+}
+function undoEnd() {
+  clearTimeout(endTimer);
+  ending.value = false;
+  draw();
+}
+async function commitEnd() {
+  if (!ending.value) return;
+  clearTimeout(endTimer);
+  await destination();
+  ending.value = false;
+  draw();
+}
+// A lost link or a destination set elsewhere makes the pending end stale.
+watch([offline, targetKey], () => {
+  if (ending.value) undoEnd();
+});
+// With the game mod running the destination goes in as an in-game waypoint,
+// from any device that can reach the companion.
 const gameTarget = computed(() => !!frame.value?.gameGPS);
 async function destination(p?: Place) {
   if (placing.value) return;
+  // A new destination replaces the one being ended.
+  if (p) undoEnd();
   placing.value = true;
   try {
     await post(
@@ -313,25 +397,49 @@ async function destination(p?: Place) {
     );
     selected.value = undefined;
     error.value = "";
-    if (p && frame.value?.position_cm) {
-      drive();
+    if (p) {
+      sent.value = p;
+      query.value = "";
+      category.value = "";
+      confirm("Destination set: " + title(p));
+      if (frame.value?.position_cm) drive();
     }
     draw();
   } catch (e) {
-    error.value = String(e);
+    error.value = sentence(e);
   } finally {
     placing.value = false;
   }
 }
+// The part of the screen not covered by the search field, buttons and card,
+// with room for a marker around the edges.
+function clearArea() {
+  const box = (selector: string) => {
+    const r = document.querySelector(selector)?.getBoundingClientRect();
+    return r && r.height ? r : undefined;
+  };
+  const margin = 24;
+  const top = (box("#app > header")?.bottom ?? 0) + margin,
+    bottom = (box(".hud")?.top ?? innerHeight) - margin,
+    left = margin,
+    right = (box("#app > nav")?.left ?? innerWidth) - margin;
+  return {
+    x: (left + right) / 2,
+    y: (top + bottom) / 2,
+    width: Math.max(80, right - left),
+    height: Math.max(80, bottom - top),
+  };
+}
 function overview() {
   const a = frame.value;
   if (!a?.points_cm?.length || !a.target) return;
+  dismiss();
   free();
+  overviewing.value = true;
   const pts = [a.position_cm, ...a.points_cm, a.target];
   const x = pts.map((p) => p[0]),
     y = pts.map((p) => p[1]);
-  cam.x = (Math.min(...x) + Math.max(...x)) / 2;
-  cam.y = (Math.min(...y) + Math.max(...y)) / 2;
+  const area = clearArea();
   cam.focus = undefined;
   cam.tilt.amount = 0;
   cam.angle = 0;
@@ -342,15 +450,24 @@ function overview() {
       Math.log2(
         (2200000 / 256) *
           Math.min(
-            (innerWidth - 144) / Math.max(1, Math.max(...x) - Math.min(...x)),
-            (innerHeight - 230) / Math.max(1, Math.max(...y) - Math.min(...y)),
+            area.width / Math.max(1, Math.max(...x) - Math.min(...x)),
+            area.height / Math.max(1, Math.max(...y) - Math.min(...y)),
           ),
       ),
     ),
   );
+  cam.lock(
+    [
+      (Math.min(...x) + Math.max(...x)) / 2,
+      (Math.min(...y) + Math.max(...y)) / 2,
+    ],
+    area.x,
+    area.y,
+  );
   draw();
 }
 function drive() {
+  overviewing.value = false;
   input.stop();
   cam.focus = undefined;
   cam.zoomOffset = 0;
@@ -366,6 +483,7 @@ function cycle() {
   } else drive();
 }
 function zoom(delta: number) {
+  overviewing.value = false;
   dismiss();
   if (mode.value === "drive") cam.setDriveZoom(delta);
   else input.scale(delta);
@@ -450,7 +568,7 @@ onMounted(async () => {
     await view.load();
     turn.value = frame.value && nextTurn(frame.value);
   } catch (e) {
-    error.value = String(e);
+    error.value = sentence(e);
   }
 });
 onUnmounted(() => {
@@ -467,7 +585,7 @@ onUnmounted(() => {
     class="aim-preview"
     v-if="focused && preview.length && !panel && !selected"
   >
-    <strong>{{ preview[0].name }}</strong>
+    <strong>{{ title(preview[0]) }}</strong>
     <span v-if="preview.length > 1"
       >+{{ preview.length - 1 }} nearby · A to browse</span
     >
@@ -516,7 +634,8 @@ onUnmounted(() => {
     >
       <MapPin :size="19" /><span>POI</span>
     </button>
-    <button aria-label="Cargo market" @click="market">
+    <!-- Market has no controller support, so the in-game overlay omits it. -->
+    <button v-if="!phone" aria-label="Cargo market" @click="market">
       <ChartNoAxesCombined :size="19" /><span>Market</span>
     </button>
     <button aria-label="Zoom in" @click="zoom(1)">
@@ -531,6 +650,7 @@ onUnmounted(() => {
       :class="{ active: mode === 'follow' }"
       @click="
         dismiss();
+        overviewing = false;
         mode = 'follow';
         cam.zoom = 5.5;
         draw();
@@ -549,7 +669,7 @@ onUnmounted(() => {
       <Navigation :size="19" /><span>Drive</span>
     </button>
     <button
-      v-if="frame?.points_cm?.length"
+      v-if="shown?.points_cm?.length"
       aria-label="Full route"
       @click="overview"
     >
@@ -569,11 +689,17 @@ onUnmounted(() => {
     @close="dismiss"
     @pick="pick($event, true)"
   />
-  <aside v-if="panel === 'search'">
-    <button class="result" v-for="p in matches" @click="pick(p, true)">
-      {{ p.name }} <small>{{ kinds[p.k][0] }}</small></button
-    ><span v-if="!matches.length">No places found</span>
-  </aside>
+  <SearchPanel
+    v-if="panel === 'search'"
+    :results="matches"
+    :listing="listing"
+    :limit="limitResults"
+    :category="category"
+    :chips="!query"
+    @category="category = $event"
+    @more="limitResults += 20"
+    @pick="pick($event, true)"
+  />
   <div
     v-show="selected && !panel"
     ref="marker"
@@ -597,13 +723,16 @@ onUnmounted(() => {
     :game-target="gameTarget"
     :read-only="hosted"
     :placing="placing"
+    :offline="offline"
     @choose="destination(selected)"
     @cancel="dismiss"
   />
   <div class="hud">
     <DriveCard
       :trip-only="phone"
+      :offline="offline"
       :target-label="targetLabel"
+      :ending="ending"
       :minimap="minimap"
       :minimap-meters="frame?.destination_distance_m"
       :arrived="frame?.arrived"
@@ -611,13 +740,15 @@ onUnmounted(() => {
       :speed="frame?.speed_kmh"
       :limit="limit"
       :estimated="frame?.road_speed_limit_kmh === undefined"
-      :destination="!!frame?.target"
+      :destination="!!shown?.target"
       :distance="frame?.meters"
       :minutes="frame?.minutes"
       :turn="approach ? 'On route' : turn?.label"
       :turn-distance="approach || turn?.offCourse ? undefined : turn?.distance"
-      @stop="destination()"
+      @stop="end"
+      @undo="undoEnd"
     />
   </div>
-  <footer v-if="error" @click="error = ''">{{ error }}</footer>
+  <Toast v-if="error" error :message="error" @dismiss="error = ''" />
+  <Toast v-else-if="confirmation" :message="confirmation" />
 </template>

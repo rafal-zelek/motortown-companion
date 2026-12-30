@@ -1,6 +1,28 @@
 * {
   box-sizing: border-box;
 }
+/* Drive card colours. Declared here, not in the component, so .night wins. */
+:root {
+  --card-bg: #fff;
+  --card-text: #162431;
+  --card-muted: #536370;
+  --card-accent: #5836b4;
+  --card-over: #c5162e;
+  --card-divider: #d5dfe6;
+  /* Control outlines and focus rings: at least 3:1 on cards and on the map. */
+  --line: #66788a;
+  --ring: #5429ca;
+}
+.night {
+  --card-bg: #17243b;
+  --card-text: #f1f6ff;
+  --card-muted: #b7cbe3;
+  --card-accent: #bcaaff;
+  --card-over: #ff8589;
+  --card-divider: #3a4d6e;
+  --line: #7f95ba;
+  --ring: #c3b2ff;
+}
 body {
   margin: 0;
   font: 15px system-ui;
@@ -61,8 +83,7 @@ nav,
 header,
 aside,
 .popup,
-.hud,
-footer {
+.hud {
   position: fixed;
   z-index: 2;
 }
@@ -75,8 +96,7 @@ nav {
 nav button,
 header,
 aside,
-.popup,
-footer {
+.popup {
   box-shadow: 0 4px 18px #20406126;
 }
 nav button {
@@ -168,14 +188,6 @@ label input[type="checkbox"] {
   font-size: 14px;
   padding: 10px;
 }
-footer {
-  bottom: 110px;
-  left: 12px;
-  background: white;
-  padding: 10px;
-  border-radius: 12px;
-}
-
 @media (max-height: 520px) {
   nav {
     grid-template-columns: repeat(2, 46px);
@@ -299,12 +311,10 @@ html.night {
   color-scheme: dark;
   background: #09172b;
 }
-.night body,
-.night .drive,
-.night .drive .instruction b {
+.night body {
   color: #f1f6ff;
 }
-.night :is(header, aside, .popup, footer, .drive, button),
+.night :is(header, aside, .popup, button),
 .night .cluster .row {
   background: #17243b;
   box-shadow:
@@ -313,7 +323,7 @@ html.night {
 }
 .night
   :is(
-    input,
+    input:not(header input),
     select,
     button.result:hover,
     nav button:hover,
@@ -322,15 +332,9 @@ html.night {
   background: #263a56;
   color: #e3efff;
 }
-.night header input {
-  background: transparent;
-}
-.night :is(small, .drive span, .drive .speed small),
+.night small,
 .night input::placeholder {
   color: #b7cbe3;
-}
-.night .drive .over strong {
-  color: #ff8589;
 }
 .night .drive .limit {
   background: #f2f5fb;
@@ -358,4 +362,53 @@ html.night {
 .night .phone label:has(> .pad-focus) {
   color: #182337;
   outline-color: #a88cff;
+}
+
+/* Touch targets in the map view: at least 44 px. */
+header input,
+.popup button,
+.search button,
+.cluster :is(button, summary),
+.pois :is(button, select, summary) {
+  min-height: 44px;
+}
+.cluster .row button,
+.pois .heading button {
+  min-width: 44px;
+  justify-content: center;
+}
+
+/* Outlines that stay visible on pale cards, dark cards and the map itself. */
+nav button,
+header,
+.popup button,
+.search button:not(.result),
+.cluster .row button,
+.pois button,
+.pois select {
+  border: 1px solid var(--line);
+}
+:is(button, select, summary, input):focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+header:focus-within {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+header input:focus-visible {
+  outline: none;
+}
+/* Rows inside scrolling lists would have an outside ring clipped. */
+aside :is(.result, summary):focus-visible {
+  outline-offset: -3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

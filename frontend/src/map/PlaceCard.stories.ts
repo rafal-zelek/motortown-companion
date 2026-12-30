@@ -18,3 +18,6 @@ export const Factory: StoryObj<typeof meta> = {
     selected: true,
   },
 };
+export const Unreachable: StoryObj<typeof meta> = {
+  args: { ...Factory.args, offline: true },
+};
