@@ -18,7 +18,7 @@ The existing manual Build, Pre-release and Release workflow builds the three com
 | Hosted Vue | companion-web.tar.gz |
 | Standalone Node Market | market-api.tar.gz |
 
-The mods ([Companion Server](../dedicated/README.md) and GPS Integration) are not components of this record and are released together by the [Release mods](../.github/workflows/mods.yml) workflow. Neither workflow waits for the other: an EXE build or scan failure does not hold back the mods, and an app candidate needs no mod asset. The mods have their own version and Federation attestation, and their own GitHub Releases, tagged `v0.Y.Z-rc.N` and `v0.Y.Z`, with the single asset `mtmod-federation.zip`. Major 0 is reserved for these tags; application tags start at `v1.0.0`.
+The mods (the [dedicated server mods](../dedicated/README.md) and GPS Integration) are not components of this record and are released together by the [Release mods](../.github/workflows/mods.yml) workflow. Neither workflow waits for the other: an EXE build or scan failure does not hold back the mods, and an app candidate needs no mod asset. The mods have their own version and Federation attestation, and their own GitHub Releases, tagged `v0.Y.Z-rc.N` and `v0.Y.Z`, with the single asset `mtmod-federation.zip`. Major 0 is reserved for these tags; application tags start at `v1.0.0`.
 
 Each candidate and stable annotated tag records both the SHA-256 of `release-manifest.json` and the digest of the Windows updater's one-file `SHA256SUMS`. Promotion verifies all downloaded bytes against the original tag, rescans the original EXE, signs its existing update payload, and attaches the original release manifest. A candidate built with a different component set, such as a single EXE or one that still contains the dedicated ZIPs, cannot be promoted. Run **Pre-release** with the same base version and the next unused RC number (e.g. rc.2 after rc.1). Test the complete new candidate, then run **Release** with its RC tag. The workflow does not contact a game host.
 
@@ -48,7 +48,7 @@ Additive optional fields retain the protocol major. Changing required fields, th
 
 ## Releasing the mods
 
-[`creator-release.toml`](../creator-release.toml) holds both mods: [Companion Server](../dedicated/README.md) and GPS Integration (`rafal.gps-integration`, game client). They share one version, one tag and one `mtmod-federation.zip`. Mod tags are `v0.Y.Z`; the tag numbers the release line, so it differs from the mods' version.
+[`creator-release.toml`](../creator-release.toml) holds all mods: the [dedicated server mods](../dedicated/README.md) `rafal.market-feed`, `rafal.fleet-repair`, `rafal.fleet-resume` and `rafal.stuck-log`, and GPS Integration (`rafal.gps-integration`, game client). They share one version, one tag and one `mtmod-federation.zip`. Mod tags are `v0.Y.Z`; the tag numbers the release line, so it differs from the mods' version.
 
 For a new release raise `version` in the recipe, update the catalog that launchers read with the tag the release will get, and commit both:
 
@@ -62,8 +62,8 @@ The owner runs the [workflow](../.github/workflows/mods.yml) on `main` (these co
 
 ```sh
 gh workflow run mods.yml --ref main -f channel=snapshot
-gh workflow run mods.yml --ref main -f channel=rc -f tag=v0.2.0-rc.2
-gh workflow run mods.yml --ref main -f channel=stable -f tag=v0.2.0 -f promote-from=v0.2.0-rc.1
+gh workflow run mods.yml --ref main -f channel=rc -f tag=v0.2.0-rc.3
+gh workflow run mods.yml --ref main -f channel=stable -f tag=v0.2.0 -f promote-from=v0.2.0-rc.2
 ```
 
 | Channel | Result | Version of the mods |

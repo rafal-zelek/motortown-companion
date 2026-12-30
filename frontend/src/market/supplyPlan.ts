@@ -1,6 +1,5 @@
-import {companyRoadAccess} from "./companyRoads";
-import { cargoAllowlist } from "./cargoChain";
-import { recipeItems, type EntityConfig, type Snapshot } from "./economy";
+import { cargoAllowlist } from "./cargoChain.ts";
+import { label, recipeItems, type EntityConfig, type Snapshot } from "./economy.ts";
 
 type Order = Snapshot["Orders"][number];
 type Point = Snapshot["Points"][string];
@@ -35,7 +34,7 @@ export function supplyPlanner(frame:Snapshot) {
   function leg(from:string,to:string,key:string,slot:number,qty:number):PlanLeg {
     const order=inputs(to,key).find(o=>o.From===from);
     const stock=frame.Points[from].Out?.[key];
-    return {from,to,key,slot,qty,order,reason:order ? 'Ready' : stock===0 ? 'Awaiting production' : stock===undefined ? 'Pickup stock unknown' : 'Awaiting available order'};
+    return {from,to,key,slot,qty,order,reason:order ? 'Ready' : stock===0 ? 'Not made yet' : stock===undefined ? 'Pickup stock not reported' : 'In stock, no job offered yet'};
   }
   // A category is one interchangeable recipe input. Keep the category on the edge;
   // require an allowed concrete SKU for the pair before showing the category.
@@ -57,50 +56,14 @@ export function supplyPlanner(frame:Snapshot) {
           c.outputs[matched.CargoKey!]>0 && !c.inputs[matched.CargoKey!]);
         if (!exportsCategory && !exportsOrder) continue;
         edges.push({from,to,key,slot:recipe.slot,qty:count,order:matched,
-          reason:matched ? 'Available category order' : 'Allowed cargo dependency · awaiting order'});
+          reason:matched ? 'Ready' : 'No job offered yet'});
       }
     }
     return edges;
   }
-  function direct(site:string, cargo?:string) {
-    const rows = new Map<string,PlanLeg>();
-    for (const [to,p] of sites) for (const recipe of p.Entity?.configs ?? []) {
-      for (const edge of categoryLegs(to,recipe,site===to ? undefined : site))
-        rows.set([edge.from,to,edge.key].join("/"),edge);
-      for (const [key,qty] of Object.entries(recipe.inputs)) {
-        for (const source of producers.get(key) ?? []) {
-          if (!allowed.allows(source.site,to,key) || source.site===to || (site!==to && source.site!==site)) continue;
-          const edge=leg(source.site,to,key,recipe.slot,qty);
-          rows.set([source.site,to,key].join("/"),edge);
-        }
-      }
-    }
-    const selected = [...rows.values()].filter(edge=>!cargo || edge.key===cargo);
-    const visible = new Map(selected.map(edge=>[[edge.from,edge.to,edge.key].join("/"),edge]));
-    // Preview the inputs of each immediate supplier, one production step deep.
-    for (const edge of selected) {
-      if (edge.to!==site) continue;
-      const source=chooseSource(site,edge.key,new Set([site]),edge.from);
-      if (!source) continue;
-      for (const [key,qty] of Object.entries(source.recipe.inputs)) {
-        const upstream=chooseSource(source.site,key,new Set([site,source.site]));
-        if (!upstream) continue;
-        const dependency=leg(upstream.site,source.site,key,source.recipe.slot,qty);
-        visible.set([dependency.from,dependency.to,key].join("/"),dependency);
-        if (companyRoadAccess(dependency.from,dependency.to)!=="connected") {
-          const alternative=chooseSource(source.site,key,new Set([site,source.site]),undefined,true);
-          if (alternative) {
-            const edge=leg(alternative.site,source.site,key,source.recipe.slot,qty);
-            visible.set([edge.from,edge.to,key].join("/"),edge);
-          }
-        }
-      }
-    }
-    return [...visible.values()];
-  }
-  function chooseSource(to:string,key:string,path:Set<string>,forced?:string,requireAiRoad=false) {
+  function chooseSource(to:string,key:string,path:Set<string>,forced?:string) {
     const choices=(producers.get(key) ?? []).filter(source=>!path.has(source.site) &&
-      (!forced || source.site===forced) && (!requireAiRoad || companyRoadAccess(source.site,to)==="connected") && allowed.allows(source.site,to,key));
+      (!forced || source.site===forced) && allowed.allows(source.site,to,key));
     const orders=inputs(to,key);
     function cost(source:typeof choices[number]) {
       return Object.entries(source.recipe.inputs).reduce((sum,[item,qty])=>
@@ -122,7 +85,7 @@ export function supplyPlanner(frame:Snapshot) {
         const options=categories.filter(l=>l.key===item.key && (!forced || forced===l.from))
           .sort((a,b)=>(a.order ? distance(a.order) : Infinity)-(b.order ? distance(b.order) : Infinity));
         if (options.length) legs.push({...options[0],qty:item.qty*cycles});
-        else notes.add(p.Name+': '+item.name+' required; no verified supplier.');
+        else notes.add(p.Name+': '+item.name+': no known supplier.');
       }
       for (const [key,perCycle] of Object.entries(recipe.inputs)) {
         const stock=p.In?.[key];
@@ -130,18 +93,18 @@ export function supplyPlanner(frame:Snapshot) {
         const deficit=!requiredNow ? 0 : stock===undefined ? undefined : Math.max(0,required-stock);
         const forced=id===focus.site && focus.key===key ? focus.from : undefined;
         const source=chooseSource(id,key,path,forced);
-        if (!source) {notes.add(p.Name+': no verified upstream source for '+key);continue;}
+        if (!source) {notes.add(p.Name+': nobody is known to make '+label(key)+'.');continue;}
         const sourceCycles=Math.ceil(required/source.recipe.outputs[key]);
         const supply=frame.Points[source.site].Out?.[key];
         const needsProduction=deficit!==undefined && supply!==undefined && deficit>supply;
         trace(source.site,source.recipe,sourceCycles,new Set([...path,source.site]),needsProduction);
         const edge=leg(source.site,id,key,recipe.slot,deficit || required);
         if (deficit===0 || deficit===undefined) {
-          edge.reason=!requiredNow ? 'Production dependency' : deficit===0 ? 'Recipe input · already stocked' : 'Recipe input · stock unknown';
+          edge.reason=!requiredNow ? 'Needed later in the chain' : deficit===0 ? 'Already in stock' : 'Stock not reported';
           edge.order=undefined;
         } else if (edge.order) {
           const available=Math.min(edge.order.Qty,frame.Points[source.site].Out![key]);
-          if (available<deficit) notes.add(p.Name+': this pickup covers '+available+' of '+deficit+' × '+key+'.');
+          if (available<deficit) notes.add(p.Name+': this job brings '+available+' of the '+deficit+' '+label(key)+' it needs.');
           edge.qty=Math.min(available,deficit);
         }
         legs.push(edge);
@@ -155,14 +118,14 @@ export function supplyPlanner(frame:Snapshot) {
         const order=ready.find(o=>o.From===id && o.CargoKey===key);
         if (order) {
           const amount=Math.min(qty,order.Qty,stock);
-          legs.push({from:id,to:order.To,key,slot:recipe.slot,qty:amount,order,reason:'Clear output',clearance:true});
-          if (amount<qty) notes.add(p.Name+': another pickup is needed for '+(qty-amount)+' × '+key+'.');
+          legs.push({from:id,to:order.To,key,slot:recipe.slot,qty:amount,order,reason:'Makes room',clearance:true});
+          if (amount<qty) notes.add(p.Name+': '+(qty-amount)+' more '+label(key)+' must leave.');
         }
-        else notes.add(p.Name+': clear '+qty+' × '+key+'; no available collection order.');
+        else notes.add(p.Name+': '+qty+' '+label(key)+' must leave, but no job collects it.');
       }
     }
     trace(focus.site,root,1,new Set([focus.site]));
     return {legs,notes:[...notes]};
   }
-  return {direct,expand};
+  return {expand};
 }

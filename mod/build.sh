@@ -10,9 +10,8 @@ test ! -e "$(dirname "$out")/nav.lib" || unlink "$(dirname "$out")/nav.lib"
 # The release input: one folder per mod of creator-release.toml, named by its id.
 stage=../dist/mods
 client=$stage/rafal.gps-integration
-server=$stage/rafal.companion-server
 rm -rf "$stage"
-mkdir -p "$client/Scripts" "$client/native" "$server/Scripts"
+mkdir -p "$client/Scripts" "$client/native"
 cp main.lua "$client/Scripts/main.lua"
 cp "$out" "$client/native/MTNav.dll"
-cp ../dedicated/mod/CompanionServer/Scripts/*.lua "$server/Scripts/"
+../dedicated/mod/stage.sh "$stage"

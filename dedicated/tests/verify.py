@@ -1,18 +1,19 @@
 """Offline checks of the mod and Cargo service sources. Use Lua 5.4 or the lupa.lua54 binding."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import tomllib
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 SOURCE = Path(__file__).resolve().parents[1]
-PAYLOAD = SOURCE / "mod/CompanionServer"
 
 
 def lua(script, *args):
@@ -25,6 +26,21 @@ def lua(script, *args):
         runtime = LuaRuntime()
         runtime.globals().arg = runtime.table_from([str(a) for a in args])
         runtime.execute(script.read_text())
+
+
+def stage(out):
+    """The mods as mod/build.sh stages them, each complete without the others."""
+    subprocess.run([SOURCE / "mod/stage.sh", out], check=True)
+    recipe = tomllib.loads((SOURCE.parent / "creator-release.toml").read_text(encoding="utf-8"))
+    mods = {m["id"]: m for m in recipe["mods"] if m["target"] == "dedicated"}
+    assert {p.name for p in out.iterdir()} == set(mods)
+    for mod_id, mod in mods.items():
+        files = {p.relative_to(out / mod_id).as_posix(): p for p in (out / mod_id).rglob("*") if p.is_file()}
+        needed = {mod["entrypoints"]["lua"]}
+        for path in files.values():
+            needed |= {f"Scripts/{name}.lua" for name in re.findall(r'require\("(\w+)"\)', path.read_text(encoding="utf-8"))}
+        assert set(files) == needed, f"{mod_id}: {set(files) ^ needed}"
+    return out
 
 
 def cargo(cargo_dir, temp):
@@ -83,18 +99,17 @@ def verify():
             path.mkdir()
             return path
 
-        # Federation bundles every file of this directory.
-        assert {p.name for p in PAYLOAD.iterdir()} == {"Scripts"}
-        assert all(p.is_file() and p.suffix == ".lua" for p in (PAYLOAD / "Scripts").iterdir())
+        mods = stage(fresh("mods"))
+        resume = mods / "rafal.fleet-resume"
         cargo(SOURCE / "cargo-api", fresh("state"))
         cargo_settings(SOURCE / "cargo-api")
-        lua(SOURCE / "tests/mod.lua", PAYLOAD, fresh("mod"))
-        lua(SOURCE / "tests/stuck.lua", PAYLOAD, fresh("stuck"))
-        lua(SOURCE / "tests/checkpoint.lua", fresh("fleet"))
-        lua(SOURCE / "tests/checkpoint-durability.lua", fresh("durable"))
-        lua(SOURCE / "tests/checkpoint-recovery.lua", fresh("recovery"))
+        lua(SOURCE / "tests/mod.lua", mods, fresh("mod"))
+        lua(SOURCE / "tests/stuck.lua", mods / "rafal.stuck-log", fresh("stuck"))
+        lua(SOURCE / "tests/checkpoint.lua", fresh("fleet"), resume)
+        lua(SOURCE / "tests/checkpoint-durability.lua", fresh("durable"), resume)
+        lua(SOURCE / "tests/checkpoint-recovery.lua", fresh("recovery"), resume)
 
 
 if __name__ == "__main__":
     verify()
-    print("Cargo HTTP, mod and fleet fixtures passed")
+    print("Cargo HTTP and mod fixtures passed")

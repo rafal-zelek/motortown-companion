@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Run locally as the operator with private access to the mod's data directory.
-# Usage: resume-all.sh <game-root>/mtmod/data/<mod-id>
+# Run locally as the operator with private access to Fleet Resume's data directory.
+# Usage: resume-all.sh <game-root>/mtmod/data/rafal.fleet-resume
 set -euo pipefail
-dir=${1:?usage: resume-all.sh <game-root>/mtmod/data/<mod-id>}
+dir=${1:?usage: resume-all.sh <game-root>/mtmod/data/rafal.fleet-resume}
 exec 9>"$dir/admin.lock"
 flock -n 9 || { echo "Another resume request is running" >&2; exit 1; }
 token=$(python -c "import uuid;print(uuid.uuid4().hex)")

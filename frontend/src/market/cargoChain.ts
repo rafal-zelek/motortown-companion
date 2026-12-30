@@ -1,8 +1,10 @@
-import graph from "./cargoChain.json";
-import type { Snapshot } from "./economy";
+import graph from "./cargoChain.json" with { type: "json" };
+import type { Snapshot } from "./economy.ts";
 
-const types = ["None","CourierPackage","SmallPackage","LargePackage","FinalProduct","Sand","Stone","Coal","Concrete","Container","Log","Wood","Garbage","Furniture","Food","MilitarySupply"];
+/** Cargo type names as the game stores them, in game order. */
+export const typeIds = ["None","CourierPackage","SmallPackage","LargePackage","FinalProduct","Sand","Stone","Coal","Concrete","Container","Log","Wood","Garbage","Furniture","Food","MilitarySupply"];
 const cargoTypes = new Map(Object.entries(graph.cargo).map(([key,type]) => [key.toLowerCase(), type]));
+export const cargoTypeOf = (key: string) => cargoTypes.get(key.toLowerCase());
 const pairs = new Map<string, Set<string>>();
 for (const [from,to,key] of graph.edges) {
   const pair = from + "/" + to;
@@ -43,6 +45,6 @@ export function cargoAllowlist(points:Snapshot["Points"]) {
   return {
     allows:(from:string,to:string,key:string) => !!keys(from,to)?.has(key.toLowerCase()),
     category:(from:string,to:string,type:string) =>
-      [...keys(from,to) ?? []].filter(key => cargoTypes.get(key) === types[Number(type)]),
+      [...keys(from,to) ?? []].filter(key => cargoTypes.get(key) === typeIds[Number(type)]),
   };
 }

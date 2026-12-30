@@ -156,7 +156,7 @@ cancellable is `409`.
 | `foreignLoader` | check | `paths` | continue, cancel |
 | `unknownBuild` | check | `build`, `testedBuilds` (newest first), `digest` | accept, cancel |
 | `offline` | download | | continue, cancel |
-| `downloadFailed` | download | | continue, cancel |
+| `downloadFailed` | download | `missing` (true when GitHub has no such file: the release is not published or was removed) | continue, cancel |
 | `attestationMissing` | verify | `releaseUrl` | cancel |
 | `attestationInvalid` | verify | `releaseUrl` | cancel |
 | `catalogMismatch` | verify | `releaseUrl` | cancel |

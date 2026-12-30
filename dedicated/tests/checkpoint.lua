@@ -1,5 +1,5 @@
--- Run from dedicated with Lua 5.4 and a fresh temp directory argument.
-package.path = "mod/CompanionServer/Scripts/?.lua;" .. package.path
+-- arg: fresh temporary directory, staged Fleet Resume.
+package.path = assert(arg[2]) .. "/Scripts/?.lua;" .. package.path
 local assert_equal = function(a,b) assert(a==b,tostring(a).." ~= "..tostring(b)) end
 local temp=assert(arg[1]).."/"
 local now=1000
@@ -7,7 +7,7 @@ os.time=function() return now end
 local G=function(n) return {A=n,B=0,C=0,D=0} end
 local obj=function(v) v.IsValid=function() return true end;return v end
 local str=function(v) return {ToString=function() return v end} end
-mtmod_context={features={resume=true},config={resume={checkpoint_interval=5}},data_root=arg[1]}
+mtmod_context={config={checkpoint_interval=5},data_root=arg[1]}
 local owner,company=G(7),G(8)
 local ps=obj({CharacterGuid=owner,OwnCompanyGuid=company,Character=obj({})})
 local pc=obj({PlayerState=ps,GetAddress=function() return 70 end})

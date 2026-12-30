@@ -7,6 +7,7 @@ import contextlib
 import functools
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import re
 import threading
 import time
 
@@ -66,31 +67,55 @@ def exercise(browser, origin, width):
     page.get_by_role("button", name="Points of interest").click()
     assert not reads
     page.get_by_label("Cargo market").click()
-    expect(page.get_by_text("Market unavailable", exact=True)).to_be_visible()
-    if width < 700:
-        expand = page.get_by_label("Expand panel")
-        if expand.is_visible():
-            expand.click()
-    page.get_by_text("Potential cargo connections").click()
-    expect(page.locator(".potential li").first).to_contain_text("→")
+    expect(page.get_by_role("heading", name="The Market server does not answer")).to_be_visible()
+    expect(page.get_by_role("link", name="Try the demo")).to_have_attribute("href", re.compile("demo"))
+    expect(page.get_by_role("link", name="Back to map")).to_be_visible()
+
+    # Official API only: jobs stay visible without stock, distance or exact cargo.
     phase = "official"
-    expect(page.get_by_text("1 players · Company AI unavailable")).to_be_visible(timeout=16000)
-    expect(page.locator(".orders summary")).to_have_text("Delivery orders · 1")
-    page.locator(".orders summary").click()
-    expect(page.locator(".orders article").first).to_contain_text("#3 · Cargo type · Pallet")
-    expect(page.locator(".orders article").first).to_contain_text("3 available of 4")
+    jobs = page.locator(".mk-row:visible")
+    expect(jobs).to_have_count(1, timeout=16000)
+    expect(jobs.first).to_contain_text("Pallet cargo")
+    expect(jobs.first).to_contain_text("about 120 m trip")
+    expect(jobs.first).to_contain_text("3 units")
+    expect(page.get_by_label("Server data: Live")).to_be_visible()
+    jobs.first.click()
+    expect(page.get_by_text("3 of 4", exact=True)).to_be_visible()
+    expect(page.get_by_role("link", name="Navigate to pickup")).to_have_attribute("href", "/?pickup=0,0")
+    page.go_back()
+    expect(jobs.first).to_be_focused()
+
+    page.get_by_role("button", name="Drivers", exact=True).click()
+    expect(jobs).to_have_count(1)
+    expect(page.get_by_text("Company trucks need the server mod.")).to_be_visible()
     phase = "extended"
-    expect(page.get_by_text("1 players · 1 company AI")).to_be_visible(timeout=16000)
-    page.get_by_label("Search network").fill("remember this")
+    expect(jobs).to_have_count(2, timeout=16000)
+    page.get_by_role("button", name="Jobs", exact=True).click()
+
+    # A search survives a change of coverage and a lost connection, but not another server.
+    search = page.get_by_label("Search jobs")
+    search.fill("remember this")
+    expect(page.get_by_text("No job matches your search and filters.")).to_be_visible()
+    phase = "offline"
+    expect(page.get_by_text("Not up to date.")).to_be_visible(timeout=16000)
+    expect(search).to_have_value("remember this")
     phase = "official"
-    expect(page.get_by_text("1 players · Company AI unavailable")).to_be_visible(timeout=16000)
-    expect(page.get_by_label("Search network")).to_have_value("remember this")
-    page.get_by_label("Search network").fill("")
-    expect(page.locator(".orders summary")).to_have_text("Delivery orders · 1")
-    page.get_by_label("Search network").fill("old server selection")
+    expect(page.get_by_label("Server data: Live")).to_be_visible(timeout=16000)
+    page.get_by_role("button", name="Clear filters").click()
+    expect(jobs.first).to_contain_text("world-a Pickup")
+    search.fill("old server selection")
     world = "world-b"
-    expect(page.get_by_text("world-b · protocol 1")).to_be_visible(timeout=16000)
-    expect(page.get_by_label("Search network")).to_have_value("")
+    expect(search).to_have_value("", timeout=16000)
+    expect(jobs.first).to_contain_text("world-b Pickup")
+
+    page.goto(origin + "/?market&demo")
+    expect(jobs.nth(20)).to_be_visible(timeout=16000)
+    page.get_by_role("button", name="Sites", exact=True).click()
+    jobs.first.click()
+    expect(page.get_by_role("heading", name="What gets it going")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(jobs.first).to_be_focused()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors, errors
     page.close()
 
@@ -104,5 +129,5 @@ if __name__ == "__main__":
         with sync_playwright() as pw, contextlib.closing(pw.chromium.launch(channel="chrome")) as browser:
             for width in (1280, 390):
                 exercise(browser, f"http://127.0.0.1:{server.server_port}", width)
-                print(f"{width}px: static, official, extended, cargo outage and server switch passed", flush=True)
+                print(f"{width}px: offline, official, extended, lost connection, server switch and demo passed", flush=True)
         server.shutdown()

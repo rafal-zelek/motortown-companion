@@ -1,6 +1,5 @@
 name: Release mods
-# Releases rafal.companion-server and rafal.gps-integration together: one version
-# (creator-release.toml), one tag and one mtmod-federation.zip. No EXE build or
+# Releases all mods of creator-release.toml together: one version, one tag and one mtmod-federation.zip. No EXE build or
 # app release. Federation accepts only vX.Y.Z tags and the application owns
 # v1.0.0 and up, so mod releases are v0.Y.Z[-rc.N]. The tag numbers the release
 # line, not the mods' version; -rc.N of the tag carries over to the version.

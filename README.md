@@ -1,19 +1,19 @@
 # MotorTown Companion
 
-A second-screen GPS for [Motor Town: Behind The Wheel](https://store.steampowered.com/app/1369670/Motor_Town_Behind_The_Wheel/). A Windows x64 app reads the game's UDP telemetry, routes on a road graph of Jeju and serves the map to phones, tablets and monitors on your LAN. It also installs client mods, and with an operator's Market API it shows the cargo economy of a server.
+A second-screen GPS for [Motor Town: Behind The Wheel](https://store.steampowered.com/app/1369670/Motor_Town_Behind_The_Wheel/). A Windows x64 app reads the game's UDP telemetry, routes on a road graph of Jeju and serves the map to phones, tablets and monitors on your LAN. It also installs client mods, and with an operator's Market API it shows what is worth hauling on a dedicated server.
 
 ![Jeju route overview with a drive to Gwangjin](docs/screenshots/overview.png)
 
 | Lane guidance | Delivery details | Pickup filter |
 | :---: | :---: | :---: |
-| ![Left lane suggested for a turn in 75 metres](docs/screenshots/drive.png) | ![Goods produced and accepted at BurgerJoint Jeju](docs/screenshots/place.png) | ![Small-package pickup profile in cargo filters](docs/screenshots/cargo.png) |
+| ![Left lane suggested for a turn in 85 metres](docs/screenshots/drive.png) | ![Goods produced and accepted at BurgerJoint Jeju](docs/screenshots/place.png) | ![Small-package pickup profile in cargo filters](docs/screenshots/cargo.png) |
 
 *Screenshots: the app built from `main`, run on macOS with simulated telemetry.*
 
 ## Current state (30 December 2026)
 
 - **App:** no stable release. The only published EXE, [v1.0.0-rc.1](https://github.com/rafal-zelek/motortown-companion/releases/tag/v1.0.0-rc.1), is older than this README: it has no Mods screen and has its own game-integration installer. For what is described here, [build from source](#build-from-source).
-- **Mods:** one candidate, [v0.2.0-rc.1](https://github.com/rafal-zelek/motortown-companion/releases/tag/v0.2.0-rc.1) (mods version `1.1.0-rc.1`). The launcher's catalog points to `v0.2.0`, which is not published, so **Install** on GPS Integration fails with a download error (HTTP 404). [Server operators](dedicated/README.md) can install the candidate by version.
+- **Mods:** candidates only; the newest is [v0.2.0-rc.2](https://github.com/rafal-zelek/motortown-companion/releases/tag/v0.2.0-rc.2) (five mods, version `1.1.0-rc.2`). The launcher's catalog points to the final `v0.2.0`, which is not published, so **Install** on GPS Integration stops with "This version isn't on GitHub" (HTTP 404). [Server operators](dedicated/README.md) can install the candidate by version.
 
 ## What you need
 
@@ -56,16 +56,20 @@ It cannot be installed from the launcher yet, see [Current state](#current-state
 
 ## Market
 
-Open **Market** on the map and set the server under **Settings → Market** in the launcher ([profiles](docs/split-releases.md#choose-the-game-server)). The static cargo graph works offline. Live data needs:
+![Market Jobs view with demo data](docs/screenshots/market.png)
 
-1. [Market API](market-api/README.md) with the game server's Web API key. That alone gives official points, stock and orders.
-2. For production, shipping and vehicle telemetry: the [Companion Server mod](dedicated/README.md) on the dedicated server and its [Cargo HTTP service](dedicated/README.md#cargo-http-service).
+*Demo data, not a real server.*
+
+**Market** shows the jobs of a dedicated server in three views: **Jobs** (what to haul), **Sites** (factories, their stock and what they wait for) and **Drivers**. Without a server it has no data and offers a demo (`/?market&demo`). Set the server under **Settings → Market** in the launcher ([profiles](docs/split-releases.md#choose-the-game-server)). Live data needs:
+
+1. [Market API](market-api/README.md) with the game server's Web API key. That alone gives jobs and stock.
+2. For exact cargo, road distance, payments, recipes, batch progress and company trucks: the [Market Feed mod](dedicated/README.md) on the dedicated server and its [Cargo HTTP service](dedicated/README.md#cargo-http-service).
 
 The website can also be [hosted statically](docs/companion-web.md) or [deployed with Market on Kubernetes](deploy/k3s/market/README.md) (in Polish).
 
 ## Dedicated server operators
 
-[dedicated/README.md](dedicated/README.md): **Companion Server** (`rafal.companion-server`) exports telemetry, can repair company vehicles, restore fleets after a restart and log stuck AI trucks.
+[dedicated/README.md](dedicated/README.md): four separate mods, install the ones you want. **Market Feed** (data for Market), **Fleet Repair** (company vehicles), **Fleet Resume** (player fleets after a restart), **Stuck Log** (where AI trucks get stuck).
 
 ## Build from source
 
@@ -78,7 +82,8 @@ Needs Go 1.27.5+, Node 24+, npm, uv, Python 3, a C++ compiler, Bash and `sha256s
 It builds the mods and the frontend, runs tests and cross-compiles `dist/MotorTownCompanion.exe`.
 
 - `./dev.sh`: Companion with a simulated driver and Vite on port 5180. It prints the launcher URL.
-- `cd frontend && npm run storybook`: components on port 6006. `npm test` there runs the Mods tests.
+- `cd frontend && npm run storybook`: components on port 6006. `npm test` there runs the Market and Mods tests.
+- `cd frontend && npm run demo`: the Market with a made-up server on port 5181, reachable from other devices on your network.
 - Mods screen without the game: build `go build -o dist/companion ./cmd/companion` and pass `-game <folder>` holding `MotorTown/Binaries/Win64/MotorTown-Win64-Shipping.exe`. `-github <address>` points it at a stand-in for GitHub.
 - Browser tests, with Chrome installed: `go build -o dist/mock ./cmd/mock`, then `uv run --with playwright python tests/smoke.py`. With Companion running, `tests/dismiss.py` and `tests/map_ui.py` take its URL.
 - After changing Go modules: `python3 scripts/go_licenses.py`.
@@ -105,7 +110,7 @@ Jeju roads and game POIs come from Steam build 27589408. Terrain and additional 
 Nothing below was run for this README:
 
 - the Windows EXE: window, overlay, QR code, single instance, error message box, SmartScreen, self-update;
-- the game: telemetry, route following, waypoints, gamepad blocking, both mods;
+- the game: telemetry, route following, waypoints, gamepad blocking, any of the mods;
 - Market against a real Web API; the container images;
 - the release workflows.
 

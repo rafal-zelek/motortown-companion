@@ -1,4 +1,4 @@
-import index from "./companyRoads.json";
+import index from "./companyRoads.json" with { type: "json" };
 
 // Jeju, dedicated server build 0.7.21. See scripts/import-company-roads.py.
 const blocked = new Set(index.blocked);

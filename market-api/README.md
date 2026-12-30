@@ -14,7 +14,7 @@ Set `MOTORTOWN_API_URL` to the official Web API origin and provide `MOTORTOWN_AP
 | `MOTORTOWN_HISTORY_DB` | SQLite file path. Defaults to `$XDG_DATA_HOME/motortown-companion/market-<hash>.sqlite`, with `~/.local/share` as the data home fallback. |
 | `MARKET_ALLOWED_ORIGINS` | Optional comma-separated browser origins for cross-origin reads. Same-origin proxying works with the default empty list. |
 
-Point an ingress at the service for `/api/market/`. Vite proxies Market to `http://127.0.0.1:33342` by default. Set `MARKET_PROXY_TARGET` on Vite to override the origin and launch the dedicated view at the site root. The dedicated view and bundled Jeju map then work without the Go dev server. The local snapshot preview still reads the Mac Companion snapshot.
+Point an ingress at the service for `/api/market/`. Vite proxies Market to `http://127.0.0.1:33342` by default. Set `MARKET_PROXY_TARGET` on Vite to override the origin and launch the dedicated view at the site root. The dedicated view and bundled Jeju map then work without the Go dev server.
 
 `node server.ts`, the env-file form and `npm test` were run with Node 25 against no game server; the image was not built.
 

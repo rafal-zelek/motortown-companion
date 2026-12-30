@@ -18,6 +18,7 @@ import DialogFrame from "./DialogFrame.vue";
 import ExtLink from "./ExtLink.vue";
 import {
   blockerButtons,
+  blockerTextKeys,
   isHard,
   needsConsent,
   steps,
@@ -83,25 +84,26 @@ const box = computed(() => {
       title: t("bl.closed.h"),
       text: t("bl.closed.p"),
     };
-  const [icon, prefix] = {
-    gameRunning: [Gamepad2, "bl.game"],
-    foreignLoader: [FolderOpen, "bl.loader"],
-    unknownBuild: [TriangleAlert, "bl.build"],
-    offline: [WifiOff, "bl.offline"],
-    downloadFailed: [ArrowDownToLine, "bl.download"],
-    attestationMissing: [ShieldX, "bl.attMissing"],
-    attestationInvalid: [ShieldX, "bl.attInvalid"],
-    catalogMismatch: [ShieldX, "bl.mismatch"],
-    releaseReplaced: [ShieldX, "bl.replaced"],
-    flagged: [TriangleAlert, "bl.vt"],
-    unscanned: [ShieldQuestion, "bl.noscan"],
-    interrupted: [Wrench, "bl.interrupted"],
-  }[b.kind] as [typeof Check, "bl.game"];
+  const icon = {
+    gameRunning: Gamepad2,
+    foreignLoader: FolderOpen,
+    unknownBuild: TriangleAlert,
+    offline: WifiOff,
+    downloadFailed: ArrowDownToLine,
+    attestationMissing: ShieldX,
+    attestationInvalid: ShieldX,
+    catalogMismatch: ShieldX,
+    releaseReplaced: ShieldX,
+    flagged: TriangleAlert,
+    unscanned: ShieldQuestion,
+    interrupted: Wrench,
+  }[b.kind];
+  const [title, text] = blockerTextKeys(b);
   return {
     tone: hard.value ? "bad" : "",
     icon,
-    title: t(`${prefix}.h`),
-    text: t(`${prefix}.p`),
+    title: t(title),
+    text: t(text),
   };
 });
 const buttons = computed(() => {
