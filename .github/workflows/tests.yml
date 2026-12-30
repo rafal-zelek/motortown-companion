@@ -96,6 +96,8 @@ jobs:
         with:
           name: test-phone-mod
           path: dist
+      - name: Check that go.mod and go.sum are tidy
+        run: go mod tidy -diff
       - name: Vet and test
         run: |
           go vet ./...
