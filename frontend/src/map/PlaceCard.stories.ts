@@ -19,5 +19,5 @@ export const Factory: StoryObj<typeof meta> = {
   },
 };
 export const Unreachable: StoryObj<typeof meta> = {
-  args: { ...(Factory.args as Required<typeof Factory>["args"]), offline: true },
+  args: { ...Factory.args, offline: true },
 };

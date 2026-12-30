@@ -6,6 +6,8 @@ import { renderer } from "./map/render";
 import { droppedPin, kinds, type Place } from "./map/poi";
 import { pois } from "./map-content";
 import { useConnection, post } from "./connection/live";
+import { sentence } from "./connection/errors";
+import Toast from "./map/Toast.vue";
 import { motion, nextTurn, angleDelta } from "./navigation";
 import TurnGuide from "./navigation/TurnGuide.vue";
 import DriveCard from "./navigation/DriveCard.vue";
@@ -320,7 +322,7 @@ async function destination(p?: Place) {
     }
     draw();
   } catch (e) {
-    error.value = String(e);
+    error.value = sentence(e);
   } finally {
     placing.value = false;
   }
@@ -452,7 +454,7 @@ onMounted(async () => {
     await view.load();
     turn.value = frame.value && nextTurn(frame.value);
   } catch (e) {
-    error.value = String(e);
+    error.value = sentence(e);
   }
 });
 onUnmounted(() => {
@@ -623,5 +625,5 @@ onUnmounted(() => {
       @stop="destination()"
     />
   </div>
-  <footer v-if="error" @click="error = ''">{{ error }}</footer>
+  <Toast v-if="error" error :message="error" @dismiss="error = ''" />
 </template>

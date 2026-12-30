@@ -21,7 +21,10 @@ export async function post(url: string, body: unknown) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!r.ok) throw Error(await r.text());
+  if (!r.ok)
+    throw Error(
+      (await r.text()).trim() || "The request failed (" + r.status + ")",
+    );
 }
 // The server sends its state ten times a second, so this much silence means the
 // link is gone even if the socket has not noticed (phone left Wi-Fi, PC slept).
