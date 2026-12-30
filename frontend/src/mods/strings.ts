@@ -5,8 +5,8 @@ export const strings = {
   "home.mods": { en: "Mods", pl: "Mody" },
   "home.open": { en: "Open mods", pl: "Otwórz mody" },
   "home.gpsMissing": {
-    en: "Install GPS Integration to see your Companion route on the in-game GPS.",
-    pl: "Zainstaluj GPS Integration, aby widzieć trasę z Companion na GPS w grze.",
+    en: "Install GPS Integration to send destinations from Companion to the in-game GPS.",
+    pl: "Zainstaluj GPS Integration, aby wysyłać cele z Companion do GPS w grze.",
   },
   "home.updates": {
     en: { one: "{n} update available", other: "{n} updates available" },
