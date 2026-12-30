@@ -18,6 +18,16 @@ mkdir -p dist
 cd dist
 gh release download "$RC" --pattern SHA256SUMS --pattern MotorTownCompanion.exe \
   --pattern release-manifest.json --pattern companion-web.tar.gz --pattern market-api.tar.gz
+attested() { # file, workflow, ref
+  gh attestation verify "$1" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/$2" \
+    --source-ref "$3" --source-digest "$source" --deny-self-hosted-runners
+}
+# Anyone who can write releases can replace assets and move the tag, but not attest the result.
+for file in MotorTownCompanion.exe companion-web.tar.gz market-api.tar.gz release-manifest.json; do
+  attested "$file" publish.yml "refs/tags/$RC"
+  attested "$file" manual.yml refs/heads/main
+done
+attested SHA256SUMS publish.yml "refs/tags/$RC"
 test "$(sha256sum release-manifest.json | cut -d' ' -f1)" = "$manifest"
 python3 ../release/manifest.py verify .
 test "$(jq -er .release release-manifest.json)" = "$version"

@@ -31,7 +31,7 @@ def actor_fields(fields: list[str]) -> dict[str, Any]:
 
 def parse(path: Path) -> dict[str, Any]:
     # Split on "\n" only: names may hold other characters that splitlines() treats as breaks.
-    rows = path.read_text(encoding="utf-8").removesuffix("\n").split("\n")
+    rows = path.read_text(encoding="utf-8", errors="replace").removesuffix("\n").split("\n")
     stamp = int(rows[0].removeprefix("time\t"))
     if rows[-1] != f"end\t{len(rows) - 2}" or not 0 <= time.time() - stamp <= 15:
         raise ValueError("Stale or incomplete driver sample")

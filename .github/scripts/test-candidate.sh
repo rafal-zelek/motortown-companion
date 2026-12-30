@@ -4,6 +4,7 @@ set -euo pipefail
 script="$PWD/.github/scripts/candidate.sh"
 manifest_tool="$PWD/release/manifest.py"
 versions="$PWD/release/versions.json"
+export FAKE_ATTESTATION="$PWD/.github/scripts/fake-gh.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
@@ -16,11 +17,13 @@ touch RELEASE_NOTES.md THIRD_PARTY.txt LICENSE
 git add .
 git -c user.name=Test -c user.email=test@example.org commit -qm test
 export RC=v1.0.0-rc.1 GITHUB_OUTPUT="$tmp/out" GITHUB_STEP_SUMMARY="$tmp/summary"
+export GH_REPO=owner/app ATTESTATIONS="$tmp/attestations"
 export PATH="$tmp:$PATH" RELEASE_JSON="$tmp/release.json"
 echo '{"isDraft":false,"isPrerelease":true}' > "$RELEASE_JSON"
 cat > gh <<'MOCK'
 #!/usr/bin/env bash
 case "$2" in
+  verify) exec bash "$FAKE_ATTESTATION" "$@" ;;
   view) jq -r "${@: -1}" "$RELEASE_JSON" ;;
   download) cp ../files/* . ;;
   *) exit 1 ;;
@@ -37,6 +40,13 @@ manifest=$(sha256sum release-manifest.json | cut -d' ' -f1)
 hash=$(sha256sum SHA256SUMS | cut -d' ' -f1)
 cd ..
 git -c user.name=Test -c user.email=test@example.org tag -a "$RC" -m "SHA256SUMS:$hash MANIFEST:$manifest"
+attest() { # the files as they are now, for RC $1 at commit $2
+  (cd files && for file in *; do
+    echo "$(sha256sum "$file" | cut -d' ' -f1) publish.yml refs/tags/$1 $2"
+    echo "$(sha256sum "$file" | cut -d' ' -f1) manual.yml refs/heads/main $2"
+  done) > "$ATTESTATIONS"
+}
+attest "$RC" "$(git rev-parse HEAD)"
 bash "$script"
 grep -Fx "source=$(git rev-parse HEAD)" out
 grep -Fx "tag=v1.0.0" out
@@ -47,6 +57,35 @@ reject() {
 RC=v1.0.0-rc.1.1 reject 'invalid version'
 git -c user.name=Test -c user.email=test@example.org tag -a v1.0.0-rc.2 -m "SHA256SUMS:$hash"
 RC=v1.0.0-rc.2 reject 'legacy single-artifact tag'
+# The attack: new assets and a tag that agrees with them. Only the attestations differ.
+cp -R files original
+mv "$ATTESTATIONS" attested
+echo evil >> files/MotorTownCompanion.exe
+(cd files && sha256sum MotorTownCompanion.exe > SHA256SUMS && python3 ../release/manifest.py create .)
+git -c user.name=Test -c user.email=test@example.org tag -af "$RC" -m \
+  "SHA256SUMS:$(sha256sum files/SHA256SUMS | cut -d' ' -f1) MANIFEST:$(sha256sum files/release-manifest.json | cut -d' ' -f1)"
+cp attested "$ATTESTATIONS"
+reject 'replaced assets under a moved tag'
+attest "$RC" "$(git rev-parse HEAD)"
+bash "$script" > /dev/null # Only the attestations made the difference.
+grep -v manual.yml "$ATTESTATIONS" > fewer
+mv fewer "$ATTESTATIONS"
+reject 'files that manual.yml did not build'
+attest v1.0.0-rc.9 "$(git rev-parse HEAD)"
+reject 'attestations of another candidate'
+attest "$RC" 2222222222222222222222222222222222222222
+reject 'attestations of another commit'
+rm -r files
+mv original files
+git -c user.name=Test -c user.email=test@example.org tag -af "$RC" -m "SHA256SUMS:$hash MANIFEST:$manifest"
+cp attested "$ATTESTATIONS"
+bash "$script" > /dev/null
+# Below, everything is attested, so that the older checks are what rejects.
+reject() {
+  attest "$RC" "$(git rev-parse HEAD)"
+  if bash "$script" > /dev/null 2>&1; then echo "Unexpected promotion: $1"; exit 1; fi
+  echo "Rejected $1"
+}
 cp files/companion-web.tar.gz original.tar.gz
 echo changed >> files/companion-web.tar.gz
 reject 'modified web distribution'

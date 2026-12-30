@@ -34,8 +34,12 @@ jobs:
       github.actor_id == '39090390' &&
       github.triggering_actor == github.repository_owner &&
       github.ref == 'refs/heads/main'
-    runs-on: ${{ vars.CI_RUNNER }}
+    # Never on a self-hosted runner: whoever controls that computer would choose what gets released.
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
+    permissions:
+      contents: read
+      attestations: read # of the candidate to promote
     outputs:
       source: ${{ steps.candidate.outputs.source || steps.package.outputs.source }}
       digest: ${{ steps.scan.outputs.digest }}
@@ -67,11 +71,13 @@ jobs:
           cp -R .github/scripts "$RUNNER_TEMP/release-tools"
           bash .github/scripts/test-verdict.sh
           bash .github/scripts/test-candidate.sh
+          bash .github/scripts/test-release.sh
       - name: Download and verify candidate without rebuilding
         if: inputs.mode == 'Release'
         id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           RC: ${{ inputs.rc }}
         run: bash .github/scripts/candidate.sh
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -153,23 +159,33 @@ jobs:
       inputs.mode != 'Build' && github.actor_id == '39090390' &&
       github.triggering_actor == github.repository_owner &&
       github.ref == 'refs/heads/main'
-    runs-on: ${{ vars.CI_RUNNER }}
+    # Runs no code of the repository or its dependencies: this job has the write tokens.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
       actions: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_COMMIT: ${{ needs.build.outputs.source }}
+      TAG: ${{ needs.build.outputs.tag }}
     steps:
-      - name: Tag the scanned binary and create a draft release
+      - name: Download and check the scanned files
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          SOURCE_COMMIT: ${{ needs.build.outputs.source }}
-          TAG: ${{ needs.build.outputs.tag }}
           DIGEST: ${{ needs.build.outputs.digest }}
           ARTIFACT: ${{ needs.build.outputs.artifact }}
         run: |
           set -euo pipefail
           [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && "$ARTIFACT" =~ ^[0-9]+$ ]]
+          # A self-hosted runner can have the label ubuntu-24.04 too. Group 0 is GitHub's own.
+          gh api --paginate --method GET "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs" -f filter=all -F per_page=100 --jq '.jobs[]' |
+            jq -se 'map(select(.name == "build")) | length > 0 and all(.runner_group_id == 0 and .runner_group_name == "GitHub Actions")' > /dev/null || {
+              echo "::error::The build job did not run on a GitHub-hosted runner"
+              exit 1
+            }
           gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip" > package.zip
           parts=(companion-web.tar.gz market-api.tar.gz)
           unzip -q package.zip release-manifest.json "${parts[@]}" SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt RELEASE_NOTES.md
@@ -180,11 +196,24 @@ jobs:
           test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
           # matching-refs matches by prefix (v1.0.0 also returns v1.0.0-rc.1): count only the exact ref.
           test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq "map(select(.ref == \"refs/tags/$TAG\")) | length")" = 0
-          manifest=$(sha256sum release-manifest.json | cut -d' ' -f1)
           for file in MotorTownCompanion.exe "${parts[@]}"; do
             expected=$(jq -er --arg file "$file" '.components[] | select(.file == $file) | .sha256' release-manifest.json)
             test "$(sha256sum "$file" | cut -d' ' -f1)" = "$expected"
           done
+      # publish.yml requires this. A promoted release has it from its candidate, with the commit that was built.
+      - name: Attest that this workflow built the files from this commit
+        if: inputs.mode == 'Pre-release'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            MotorTownCompanion.exe
+            companion-web.tar.gz
+            market-api.tar.gz
+            release-manifest.json
+      - name: Tag the files and create a draft release
+        run: |
+          set -euo pipefail
+          manifest=$(sha256sum release-manifest.json | cut -d' ' -f1)
           sums=$(sha256sum SHA256SUMS | cut -d' ' -f1)
           flags=(--draft)
           if [[ "$TAG" == *-rc.* ]]; then flags+=(--prerelease); fi
@@ -192,7 +221,7 @@ jobs:
             -f object="$SOURCE_COMMIT" -f type=commit --jq .sha)
           gh api --silent "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$object"
           gh release create "$TAG" --verify-tag "${flags[@]}" --target "$SOURCE_COMMIT" --title "MotorTown Companion $TAG" \
-            --notes-file RELEASE_NOTES.md release-manifest.json "${parts[@]}" SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt RELEASE_NOTES.md
+            --notes-file RELEASE_NOTES.md release-manifest.json companion-web.tar.gz market-api.tar.gz SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt RELEASE_NOTES.md
           # publish.yml must run at the tag: its attestation then names the version that the launcher asks for.
           gh workflow run publish.yml --ref "$TAG"
           echo "Draft $TAG created. The run of publish.yml at $TAG attests and publishes it." >> "$GITHUB_STEP_SUMMARY"

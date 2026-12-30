@@ -91,7 +91,7 @@ Each login with a saved fleet writes one `fleet resume` line to `fleet-resume.lo
 
 Resuming stops ten minutes after it begins; vehicles not restored stay saved for the next login. If the live account differs from the saved one, that login is neither resumed nor saved. If the same character is connected twice, neither connection is resumed or saved until one leaves.
 
-`resume-all.sh` asks a running server to resume all online players and prints the reply. Run it on the server host with the mod's data folder as its argument (needs `flock` and `python`; not run for this page):
+`resume-all.sh` asks a running server to resume all online players and prints the reply. Run it on the server host as the user that runs the game, with the mod's data folder as its argument (needs `flock` and `python`; run only with stand-ins for these and the game). It refuses a folder of another user, and symbolic links in place of the folder or its files:
 
 ```sh
 dedicated/resume-all.sh <game-root>/mtmod/data/rafal.fleet-resume

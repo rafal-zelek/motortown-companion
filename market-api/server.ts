@@ -2,9 +2,10 @@ import { createServer } from "node:http";
 import { dedicatedFeed } from "./dedicated.ts";
 import { driverFeed } from "./drivers.ts";
 import { startHistory } from "./history.ts";
+import { shared } from "./shared.ts";
 import { FeedStatus, publicServerId } from "./status.ts";
 
-async function regions() {
+const regions = shared(async () => {
   const response = await fetch(new URL("/town/list", process.env.MOTORTOWN_API_URL), {
     headers: {"X-API-Key": process.env.MOTORTOWN_API_KEY ?? ""},
     redirect: "error", signal: AbortSignal.timeout(6000),
@@ -12,8 +13,8 @@ async function regions() {
   if (!response.ok) throw Error();
   const frame = await response.json();
   if (!frame.succeeded || !Array.isArray(frame.data?.towns)) throw Error();
-  return frame.data.towns;
-}
+  return frame.data.towns as unknown[];
+}, (_, age) => age < 30000);
 
 function observed<T>(load: () => Promise<T>, update: (frame?: T) => void) {
   return async () => {
@@ -81,7 +82,7 @@ const server = createServer(async (req, res) => {
         return;
     }
     res.setHeader("Content-Type", "application/json");
-    res.end(JSON.stringify(result));
+    res.end(Buffer.isBuffer(result) ? result : JSON.stringify(result));
   } catch {
     res.writeHead(failureStatus).end(failureMessage);
   }

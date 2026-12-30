@@ -29,7 +29,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
     steps:
-      - name: Download the draft and compare it with its tag
+      - name: Download the draft and compare it with its tag and its build
         run: |
           set -euo pipefail
           # v0.Y.Z tags belong to the mods.
@@ -49,6 +49,12 @@ jobs:
           test "$marker" = "SHA256SUMS:$sums MANIFEST:$manifest"
           sha256sum MotorTownCompanion.exe | cmp - SHA256SUMS
           jq -er '.components[] | "\(.sha256)  \(.file)"' release-manifest.json | sha256sum --check --strict
+          # Built by manual.yml on GitHub's runner, from the commit of this tag while it was main.
+          commit=$(gh api "repos/$GH_REPO/git/tags/$object" --jq .object.sha)
+          for file in MotorTownCompanion.exe companion-web.tar.gz market-api.tar.gz release-manifest.json; do
+            gh attestation verify "$file" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/manual.yml" \
+              --source-ref refs/heads/main --source-digest "$commit" --deny-self-hosted-runners
+          done
           sha256sum -- * > "$RUNNER_TEMP/subjects.txt"
           cat "$RUNNER_TEMP/subjects.txt"
       - id: attest

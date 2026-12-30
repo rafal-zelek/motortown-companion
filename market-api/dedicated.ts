@@ -1,3 +1,4 @@
+import { shared } from "./shared.ts";
 import type { DeliveryLedger, EntityProduction, Snapshot } from "./types.ts";
 
 interface Item {
@@ -174,14 +175,7 @@ async function sample(): Promise<Snapshot> {
 }
 
 export function dedicatedFeed() {
-  let cached: Snapshot | undefined;
-  let pending: Promise<Snapshot> | undefined;
-  async function currentSnapshot() {
-    if (cached && Date.now() - cached.timestamp < 5000 &&
-        (!cached.ProductionObservedAt || Date.now()/1000 - cached.ProductionObservedAt <= 40) &&
-        (!cached.Ledger || Date.now()/1000 - cached.Ledger.observedAt <= 40)) return cached;
-    pending ??= sample().then(frame => cached = frame).finally(() => { pending = undefined; });
-    return pending;
-  }
-  return currentSnapshot;
+  return shared(sample, (frame, age) => age < 5000 &&
+    (!frame.ProductionObservedAt || Date.now()/1000 - frame.ProductionObservedAt <= 40) &&
+    (!frame.Ledger || Date.now()/1000 - frame.Ledger.observedAt <= 40));
 }
