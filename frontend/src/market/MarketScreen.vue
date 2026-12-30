@@ -29,7 +29,8 @@ const store = provideStore(props.session);
 const { state, age, frame, jobs, shownJobs, sites, drivers, towns, name } = store;
 const { route, open, show, back } = useRoute(props.start);
 const phone = new URLSearchParams(location.search).has("phone");
-const gps = phone ? "/?phone" : "/";
+// `map` names the GPS map: a public site may send the bare `/` to Market.
+const gps = phone ? "/?map&phone" : "/?map";
 const plan = ref<PlanLeg[]>([]), regions = ref(false), info = ref(false), jobLimit = ref(25);
 
 const narrow = ref(innerWidth <= 740), tall = ref(innerHeight);
@@ -142,7 +143,7 @@ provide(navigateKey, {
   plan: (legs) => { plan.value = legs; void nextTick(() => fit()); },
   jobsNear(id, ai) { store.jobsNear(id, ai); show("jobs"); },
   hosted: props.hosted,
-  gps: (id) => { const p = spot(id); return p && "/?" + (phone ? "phone&" : "") + "pickup=" + Math.round(p.x) + "," + Math.round(p.y); },
+  gps: (id) => { const p = spot(id); return p && gps + "&pickup=" + Math.round(p.x) + "," + Math.round(p.y); },
 });
 function choose(view: View) {
   info.value = false;

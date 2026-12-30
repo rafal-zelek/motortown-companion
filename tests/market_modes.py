@@ -82,7 +82,8 @@ def exercise(browser, origin, width):
     jobs.first.click()
     expect(page.get_by_text("3 of 4", exact=True)).to_be_visible()
     # This is the hosted build: the link shows the place and does not promise navigation.
-    expect(page.get_by_role("link", name="Show pickup on map")).to_have_attribute("href", "/?pickup=0,0")
+    expect(page.get_by_role("link", name="Show pickup on map")).to_have_attribute("href", "/?map&pickup=0,0")
+    expect(page.get_by_role("link", name="Back to the GPS map")).to_have_attribute("href", "/?map")
     page.go_back()
     expect(jobs.first).to_be_focused()
 
