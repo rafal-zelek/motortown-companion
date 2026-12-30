@@ -1,8 +1,9 @@
-name: Release dedicated mod
-# Releases rafal.companion-server alone: no EXE build, scan or app release.
-# Mod release tags are v0.Y.Z[-rc.N]. Federation accepts only vX.Y.Z tags, and
-# the application owns v1.0.0 and up, so major 0 keeps the two apart. The package
-# version comes from creator-release.toml, with -rc.N taken from the tag.
+name: Release mods
+# Releases rafal.companion-server and rafal.gps-integration together: one version
+# (creator-release.toml), one tag and one mtmod-federation.zip. No EXE build or
+# app release. Federation accepts only vX.Y.Z tags and the application owns
+# v1.0.0 and up, so mod releases are v0.Y.Z[-rc.N]. The tag numbers the release
+# line, not the mods' version; -rc.N of the tag carries over to the version.
 on:
   workflow_dispatch:
     inputs:
@@ -16,12 +17,12 @@ on:
         description: "rc: v0.Y.Z-rc.N. stable: v0.Y.Z. Empty for snapshot."
         type: string
       promote-from:
-        description: "stable only: the RC tag to promote (e.g. v0.1.0-rc.1)"
+        description: "stable only: the RC tag to promote (e.g. v0.2.0-rc.1)"
         type: string
 permissions:
   contents: read
 concurrency:
-  group: dedicated-mod-release
+  group: mods-release
   cancel-in-progress: false
 
 jobs:
@@ -64,36 +65,12 @@ jobs:
     needs: validate
     uses: ./.github/workflows/tests.yml
 
-  input:
-    needs: [validate, test]
-    # Promotion rebuilds nothing.
-    if: inputs.channel != 'stable'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Upload the dedicated mod source for Federation
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mtmod-input
-          path: dedicated/mod/CompanionServer/
-          if-no-files-found: error
-          retention-days: 7
-          overwrite: true
+  build:
+    needs: validate
+    uses: ./.github/workflows/mods-ci.yml
 
   federation:
-    needs: [validate, test, input]
-    # The status check is needed because promotion skips `input`.
-    if: >-
-      !cancelled() && needs.validate.result == 'success' && needs.test.result == 'success' &&
-      needs.input.result == (inputs.channel == 'stable' && 'skipped' || 'success') &&
-      github.repository_id == '1508953090' &&
-      github.actor_id == '39090390' && github.triggering_actor == github.repository_owner &&
-      github.ref == 'refs/heads/main'
+    needs: [validate, test, build]
     permissions:
       contents: write
       actions: read
@@ -101,16 +78,17 @@ jobs:
       # workflow below is called by a Federation release tag, not a commit.
       id-token: write
       attestations: write
-    uses: rafal-zelek/motortown-mod-federation/.github/workflows/mod-release.yml@v0.0.1-rc.7
+    # [[mods]] recipes need v0.0.1-rc.9 or later.
+    uses: rafal-zelek/motortown-mod-federation/.github/workflows/mod-release.yml@v0.0.1-rc.9
     with:
       channel: ${{ inputs.channel }}
       tag: ${{ inputs.tag }}
       promote-from: ${{ inputs.promote-from }}
       input-artifact: ${{ inputs.channel != 'stable' && 'mtmod-input' || '' }}
-      # The mod has its own Release; Federation creates it and its tag.
+      # The mods have their own Release; Federation creates it and its tag.
       create-release: true
       # The application's updater reads the repository's latest release.
       make-latest: false
     secrets:
-      # rc and stable upload the mod package to VirusTotal, which is public and cannot be undone.
+      # rc and stable upload the mod packages to VirusTotal, which is public and cannot be undone.
       VT_API_KEY: ${{ secrets.VT_API_KEY }}

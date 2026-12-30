@@ -1,7 +1,7 @@
 name: Tests
 on:
   pull_request:
-  workflow_call: # manual.yml gates its build and mod.yml its mod signing on these tests
+  workflow_call: # manual.yml gates its build and mods.yml its mod release on these tests
 permissions:
   contents: read
 concurrency:
