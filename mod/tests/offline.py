@@ -20,10 +20,9 @@ mods = {m['id']: m for m in release['mods']}
 assert {p.name for p in (here.parent/'dist/mods').iterdir()} == set(mods)
 recipe = mods['rafal.gps-integration']
 stage = here.parent/'dist/mods'/recipe['id']
-server = here.parent/'dist/mods/rafal.companion-server'
-sources = here.parent/'dedicated/mod/CompanionServer'
-assert {p.relative_to(server).as_posix(): p.read_bytes() for p in server.rglob('*') if p.is_file()} == \
-       {p.relative_to(sources).as_posix(): p.read_bytes() for p in sources.rglob('*') if p.is_file()}
+for server in (m for m in release['mods'] if m['target'] == 'dedicated'):
+    # dedicated/tests/verify.py checks the files of these mods.
+    assert (here.parent/'dist/mods'/server['id']/server['entrypoints']['lua']).is_file()
 assert {p.relative_to(stage).as_posix() for p in stage.rglob('*') if p.is_file()} == set(recipe['entrypoints'].values())
 assert (stage/recipe['entrypoints']['lua']).read_bytes() == (here/'main.lua').read_bytes()
 assert (stage/recipe['entrypoints']['native']).read_bytes() == (here.parent/'dist/MTNav.dll').read_bytes()

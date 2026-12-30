@@ -1,13 +1,13 @@
--- Best-effort log and telemetry output. Nothing here raises when the data
--- directory is missing or unwritable.
+-- The mod's own log, <name>.log in its data directory. Writing it never raises, also
+-- when that directory is missing or unwritable.
 local _, root = require("Context")()
-local path = root .. "/companion-server.log"
+local name, path -- set by Log.start
 local limit = 512 * 1024
 local Log = {}
 local unwritable = false
 
 local function console(text)
-    pcall(print, "[CompanionServer] " .. text .. "\n")
+    pcall(print, "[" .. name .. "] " .. text .. "\n")
 end
 
 local function append(message)
@@ -45,23 +45,16 @@ function Log.guarded(key, fn, ...)
     return ok
 end
 
-local failing = {}
--- A telemetry write. One line while any export fails, however many files do;
--- the next tick is the retry.
-function Log.export(name, fn)
+-- Start the mod. A failure is also written to the mod's own log, then raised, so
+-- that the host reports the mod as inactive.
+function Log.start(mod, fn)
+    name, path = mod, root .. "/" .. mod .. ".log"
+    Log.note("start")
     local ok, err = pcall(fn)
-    if not ok and not next(failing) then
-        Log.note("telemetry export failing, will keep retrying: " .. tostring(err))
+    if not ok then
+        Log.note("not started: " .. tostring(err))
+        error(err, 0)
     end
-    failing[name] = not ok or nil
-end
-
-function Log.write(file, mode, ...)
-    local f = assert(io.open(file, mode))
-    local written, err = f:write(...)
-    local closed, closeErr = f:close()
-    assert(written, err)
-    assert(closed, closeErr)
 end
 
 return Log

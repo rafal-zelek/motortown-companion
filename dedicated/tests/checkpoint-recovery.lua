@@ -1,9 +1,9 @@
 -- What must never cost a player a vehicle or hand it to somebody else: late or
 -- lost directories, partial observations, spent login rows, foreign accounts,
 -- crashes that empty both slots, and vehicles which cannot be read.
--- Run from dedicated with Lua 5.4 and a fresh temp directory argument.
+-- arg: fresh temporary directory, staged Fleet Resume.
 -- Every case runs even if an earlier one fails; the failures are listed together.
-package.path = "mod/CompanionServer/Scripts/?.lua;" .. package.path
+package.path = assert(arg[2]) .. "/Scripts/?.lua;" .. package.path
 local root = assert(arg[1])
 local temp, gone = root .. "/", root .. ".gone"
 local open, remove, rename = io.open, os.remove, os.rename
@@ -67,7 +67,7 @@ RegisterHook = function() end
 LoopInGameThreadWithDelay = function(_, fn) loop = fn end
 local function boot(interval)
     calls, log = {}, {}
-    mtmod_context = {features = {resume = true}, config = {resume = {checkpoint_interval = interval or 5}}, data_root = root}
+    mtmod_context = {config = {checkpoint_interval = interval or 5}, data_root = root}
     package.loaded.Checkpoint, package.loaded.CheckpointStore = nil, nil
     require("Checkpoint").start(function(m) log[#log+1] = m end)
 end

@@ -1,59 +1,82 @@
-# Companion Server, the dedicated server mod
+# Dedicated server mods
 
-`rafal.companion-server` is a server-side Lua mod for Motor Town dedicated servers. It exports live production, shipping and vehicle data, can repair company vehicles, can restore fleets after a restart and can log where AI trucks get stuck. It is distributed only through [MotorTown Mod Federation](https://github.com/rafal-zelek/motortown-mod-federation), whose host loads the mod and supplies its settings.
+Four server-side Lua mods for Motor Town dedicated servers. Install only the ones you want: each works without the others and has its own data folder, log and settings.
+
+| Mod | What it does | Settings |
+| --- | --- | --- |
+| **Market Feed**<br>`rafal.market-feed` | Writes production, orders, company deliveries, driver positions and cargo rewards to files. The [Cargo HTTP service](#cargo-http-service) serves them to [Market API](../market-api/README.md). | none |
+| **Fleet Repair**<br>`rafal.fleet-repair` | Requests maintenance, billed by the game, for AI company vehicles in low condition while the company's owner is online. | `threshold` |
+| **Fleet Resume**<br>`rafal.fleet-resume` | Saves player fleets and restores them after a restart: trailers, hitches and AI drivers. | `checkpoint_interval` |
+| **Stuck Log**<br>`rafal.stuck-log` | Logs where AI trucks get stuck. Only observes. | `interval_seconds`, `window_seconds`, `radius_m` |
+
+They are distributed only through [MotorTown Mod Federation](https://github.com/rafal-zelek/motortown-mod-federation), whose host loads them and supplies their settings.
 
 ## Install
 
-Follow [Getting started](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/getting-started.md#server-operator) to set up `mtpm` and the server profile. With the server stopped, run:
+**No release contains these mods yet.** The commands below name the first candidate that will, `1.1.0-rc.2`. They were run against a local build of it, in a stand-in server folder.
+
+Follow [Getting started](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/getting-started.md#server-operator) to set up `mtpm` and the server profile, here `server.toml`. With the server stopped, add each mod you want:
 
 ```sh
-mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.companion-server@1.1.0-rc.1 \
-  --file server.toml --feature auto_repair=true
+mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.market-feed@1.1.0-rc.2 --file server.toml
+mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.fleet-repair@1.1.0-rc.2 --file server.toml --config threshold=0.2
+mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.fleet-resume@1.1.0-rc.2 --file server.toml
+mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.stuck-log@1.1.0-rc.2 --file server.toml
 ```
 
-The version after `@` is the mod's package version, not a GitHub tag. No release exists under this name yet; the command shows the first candidate. `@latest` skips candidates, so name a candidate. `mtpm` finds the release that carries the requested version and checks that GitHub attests it was built from this repository; there is no key to fetch.
+The version after `@` is the version of the mods, not a GitHub tag. `@latest` skips candidates, so name a candidate. `mtpm` finds the release that carries the version and checks that GitHub attests it was built from this repository; there is no key to fetch.
 
-After the first start, `companion-server.log` in the [data directory](#data-directory) has a new `start` line, `auto-repair enabled ...` if you enabled it, and no `not started` or `cannot be written` lines. With `telemetry` on, `production-*.tsv` files appear.
+After the first start each mod's log in its [data folder](#data-folders) has a new `start` line and no `not started` line. Market Feed also writes `production-*.tsv`.
+
+To remove a mod, run `mtpm remove <id> --file server.toml`. Its data folder stays.
 
 ## Settings
 
-[`creator-release.toml`](../creator-release.toml) defines the settings, their defaults and the version of both mods. Set them with `--feature` and `--config`, or in the server profile. Changes take effect on restart.
+Set them with `--config` as above, or in the profile, followed by `mtpm install --file server.toml`. Changes take effect on restart.
 
-| Setting | Default | Effect |
+```toml
+[dependencies."rafal.fleet-repair".config]
+threshold = 0.2
+```
+
+| Mod | Setting | Default | Meaning |
+| --- | --- | --- | --- |
+| Fleet Repair | `threshold` | `0.10` | Remaining condition, 0 to 1, at or below which a vehicle is repaired. |
+| Fleet Resume | `checkpoint_interval` | `5` | Whole seconds between fleet samples, 5 to 300. |
+| Stuck Log | `interval_seconds` | `3` | Whole seconds between truck samples, 1 to 60. |
+| Stuck Log | `window_seconds` | `45` | Whole seconds without progress that make a truck stuck, 10 to 600 and at least three intervals. |
+| Stuck Log | `radius_m` | `3` | Metres within which a truck counts as not moving, 0.5 to 50. |
+
+[`creator-release.toml`](../creator-release.toml) defines them. A value that a mod cannot use leaves that mod inactive; its log says why.
+
+## Data folders
+
+Each mod keeps its files directly in `<game-root>/mtmod/data/<id>/`. `mtpm` creates the folder. A mod cannot create folders, so it must exist and be writable by the game process. If it is missing or read-only the mod keeps running and reports the failed writes, but its data is not saved.
+
+**Never create, restore or mount a data folder while the game is running.** Stop the server first. Fleet Resume checks its files before each write and merges checkpoints that appear late, but stopping the server first is still the safe way.
+
+| Folder | File | Content |
 | --- | --- | --- |
-| feature `telemetry` | `true` | Writes production, shipping, driver and cargo-reward files. |
-| feature `auto_repair` | `false` | Requests maintenance, billed by the game, for AI company vehicles in low condition. Works without `telemetry`. |
-| feature `resume` | `false` | Saves player fleets and restores them after a restart. |
-| feature `stuck_log` | `false` | Logs where AI trucks get stuck. Only observes; see [Finding where AI trucks get stuck](#finding-where-ai-trucks-get-stuck). |
-| config `auto_repair.threshold` | `0.10` | Remaining condition, 0 to 1, at or below which a vehicle is repaired. |
-| config `resume.checkpoint_interval` | `5` | Whole seconds between fleet samples, 5 to 300. |
-| config `stuck_log.interval_seconds` | `3` | Whole seconds between truck samples, 1 to 60. |
-| config `stuck_log.window_seconds` | `45` | Whole seconds without progress that make a truck stuck, 10 to 600 and at least three intervals. |
-| config `stuck_log.radius_m` | `3` | Metres within which a truck counts as not moving, 0.5 to 50. |
+| `rafal.market-feed` | `production-0.tsv`, `production-1.tsv` | Delivery site production, written alternately. |
+| | `shipping-0.tsv`, `shipping-1.tsv` | Delivery orders and company receipts, written alternately. |
+| | `drivers-0.tsv`, `drivers-1.tsv` | Player and AI vehicle positions and loads, written alternately. |
+| | `cargo-rewards.tsv` | Player cargo reward amounts. |
+| | `market-feed.log` | Log. |
+| `rafal.fleet-repair` | `fleet-repair.log` | Log, with every requested and completed repair. |
+| `rafal.fleet-resume` | `fleet-<world>-<player>-0`, `-1`, `-slow` (and `.tmp` while writing) | Fleet checkpoints. Keep these across updates. |
+| | `resume-request`, `resume-<token>`, `resume.tmp`, `admin.lock` | [Resume request](#fleet-resume) of the operator and its reply. |
+| | `write-test` | Created and removed at startup and when no checkpoint is found for a player. |
+| | `fleet-resume.log` | Log. |
+| `rafal.stuck-log` | `stuck-events.tsv` | [Stuck AI trucks](#stuck-log). |
+| | `stuck-log.log` | Log. |
 
-## Data directory
+Logs, `cargo-rewards.tsv` and `stuck-events.tsv` are rotated at 512 KiB; the older part is `<file>.previous`.
 
-The mod keeps every runtime file directly in `<game-root>/mtmod/data/rafal.companion-server/`, the data directory that Federation supplies. `mtpm` creates it. The mod cannot create directories, so it must exist and be writable by the game process. If it is missing or read-only the mod keeps running (auto-repair still works) and reports the failed writes, but its data is not saved.
+Checkpoints and driver positions are player data. Limit the folders to the account that runs the game and the tools you trust, and let only one server write to them.
 
-**Never create, restore or mount the data directory while the game is running.** Stop the server first. The mod checks the files before each write and merges checkpoints that appear late, but stopping the server first is still the safe way.
+## Fleet Resume
 
-| File | Written by | Content |
-| --- | --- | --- |
-| `production-0.tsv`, `production-1.tsv` | `telemetry` | Delivery site production, written alternately. |
-| `shipping-0.tsv`, `shipping-1.tsv` | `telemetry` | Delivery orders and company receipts, written alternately. |
-| `drivers-0.tsv`, `drivers-1.tsv` | `telemetry` | Player and AI vehicle positions and loads, written alternately. |
-| `cargo-rewards.tsv`, `cargo-rewards.tsv.previous` | `telemetry` | Player cargo reward amounts, rotated at 512 KiB. |
-| `stuck-events.tsv`, `stuck-events.tsv.previous` | `stuck_log` | Stuck AI trucks, rotated at 512 KiB. |
-| `fleet-<world>-<player>-0`, `-1`, `-slow` (and `.tmp` while writing) | `resume` | Fleet checkpoints. Keep these across updates. |
-| `resume-request`, `resume-<token>`, `resume.tmp`, `admin.lock` | `resume-all.sh` and `resume` | Operator resume request and its reply. |
-| `write-test` | `resume` | Created and removed at startup and when no checkpoint is found for a player. |
-| `companion-server.log`, `companion-server.log.previous` | always | Mod log, rotated at 512 KiB. |
-
-Checkpoints contain player data. Limit the directory to the account that runs the game and the tools you trust with that data, and let only one server write to it.
-
-## Fleet checkpoints
-
-With `resume` enabled the mod saves fleets from inside the game process. Each player's fleet is sampled every `checkpoint_interval` seconds and written only when it changed. A killed or stopped server resumes from the last sample, so up to one interval of changes can be lost. Data is handed to the operating system without an fsync; a power or kernel failure can lose more, usually no more than about ten minutes, thanks to the slow copy.
+The mod saves fleets from inside the game process. Each player's fleet is sampled every `checkpoint_interval` seconds and written only when it changed. A killed or stopped server resumes from the last sample, so up to one interval of changes can be lost. Data is handed to the operating system without an fsync; a power or kernel failure can lose more, usually no more than about ten minutes, thanks to the slow copy.
 
 Two recent generations and a slow copy, refreshed about every ten minutes, are kept per character and world. The slow copy is used only when both recent files are missing or damaged. If nothing usable is left, or a recent file uses another format version, the mod logs it once, leaves the files alone and neither saves nor resumes that player. Move the named files away to start over.
 
@@ -63,35 +86,23 @@ A trailer that was saved hitched is hitched again when it and its truck both ret
 
 Until the hitch has been seen once, the checkpoint keeps the saved truck and cargo record of the trailer, also for later logins. The player ends this by hitching the trailer to anything, hitching another trailer to the truck, or driving the truck away without it. The cargo record is only used to reload cargo still loose in the same server process; after a restart only the game can bring cargo back.
 
-Each login with a saved fleet writes one `fleet resume` line to `companion-server.log`: vehicles restored, AI drivers working, trailers hitched, and what is still pending and why. It appears when resuming ends or the player leaves.
+Each login with a saved fleet writes one `fleet resume` line to `fleet-resume.log`: vehicles restored, AI drivers working, trailers hitched, and what is still pending and why. It appears when resuming ends or the player leaves.
 
 Resuming stops ten minutes after it begins; vehicles not restored stay saved for the next login. If the live account differs from the saved one, that login is neither resumed nor saved. If the same character is connected twice, neither connection is resumed or saved until one leaves.
 
-`resume-all.sh` asks a running server to resume all online players and prints the reply. Run it on the server host with the data directory as its argument (needs `flock` and `python`):
+`resume-all.sh` asks a running server to resume all online players and prints the reply. Run it on the server host with the mod's data folder as its argument (needs `flock` and `python`):
 
 ```sh
-dedicated/resume-all.sh <game-root>/mtmod/data/rafal.companion-server
+dedicated/resume-all.sh <game-root>/mtmod/data/rafal.fleet-resume
 ```
 
-## Finding where AI trucks get stuck
+## Stuck Log
 
-The `stuck_log` feature records where and in what state AI company trucks stop making progress. It only observes: it reads the game and writes a file, and never moves, repairs or steers anything.
+Records where and in what state AI company trucks stop making progress. It only observes: it reads the game and writes a file, and never moves, repairs or steers anything.
 
-Turn it on in the server profile, the settings file that `mtpm` uses. Then stop the server, run `mtpm install --file server.toml` and start it again. The `config` table is optional; these are the defaults.
+The file is `stuck-events.tsv`. A truck is stuck when it has a route and stayed within `radius_m` for `window_seconds`. That writes one `stuck` line. One `recovered` line with the same `event` follows when the truck is more than `radius_m` away from that place, or is no longer driven by the AI. A server stop leaves events without a `recovered` line. A `heartbeat` line comes at the start and every ten minutes, so a file with only heartbeats means that nothing got stuck. Buses are ignored.
 
-```toml
-[dependencies."rafal.companion-server".features]
-stuck_log = true
-
-[dependencies."rafal.companion-server".config.stuck_log]
-interval_seconds = 3
-window_seconds = 45
-radius_m = 3
-```
-
-The file is `stuck-events.tsv` in the [data directory](#data-directory). A truck is stuck when it has a route and stayed within `radius_m` for `window_seconds`. That writes one `stuck` line. One `recovered` line with the same `event` follows when the truck is more than `radius_m` away from that place, or is no longer driven by the AI. A server stop leaves events without a `recovered` line. A `heartbeat` line comes at the start and every ten minutes, so a file with only heartbeats means that nothing got stuck. Buses are ignored.
-
-The first line names the columns. A column that does not apply, or that this game build does not provide, is empty; `companion-server.log` names each value that could not be read once. Positions are in game units, centimetres.
+The first line names the columns. A column that does not apply, or that this game build does not provide, is empty; `stuck-log.log` names each value that could not be read once. Positions are in game units, centimetres.
 
 | Column | Content |
 | --- | --- |
@@ -116,26 +127,26 @@ The first line names the columns. A column that does not apply, or that this gam
 No state for loading, unloading or waiting is known, so a truck that takes longer than the window at a dock is logged too. Those lines should have a small `destination_m`. This lists the 25 m squares with the most events more than 50 m from the destination: the count, then x and y of the square's corner.
 
 ```sh
-cd <game-root>/mtmod/data/rafal.companion-server
+cd <game-root>/mtmod/data/rafal.stuck-log
 awk -F'\t' '$1 == "stuck" && ($20 == "" || $20 > 50) {n[int($9/2500+1e4)-1e4 " " int($10/2500+1e4)-1e4]++}
   END {for (k in n) {split(k, c, " "); print n[k], c[1]*2500, c[2]*2500}}' stuck-events.tsv | sort -rn | head
 ```
 
 ## Cargo HTTP service
 
-`cargo-api/` is an optional read-only HTTP service, separate from the mod package, that turns the exported files into JSON for [Market API](../market-api/README.md). Run it from a checkout of the release tag with Python 3.11+:
+`cargo-api/` is an optional read-only HTTP service, separate from the mods, that turns the files of Market Feed into JSON for [Market API](../market-api/README.md). It reads no other mod's folder. Run it from a checkout of the release tag with Python 3.11+:
 
 ```sh
-MT_CARGO_DATA_DIR=<game-root>/mtmod/data/rafal.companion-server python3 dedicated/cargo-api/cargo_http.py
+MT_CARGO_DATA_DIR=<game-root>/mtmod/data/rafal.market-feed python3 dedicated/cargo-api/cargo_http.py
 ```
 
-It listens on `127.0.0.1:8000`. `MT_CARGO_BIND` changes the address; there is no authentication, so expose it only to Market. `MT_CARGO_DATA_DIR` is required and names the mod's data directory `<game-root>/mtmod/data/<mod-id>` as the service sees it; the service only reads it. `/cargo/sites` also needs the game's `/config/DedicatedServerConfig.json` and Web API at `MT_WEB_API_URL`. Failed or stale telemetry returns 503.
+It listens on `127.0.0.1:8000`. `MT_CARGO_BIND` changes the address; there is no authentication, so expose it only to Market. `MT_CARGO_DATA_DIR` is required. `/cargo/sites` also needs the game's `/config/DedicatedServerConfig.json` and Web API at `MT_WEB_API_URL`. Failed or stale telemetry returns 503.
 
 ## Development
 
-Federation bundles `mod/CompanionServer/` as it is; there is no build step. The mod is released together with the client mod [GPS Integration](../README.md#releasing-the-mods): one version, one tag and one release.
+Each mod is a folder in `mod/`, named by its id. `mod/shared/` holds the helpers that several of them use. A mod can load only its own files, so `mod/stage.sh` copies the helpers into each mod that needs them; `../mod/build.sh` runs it for a release. All mods of this repository, also the client mod, are [released together](../README.md#releasing-the-mods): one version, one tag and one release.
 
-Run the offline tests from the repository root. They use Lua test doubles, not the game:
+Run the offline tests from the repository root. They stage the mods, then run each one alone and all together with Lua test doubles, not the game:
 
 ```sh
 uv run --no-project --with lupa==2.9 python dedicated/tests/verify.py

@@ -1,7 +1,7 @@
 -- Fleet safety without any process around the game: periodic saves, hard kills,
 -- unreadable files, contained failures and accounts that cannot be proven.
--- Run from dedicated with Lua 5.4 and a fresh temp directory argument.
-package.path = "mod/CompanionServer/Scripts/?.lua;" .. package.path
+-- Run from dedicated. arg: fresh temporary directory, staged Fleet Resume.
+package.path = assert(arg[2]) .. "/Scripts/?.lua;" .. package.path
 local temp = assert(arg[1]) .. "/"
 local open, remove = io.open, os.remove
 local function eq(a, b, why) if a ~= b then error((why or "") .. ": " .. tostring(a) .. " ~= " .. tostring(b), 2) end end
@@ -22,10 +22,10 @@ local function write(name, data) local f = assert(open(temp .. name, "wb")); f:w
 
 -- Declared setting: exercise the bounds and default written in creator-release.toml.
 local toml = assert(open("../creator-release.toml", "r")):read("a")
-local default, min, max = toml:match('%[mods%.config%.resume%]%s*checkpoint_interval = { type = "integer", default = (%d+), min = (%d+), max = (%d+) }')
+local default, min, max = toml:match('\ncheckpoint_interval = { type = "integer", default = (%d+), min = (%d+), max = (%d+) }')
 default, min, max = tonumber(default), tonumber(min), tonumber(max)
 local function configure(interval)
-    mtmod_context = {features = {resume = true}, config = {resume = {checkpoint_interval = interval}}, data_root = arg[1]}
+    mtmod_context = {config = {checkpoint_interval = interval}, data_root = arg[1]}
     package.loaded.Checkpoint = nil
     return pcall(require, "Checkpoint")
 end
@@ -126,16 +126,15 @@ tick(15); eq(#spawned, 1, "account captured while driving was lost")
 -- Vehicle 13 was here during this login: it left through play and is not requested again.
 eq(spawned[1].vehicle, 12)
 
--- Migration: bytes written by the writer of the former fleet-checkpoints/ layout
--- (a6cd471), moved unchanged into the data directory, are resumed.
+-- A file somebody put into the data directory while the server was off is resumed.
 write((select(2, files(11, 7))), "v2\t1\npersonal\t12\tCaravanTrailer_C\t\t\t\t-1\t4200\t20\t15\t0,88,0\t\t"
     .. hex(7) .. "\tsteam7\nend\t1\t1\n")
 local used = vehicle(13, 7, "steam7")
 local returning = player(7)
 used.Server_LastPlayerController = returning.pc
 boot(); newWorld(11, {returning}, {used}); tick(20)
-eq(#spawned, 1, "migrated checkpoint"); eq(spawned[1].vehicle, 12); eq(spawned[1].x, 4200); eq(spawned[1].account, "steam7")
-eq(#log, 0, "migrated checkpoint logged " .. tostring(log[1]))
+eq(#spawned, 1, "restored checkpoint"); eq(spawned[1].vehicle, 12); eq(spawned[1].x, 4200); eq(spawned[1].account, "steam7")
+eq(#log, 0, "restored checkpoint logged " .. tostring(log[1]))
 
 -- No proof of the account: nothing is requested and the fleet stays saved.
 local function refused(why, players, vehicles)
@@ -245,19 +244,4 @@ for label, content in pairs({
 end
 
 eq(unproven, 0, "hitch, cargo or AI request without a proven account")
-
--- Only the resolved feature enables the module; the environment does not.
-local starts = 0
-LoopInGameThreadWithDelay = function() end
-package.preload.Telemetry = function() return {start = function() end} end
-package.preload.Drivers = function() return function() end end
-package.loaded.Checkpoint = {start = function() starts = starts + 1 end}
-os.getenv = function() return "1" end
-io.open = function() return open(temp .. "probe.log", "a") end
-local say = print
-print = function() end
-local function main(context) mtmod_context = context; dofile("mod/CompanionServer/Scripts/main.lua"); return starts end
-local function settings(resume) return {features = {resume = resume}, config = {}, data_root = arg[1]} end
-assert(not pcall(main, nil)); eq(starts, 0, "environment enabled resume"); eq(main(settings(false)), 0)
-eq(main(settings(true)), 1)
-say("checkpoint durability, isolation, refusal and account tests passed")
+print("checkpoint durability, isolation, refusal and account tests passed")

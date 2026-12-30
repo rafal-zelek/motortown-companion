@@ -1,8 +1,8 @@
 local store = require("CheckpointStore")
-local context, root = require("Context")()
+local config, root = require("Context")()
 local base = root .. "/"
 -- Seconds between samples of one player's fleet. Unchanged fleets are not rewritten.
-local interval = context.config.resume.checkpoint_interval
+local interval = config.checkpoint_interval
 assert(type(interval) == "number" and interval >= 5 and interval <= 300 and interval == math.floor(interval),
     "checkpoint_interval must be a whole number between 5 and 300")
 -- Login-time rows are applied for at most this long; the rest waits for the next login.

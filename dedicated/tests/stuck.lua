@@ -1,14 +1,11 @@
 -- The stuck log, driven through main.lua: events, recovery, trailers, unreadable
 -- properties, bounds, and that it only reads.
--- arg: payload directory, fresh temporary directory.
+-- arg: staged Stuck Log, fresh temporary directory.
 package.path = assert(arg[1]) .. "/Scripts/?.lua;" .. package.path
 local temp = assert(arg[2]) .. "/"
 local open, say = io.open, print
 local function eq(a, b, why) if a ~= b then error((why or "") .. ": " .. tostring(a) .. " ~= " .. tostring(b), 2) end end
 print = function() end
-
-local toml = assert(open("../creator-release.toml", "r")):read("a")
-assert(toml:find('\nstuck_log = { type = "boolean", default = false }', 1, true), "the stuck log must default to off")
 
 local now, data = 100000, nil
 os.time = function() return now end
@@ -70,11 +67,11 @@ RegisterHook = function(name) error("hook " .. name) end
 
 local timers, delays
 LoopInGameThreadWithDelay = function(ms, fn) timers[#timers+1] = fn; delays[#delays+1] = ms end
-local function boot(on, config)
+local function boot(config)
     for _, name in ipairs({"Context", "Log", "World", "StuckLog"}) do package.loaded[name] = nil end
     timers, delays = {}, {}
-    mtmod_context = {features = {telemetry = false, auto_repair = false, resume = false, stuck_log = on}, data_root = data:sub(1, -2),
-        config = {stuck_log = config or {interval_seconds = 3, window_seconds = 45, radius_m = 3}}}
+    mtmod_context = {data_root = data:sub(1, -2),
+        config = config or {interval_seconds = 3, window_seconds = 45, radius_m = 3}}
     dofile(arg[1] .. "/Scripts/main.lua")
 end
 local function tick(n, each)
@@ -99,11 +96,7 @@ local function rows(record)
     end
     return found
 end
-local function case(name) directory(name); scene(); boot(true) end
-
--- Off: no timer and no file.
-directory("off"); scene(); boot(false); tick(30)
-eq(#timers, 0); eq(finds, 0); eq(read("stuck-events.tsv"), nil)
+local function case(name) directory(name); scene(); boot() end
 
 -- A moving truck gives a heartbeat and no event; the game state is searched once.
 case("moving"); eq(#timers, 1); eq(delays[1], 3000)
@@ -167,19 +160,19 @@ for _, name in ipairs({"class", "heading", "speed_kmh", "throttle", "brake", "st
     eq(rows()[1][name], "", name)
 end
 eq(rows()[1].movement_owner, "0")
-eq(select(2, read("companion-server.log"):gsub("cannot read Throttle", "")), 1, "one note for each missing property")
+eq(select(2, read("stuck-log.log"):gsub("cannot read Throttle", "")), 1, "one note for each missing property")
 -- A truck whose position cannot be read has not disappeared.
 local locate = truck.K2_GetActorLocation
 truck.K2_GetActorLocation = function() error("unreadable") end; tick(3); eq(#rows(), 1)
 truck.K2_GetActorLocation = locate; truck.x = 1000; tick(1); eq(rows()[2].reason, "moved")
 
--- Unusable settings disable only this feature.
+-- Unusable settings leave the mod inactive.
 directory("settings"); scene()
 for _, config in ipairs({{interval_seconds = 0.5, window_seconds = 45, radius_m = 3}, {interval_seconds = 3, window_seconds = 45, radius_m = 0},
     {interval_seconds = 60, window_seconds = 45, radius_m = 3}}) do
-    boot(true, config); eq(#timers, 0)
+    assert(not pcall(boot, config)); eq(#timers, 0)
 end
-eq(select(2, read("companion-server.log"):gsub("stuck log not started", "")), 3)
+eq(select(2, read("stuck-log.log"):gsub("not started", "")), 3)
 
 -- The file is bounded with one previous file, and both start with the header.
 case("bounded"); company.TruckRoutes[2].RouteName = str(string.rep("x", 40000))
