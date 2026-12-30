@@ -4,16 +4,19 @@
 
 ## Install
 
-Follow [Getting started](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/getting-started.md#server-operator) to set up `mtpm` and the server profile. With the server stopped, run:
+Get `mtpm` as described in Mod Federation's [Install a mod on a server](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/README.md#install-a-mod-on-a-server). With the server stopped, in the folder that contains `MotorTown/`:
 
 ```sh
+mtpm init --file server.toml
 mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.companion-server@1.1.0-rc.1 \
   --file server.toml --feature auto_repair=true
 ```
 
-The version after `@` is the mod's package version, not a GitHub tag. No release exists under this name yet; the command shows the first candidate. `@latest` skips candidates, so name a candidate. `mtpm` finds the release that carries the requested version and checks that GitHub attests it was built from this repository; there is no key to fetch.
+The version after `@` is the mod's package version, not a GitHub tag: `1.1.0-rc.1` is in the release `v0.2.0-rc.1`. No final release exists yet, and `@latest` skips candidates, so name the candidate. `mtpm` checks that GitHub attests the release was built from this repository; there is no key to fetch. It shows the VirusTotal result and installs UE4SS.
 
-After the first start, `companion-server.log` in the [data directory](#data-directory) has a new `start` line, `auto-repair enabled ...` if you enabled it, and no `not started` or `cannot be written` lines. With `telemetry` on, `production-*.tsv` files appear.
+These commands were run on macOS in a stand-in server folder (`mtpm` built from Federation `main`), not on a running server.
+
+After the first start, expect (not verified in a game) a new `start` line in `companion-server.log` in the [data directory](#data-directory), `auto-repair enabled ...` if you enabled it, and no `not started` or `cannot be written` lines. With `telemetry` on, `production-*.tsv` files appear.
 
 ## Settings
 
@@ -67,7 +70,7 @@ Each login with a saved fleet writes one `fleet resume` line to `companion-serve
 
 Resuming stops ten minutes after it begins; vehicles not restored stay saved for the next login. If the live account differs from the saved one, that login is neither resumed nor saved. If the same character is connected twice, neither connection is resumed or saved until one leaves.
 
-`resume-all.sh` asks a running server to resume all online players and prints the reply. Run it on the server host with the data directory as its argument (needs `flock` and `python`):
+`resume-all.sh` asks a running server to resume all online players and prints the reply. Run it on the server host with the data directory as its argument (needs `flock` and `python`; not run for this page):
 
 ```sh
 dedicated/resume-all.sh <game-root>/mtmod/data/rafal.companion-server
@@ -77,7 +80,7 @@ dedicated/resume-all.sh <game-root>/mtmod/data/rafal.companion-server
 
 The `stuck_log` feature records where and in what state AI company trucks stop making progress. It only observes: it reads the game and writes a file, and never moves, repairs or steers anything.
 
-Turn it on in the server profile, the settings file that `mtpm` uses. Then stop the server, run `mtpm install --file server.toml` and start it again. The `config` table is optional; these are the defaults.
+Turn it on in the server profile, the settings file that `mtpm` uses. Then stop the server, run `mtpm install --file server.toml` and start it again. If `server.toml` already has the `features` table, add the line to it. The `config` table is optional; these are the defaults.
 
 ```toml
 [dependencies."rafal.companion-server".features]
@@ -129,11 +132,11 @@ awk -F'\t' '$1 == "stuck" && ($20 == "" || $20 > 50) {n[int($9/2500+1e4)-1e4 " "
 MT_CARGO_DATA_DIR=<game-root>/mtmod/data/rafal.companion-server python3 dedicated/cargo-api/cargo_http.py
 ```
 
-It listens on `127.0.0.1:8000`. `MT_CARGO_BIND` changes the address; there is no authentication, so expose it only to Market. `MT_CARGO_DATA_DIR` is required and names the mod's data directory `<game-root>/mtmod/data/<mod-id>` as the service sees it; the service only reads it. `/cargo/sites` also needs the game's `/config/DedicatedServerConfig.json` and Web API at `MT_WEB_API_URL`. Failed or stale telemetry returns 503.
+It listens on `127.0.0.1:8000`. `MT_CARGO_BIND` changes the address; there is no authentication, so expose it only to Market. `MT_CARGO_DATA_DIR` is required and names the mod's data directory `<game-root>/mtmod/data/<mod-id>` as the service sees it; the service only reads it. `/cargo/sites` also needs the game's `/config/DedicatedServerConfig.json` and Web API at `MT_WEB_API_URL` (not verified). Failed or stale telemetry returns 503.
 
 ## Development
 
-Federation bundles `mod/CompanionServer/` as it is; there is no build step. The mod is released together with the client mod [GPS Integration](../README.md#releasing-the-mods): one version, one tag and one release.
+Federation bundles `mod/CompanionServer/` as it is; there is no build step. The mod is released together with the client mod [GPS Integration](../docs/split-releases.md#releasing-the-mods): one version, one tag and one release.
 
 Run the offline tests from the repository root. They use Lua test doubles, not the game:
 
