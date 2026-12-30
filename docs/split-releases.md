@@ -1,4 +1,4 @@
-# Market server profiles and component releases
+# Market server profiles and releases
 
 ## Choose the game server
 
@@ -22,6 +22,8 @@ The mods (the [dedicated server mods](../dedicated/README.md) and GPS Integratio
 
 Each candidate and stable annotated tag records both the SHA-256 of `release-manifest.json` and the digest of the Windows updater's one-file `SHA256SUMS`. Promotion verifies all downloaded bytes against the original tag, rescans the original EXE, signs its existing update payload, and attaches the original release manifest. A candidate built with a different component set, such as a single EXE or one that still contains the dedicated ZIPs, cannot be promoted. Run **Pre-release** with the same base version and the next unused RC number (e.g. rc.2 after rc.1). Test the complete new candidate, then run **Release** with its RC tag. The workflow does not contact a game host.
 
+No published release has a manifest yet (`v1.0.0-rc.1` predates it), so the tag check below was not run; `release/manifest.py verify` was run on a local build.
+
 After downloading all three artifacts and the manifest from one release, verify them with Python 3.11+ in a checkout containing the corresponding tag:
 
 ```sh
@@ -33,6 +35,55 @@ python3 release/manifest.py verify "$assets"
 ```
 
 Additive optional fields retain the protocol major. Changing required fields, their types, identifier scope or semantics requires a new major and an explicit compatibility decision.
+
+## Maintainer setup
+
+- Set `CI_RUNNER`, `VT_API_KEY` and the Ed25519 PEM secret `COMPANION_UPDATE_KEY`. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
+- Set the separate Ed25519 PEM secret `COMPANION_POLICY_KEY` for [automatic renewal and revocation](../updates/README.md). The renewal job requires OpenSSL 3.
+- Update the base version in the frontend package and lockfile, and add its heading in `RELEASE_NOTES.md`.
+- **Build** submits the EXE to standard VirusTotal and keeps the artifacts, with a warning, if the scan fails. Treat the upload as shared.
+- **Pre-release** publishes the three components and their manifest after the scan and browser tests pass.
+- **Release** verifies the EXE against the manifest pinned to the tested RC tag, rescans it, signs its version and checksum and promotes it without rebuilding.
+- **Release with known issue** accepts only the reviewed Bkav and Symantec findings for one pinned EXE hash, that of `v1.0.0-rc.1` ([verdict.jq](../.github/scripts/verdict.jq)). That candidate has no manifest and cannot be promoted.
+
+## Releasing the mods
+
+[`creator-release.toml`](../creator-release.toml) holds all mods: the [dedicated server mods](../dedicated/README.md) `rafal.market-feed`, `rafal.fleet-repair`, `rafal.fleet-resume` and `rafal.stuck-log`, and GPS Integration (`rafal.gps-integration`, game client). They share one version, one tag and one `mtmod-federation.zip`. Mod tags are `v0.Y.Z`; the tag numbers the release line, so it differs from the mods' version.
+
+For a new release raise `version` in the recipe, update the catalog that launchers read with the tag the release will get, and commit both:
+
+```sh
+mtmod catalog --tag v0.2.0
+```
+
+The catalog on `main` already names `v0.2.0`, so until that stable release exists launchers cannot download GPS Integration.
+
+The owner runs the [workflow](../.github/workflows/mods.yml) on `main` (these commands were not run for this page):
+
+```sh
+gh workflow run mods.yml --ref main -f channel=snapshot
+gh workflow run mods.yml --ref main -f channel=rc -f tag=v0.2.0-rc.3
+gh workflow run mods.yml --ref main -f channel=stable -f tag=v0.2.0 -f promote-from=v0.2.0-rc.2
+```
+
+| Channel | Result | Version of the mods |
+| --- | --- | --- |
+| `snapshot` | Attested workflow artifact, nothing published | `1.1.0-snapshot.g<commit>` |
+| `rc` | GitHub prerelease `v0.Y.Z-rc.N` with `mtmod-federation.zip` | `1.1.0-rc.N` |
+| `stable` | GitHub release `v0.Y.Z` with the promoted candidate, not rebuilt | `1.1.0` |
+
+The workflow creates the release and its tag. It needs no key: GitHub attests each release. `VT_API_KEY` makes it upload the mod packages to VirusTotal, which is public.
+
+To build and test the release input locally, run `bash mod/build.sh` and `uv run mod/tests/offline.py`.
+
+## Manual E2E on Windows
+
+Not run yet for the current `main`.
+
+1. Run **Build and release** on `main` with **Build**.
+2. Verify the EXE checksum. Install GPS Integration under **Mods** (needs a published mod release matching the catalog), then start Motor Town.
+3. Check telemetry, reconnect, controller focus, local routing and waypoint replacement in singleplayer and multiplayer.
+4. While the game runs, try to remove the mod: Companion must ask you to close the game. Close it and choose **Continue**. Setting a waypoint must then say that the mod is not installed.
 
 ## Pending Windows experiment
 

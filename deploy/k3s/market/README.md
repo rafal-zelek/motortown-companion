@@ -1,5 +1,7 @@
 # Próba LAN i przełączenie Market
 
+Sprawdzono tylko `helm template` z przykładowymi wartościami (30.12.2026). Pozostałych poleceń i kroków nie uruchomiono.
+
 Chart instalowany ręcznie, domyślnie pusty, poza automatycznym wdrożeniem. Osobne Deploymenty Vue i Market korzystają z jednego originu LAN.
 Nginx kieruje pięć dokładnych ścieżek do Market, inne ścieżki obsługuje z dysku. ServiceLB i NetworkPolicy ograniczają źródła do zakresów LAN podanych przez operatora. Właściwe values, sekrety, klasy wolumenów i prywatne adresy przechowuj w repozytorium wdrożeniowym operatora.
 Web API pozostaje za prywatnym Service. Opcjonalny Cargo wymaga osobnego istniejącego Service. Ten chart nie instaluje nic w dedyku.

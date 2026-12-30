@@ -6,7 +6,7 @@ Closing the window exits the app. Launch Motor Town separately through Steam.
 ## Gamepad focus
 
 With [GPS Integration](#gps-integration) installed, the mod requests `Slate.RequireFocusForGamepadInput=1`
-while the phone has foreground focus. Closing it or losing the launcher heartbeat
+while the in-game phone (Companion's overlay) has foreground focus. Closing it or losing the launcher heartbeat
 restores the original value on the next active game ticks. It does not edit Engine.ini. The request runs in the game and requires
 a new game session after installing an updated mod.
 
@@ -50,6 +50,8 @@ The API is described in [mods-api.md](mods-api.md).
 
 ## GPS Integration
 
+The catalog on `main` points to the mod release `v0.2.0`, which is not published: **Install** currently ends with a download error (HTTP 404). The behaviour below is from the code and offline tests, not from the game.
+
 Local navigation and the route of the game work without a mod. A waypoint in the
 game needs `rafal.gps-integration`. It writes to
 `mtmod/data/rafal.gps-integration` in the game folder, and `status.json` there tells
@@ -72,7 +74,7 @@ Companion about it once a second:
 The launcher follows GitHub's `releases/latest` link on startup. It must lead to a
 release of the app, `v1.0.0` or later; releases of the mods are never marked as latest. Review the notes
 and choose **Update** to download, verify and restart. **Later** keeps the current
-version. No account is required. A failed check leaves the map usable.
+version. No stable release exists yet, so it reports "No stable release found." No account is required. A failed check leaves the map usable.
 
 Stable releases include `SHA256SUMS` and `update.sig`. Ed25519 signs the UTF-8
 release tag, one LF and the exact checksum file. The launcher pins the policy root in

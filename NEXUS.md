@@ -1,5 +1,7 @@
 # MotorTown Companion - Second Screen GPS
 
+> Listing text for v1.0.0, which is not released. GPS Integration cannot be installed until the mod release `v0.2.0` is published. Not verified on Windows or in the game.
+
 ## Short description
 
 Turn your phone, tablet or second monitor into a GPS for Motor Town: Behind The Wheel. Drive with the HUD off, follow turn-by-turn directions across Jeju and find cargo stops by what they produce or accept. One Windows x64 app that can also install mods.

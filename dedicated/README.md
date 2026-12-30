@@ -13,11 +13,12 @@ They are distributed only through [MotorTown Mod Federation](https://github.com/
 
 ## Install
 
-**No release contains these mods yet.** The commands below name the first candidate that will, `1.1.0-rc.2`. They were run against a local build of it, in a stand-in server folder.
+**Only a candidate is released:** `1.1.0-rc.2`, in [v0.2.0-rc.2](https://github.com/rafal-zelek/motortown-companion/releases/tag/v0.2.0-rc.2). The `init`, `add`, `install` and `remove` commands on this page were run against it on macOS, in a stand-in server folder (`mtpm` built from Federation `main`), not on a running server.
 
-Follow [Getting started](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/getting-started.md#server-operator) to set up `mtpm` and the server profile, here `server.toml`. With the server stopped, add each mod you want:
+Get `mtpm` as described in Mod Federation's [Install a mod on a server](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/README.md#install-a-mod-on-a-server). With the server stopped, in the folder that contains `MotorTown/`, create the server profile (here `server.toml`) and add each mod you want:
 
 ```sh
+mtpm init --file server.toml
 mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.market-feed@1.1.0-rc.2 --file server.toml
 mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.fleet-repair@1.1.0-rc.2 --file server.toml --config threshold=0.2
 mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.fleet-resume@1.1.0-rc.2 --file server.toml
@@ -26,7 +27,7 @@ mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.stuck-log@1.1.
 
 The version after `@` is the version of the mods, not a GitHub tag. `@latest` skips candidates, so name a candidate. `mtpm` finds the release that carries the version and checks that GitHub attests it was built from this repository; there is no key to fetch.
 
-After the first start each mod's log in its [data folder](#data-folders) has a new `start` line and no `not started` line. Market Feed also writes `production-*.tsv`.
+After the first start (not verified in a game) each mod's log in its [data folder](#data-folders) has a new `start` line and no `not started` line. Market Feed also writes `production-*.tsv`.
 
 To remove a mod, run `mtpm remove <id> --file server.toml`. Its data folder stays.
 
@@ -90,7 +91,7 @@ Each login with a saved fleet writes one `fleet resume` line to `fleet-resume.lo
 
 Resuming stops ten minutes after it begins; vehicles not restored stay saved for the next login. If the live account differs from the saved one, that login is neither resumed nor saved. If the same character is connected twice, neither connection is resumed or saved until one leaves.
 
-`resume-all.sh` asks a running server to resume all online players and prints the reply. Run it on the server host with the mod's data folder as its argument (needs `flock` and `python`):
+`resume-all.sh` asks a running server to resume all online players and prints the reply. Run it on the server host with the mod's data folder as its argument (needs `flock` and `python`; not run for this page):
 
 ```sh
 dedicated/resume-all.sh <game-root>/mtmod/data/rafal.fleet-resume
@@ -140,11 +141,11 @@ awk -F'\t' '$1 == "stuck" && ($20 == "" || $20 > 50) {n[int($9/2500+1e4)-1e4 " "
 MT_CARGO_DATA_DIR=<game-root>/mtmod/data/rafal.market-feed python3 dedicated/cargo-api/cargo_http.py
 ```
 
-It listens on `127.0.0.1:8000`. `MT_CARGO_BIND` changes the address; there is no authentication, so expose it only to Market. `MT_CARGO_DATA_DIR` is required. `/cargo/sites` also needs the game's `/config/DedicatedServerConfig.json` and Web API at `MT_WEB_API_URL`. Failed or stale telemetry returns 503.
+It listens on `127.0.0.1:8000`. `MT_CARGO_BIND` changes the address; there is no authentication, so expose it only to Market. `MT_CARGO_DATA_DIR` is required. `/cargo/sites` also needs the game's `/config/DedicatedServerConfig.json` and Web API at `MT_WEB_API_URL` (not verified). Failed or stale telemetry returns 503.
 
 ## Development
 
-Each mod is a folder in `mod/`, named by its id. `mod/shared/` holds the helpers that several of them use. A mod can load only its own files, so `mod/stage.sh` copies the helpers into each mod that needs them; `../mod/build.sh` runs it for a release. All mods of this repository, also the client mod, are [released together](../README.md#releasing-the-mods): one version, one tag and one release.
+Each mod is a folder in `mod/`, named by its id. `mod/shared/` holds the helpers that several of them use. A mod can load only its own files, so `mod/stage.sh` copies the helpers into each mod that needs them; `../mod/build.sh` runs it for a release. All mods of this repository, also the client mod, are [released together](../docs/split-releases.md#releasing-the-mods): one version, one tag and one release.
 
 Run the offline tests from the repository root. They stage the mods, then run each one alone and all together with Lua test doubles, not the game:
 

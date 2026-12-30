@@ -12,7 +12,7 @@ No remote command can disable an installed copy or prevent manual downloads.
    raw 32-byte public key as unpadded base64url in `x`.
 2. Run `python3 updates/sign.py` with OpenSSL 3 (override via `OPENSSL`).
    It increments the revision and sets a 90-day expiry. Renew before expiry.
-3. Run `go test ./internal/release`. Publish `jwks.json` and `jwks.sig` together
+3. Run `go test ./internal/release` (run for this page; `sign.py` was not, as it needs the private key). Publish `jwks.json` and `jwks.sig` together
    in one commit on main. For rotation, also update `mod/update.pub` (standard
    padded base64) and the Actions secret `COMPANION_UPDATE_KEY` before signing
    a new stable release. Revoke a leaked release key immediately.
