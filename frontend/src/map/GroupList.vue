@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { kinds, type Place } from "./poi";
+import { title } from "./search";
 import { X } from "@lucide/vue";
 const props = defineProps<{ places: Place[] }>();
 defineEmits<{ pick: [p: Place]; close: [] }>();
@@ -33,7 +34,7 @@ const groups = computed(() =>
         :key="i"
         @click="$emit('pick', p)"
       >
-        {{ p.name }}
+        {{ title(p) }}
       </button>
     </details>
   </aside>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { cargoTypes, storageLabel } from "./cargo";
 import { kinds, type Place } from "./poi";
+import { title } from "./search";
 defineProps<{
   p: Place;
   selected: boolean;
@@ -18,7 +19,7 @@ defineEmits<{ choose: []; cancel: [] }>();
         ? "Dropped pin · Near " + (p.area || "Jeju")
         : kinds[p.k]?.[0]
     }}</small>
-    <h3>{{ p.name }}</h3>
+    <h3>{{ title(p) }}</h3>
     <p v-if="p.k === 'pin'">
       <small
         >X {{ Math.round(p.x / 100) }} m · Y

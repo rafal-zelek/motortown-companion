@@ -24,6 +24,8 @@ import {
 } from "@lucide/vue";
 import { isTown } from "./map/clusters";
 import GroupList from "./map/GroupList.vue";
+import SearchPanel from "./map/SearchPanel.vue";
+import { findPlaces, title } from "./map/search";
 import { emptyFilter, fits } from "./map/cargo";
 import PoiSelector from "./map/PoiSelector.vue";
 import PlaceCard from "./map/PlaceCard.vue";
@@ -124,14 +126,32 @@ const guidance = computed(() => {
     }
   );
 });
+const category = ref(""),
+  limitResults = ref(20);
+// Distances are taken when the list changes, so rows do not move under a finger.
+const origin = shallowRef<number[]>();
+watch([panel, query, category], () => {
+  origin.value = frame.value?.position_cm;
+  limitResults.value = 20;
+});
+watch(query, (text) => {
+  if (text) category.value = "";
+});
+const towns = pois.filter(isTown);
+const listing = computed(
+  () => !!(query.value || category.value || filtering.value),
+);
 const matches = computed(() =>
-  filtered.value
-    .filter(
-      (p) =>
-        (!filtering.value || !isTown(p)) &&
-        p.name.toLowerCase().includes(query.value.toLowerCase()),
-    )
-    .slice(0, 20),
+  findPlaces(
+    filtering.value ? filtered.value.filter((p) => !isTown(p)) : filtered.value,
+    {
+      query: query.value,
+      kind: category.value,
+      from: origin.value,
+      towns,
+      kindName: (k) => kinds[k][0],
+    },
+  ),
 );
 function draw() {
   dirty = true;
@@ -471,7 +491,7 @@ onUnmounted(() => {
     class="aim-preview"
     v-if="focused && preview.length && !panel && !selected"
   >
-    <strong>{{ preview[0].name }}</strong>
+    <strong>{{ title(preview[0]) }}</strong>
     <span v-if="preview.length > 1"
       >+{{ preview.length - 1 }} nearby · A to browse</span
     >
@@ -573,11 +593,17 @@ onUnmounted(() => {
     @close="dismiss"
     @pick="pick($event, true)"
   />
-  <aside v-if="panel === 'search'">
-    <button class="result" v-for="p in matches" @click="pick(p, true)">
-      {{ p.name }} <small>{{ kinds[p.k][0] }}</small></button
-    ><span v-if="!matches.length">No places found</span>
-  </aside>
+  <SearchPanel
+    v-if="panel === 'search'"
+    :results="matches"
+    :listing="listing"
+    :limit="limitResults"
+    :category="category"
+    :chips="!query"
+    @category="category = $event"
+    @more="limitResults += 20"
+    @pick="pick($event, true)"
+  />
   <div
     v-show="selected && !panel"
     ref="marker"

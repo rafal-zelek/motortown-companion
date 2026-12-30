@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { X } from "@lucide/vue";
+import { distanceText as length } from "../map/search";
 defineProps<{
   tripOnly?: boolean;
   targetLabel?: string;
@@ -18,11 +19,6 @@ defineProps<{
   offline?: boolean;
 }>();
 defineEmits<{ stop: [] }>();
-function length(m: number) {
-  return m >= 1000
-    ? (m / 1000).toFixed(1) + "\u00a0km"
-    : Math.round(m) + "\u00a0m";
-}
 </script>
 <template>
   <article class="drive">
