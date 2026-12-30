@@ -51,9 +51,16 @@ local company = {OwnerPC = pc, OwnerCharacterId = truck.Net_OwnerCharacterId, Gu
     TruckRoutes = {{Guid = G(9), RouteName = str("Coal"), DeliveryPoints = {}}},
     Vehicles = {{VehicleId = 1, VehicleActor = truck, VehicleKey = str("Truck"), DailyStats = {}, VehicleState = 2,
         RoutePointIndex = 1, DestinationLocation = origin, Setting = {RouteGuid = G(9)}}}}
+local map = function(values) return {ForEach = function(_, fn)
+    for k, v in pairs(values) do fn({get = function() return str(k) end}, {get = function() return v end}) end
+end} end
+local site = obj({DeliveryPointGuid = G(6), DeliveryPointFlags = 8,
+    ProductionConfigs = {{ProductionTimeSeconds = 60, ProductionSpeedMultiplier = 1, InputCargos = map({Coal = 2}), InputCargoTypes = map({}),
+        OutputCargos = map({Steel = 1}), OutputCargoTypes = map({})}},
+    Net_ProductionStatuses = {{Progress = 0.5, ProductionSpeedMultiplier = 1, ProductionFlags = 0}}})
 local state = obj({Net_WorldGuid = G(5), PlayerArray = {ps}, Vehicles = {truck, trailer},
     Net_CompanySystem = obj({Server_Companies = {company}}),
-    Net_DeliverySystem = obj({DeliveryPoints = {}, Deliveries = {}})})
+    Net_DeliverySystem = obj({DeliveryPoints = {site}, Deliveries = {}})})
 local broken
 function FindFirstOf() if broken then error(broken) end return state end
 function StaticFindObject()
@@ -126,6 +133,7 @@ for id in pairs(mods) do
 end
 begin("together"); run(FEED, REPAIR, RESUME, STUCK)
 eq(requests, 1, "one request per low-condition episode")
+assert(read(FEED, "production-0.tsv"):find("\t1\t60\tCoal=2\t\tSteel=1\t\t1\n", 1, true))
 assert(read(FEED, "shipping-0.tsv"):find("\tHaul age Co\n", 1, true), "line separators in a company name")
 assert(read(FEED, "drivers-0.tsv"):find("AI · Haul age Co", 1, true), "line separators in a driver name")
 assert(read(FEED, "cargo-rewards.tsv"):match("\t9\n$"))
