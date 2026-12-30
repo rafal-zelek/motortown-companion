@@ -24,7 +24,7 @@ Point an ingress at the service for `/api/market/`. Vite proxies Market to `http
 | --- | --- |
 | `/api/market/dedicated` | Official points, stock and orders plus fresh Cargo production and shipping when present. |
 | `/api/market/regions` | Official town statistics array. |
-| `/api/market/drivers` | Players and fresh exporter telemetry when available. Owner-qualified AI vehicles have composite company/vehicle IDs. |
+| `/api/market/drivers` | Players and fresh exporter telemetry when available. A player without a character id gets an id derived from their account and the API key, which changes with the key. Owner-qualified AI vehicles have composite company/vehicle IDs. |
 | `/api/market/history?kind=overview&id=server&seconds=3600` | The recorded values as series of points. `kind` is overview, poi, order or driver, `seconds` is 900, 3600 (default), 21600 or 86400. An unknown id has no series. Anything else, also another or a repeated parameter, gets 400. |
 | `/api/market/status` | `protocolVersion: 1`, public `serverId`, latest `observedAt` and per-feature `capabilities`. Each of official, production, shipping, players, companyFleet and history reports `available` and `observedAt` (Unix seconds, null until observed). History availability means its database is readable. |
 

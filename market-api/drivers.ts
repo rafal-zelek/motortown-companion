@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHmac, randomBytes, scryptSync } from "node:crypto";
 import { shared } from "./shared.ts";
 import type { Driver, DriverFrame } from "./types.ts";
 
@@ -9,6 +9,14 @@ interface Player {
   location: string;
   vehicle?: {name?: string};
 }
+
+/** Public ids for players without a character id. A Steam ID can be guessed, so a plain hash would reveal it. */
+export function anonymousIds(apiKey: string | undefined) {
+  // The ids are public: scrypt keeps them from being a cheap test for guesses of the API key.
+  const secret = apiKey ? scryptSync(apiKey, "motortown-companion player id", 32) : randomBytes(32);
+  return (player: string) => createHmac("sha256", secret).update(player).digest("hex").slice(0, 24);
+}
+const anonymousId = anonymousIds(process.env.MOTORTOWN_API_KEY);
 
 async function officialPlayers(): Promise<DriverFrame> {
   const response = await fetch(new URL("/player/list", process.env.MOTORTOWN_API_URL), {
@@ -23,7 +31,7 @@ async function officialPlayers(): Promise<DriverFrame> {
     const coords = /X=([-+\d.eE]+)\s+Y=([-+\d.eE]+)/.exec(p.location);
     if (!coords || ![Number(coords[1]), Number(coords[2])].every(Number.isFinite)) continue;
     const id = p.character_guid?.replaceAll("-", "").toUpperCase() ||
-      createHash("sha256").update(String(p.unique_id || p.name)).digest("hex").slice(0,24);
+      anonymousId(String(p.unique_id || p.name));
     drivers.push({id:"player:" + id, kind:"player", name:p.name, x:Number(coords[1]), y:Number(coords[2]), vehicle:p.vehicle?.name});
   }
   return {observedAt: Date.now()/1000, coverage:"players", drivers};
