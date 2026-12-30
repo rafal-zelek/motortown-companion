@@ -83,6 +83,21 @@ def cargo(cargo_dir, temp):
             thread.join()
 
 
+def bad_encoding(temp):
+    """One name that is not UTF-8 must not blank a feed."""
+    import drivers
+    import production
+    import shipping
+
+    now, guid = int(time.time()), "A" * 32
+    (temp / "drivers-0.tsv").write_bytes(b"time\t%d\nactor\tp\tplayer\tA\xffB\t0\t0\t0\t0\t\t\nend\t1\n" % now)
+    (temp / "shipping-0.tsv").write_bytes(b"time\t%d\ncompany\tc\tA\xffB\nend\t1\n" % now)
+    (temp / "production-0.tsv").write_bytes(b"time\t%d\nsite\t%s\t0\nconfig\t%s\t0\t60\tA\xffB=1\t\t\t\nend\t2\n" % (now, guid.encode(), guid.encode()))
+    assert drivers.snapshot(temp)["drivers"][0]["name"] == "A\ufffdB"
+    assert shipping.snapshot(temp)["companies"] == {"c": "A\ufffdB"}
+    assert production.snapshot(temp)["sites"][guid]["configs"][0]["inputs"] == {"A\ufffdB": 1}
+
+
 def cargo_settings(cargo_dir):
     """The export directory has no default."""
     env = {k: v for k, v in os.environ.items() if k != "MT_CARGO_DATA_DIR"}
@@ -147,6 +162,7 @@ def verify():
         mods = stage(fresh("mods"))
         resume = mods / "rafal.fleet-resume"
         cargo(SOURCE / "cargo-api", fresh("state"))
+        bad_encoding(fresh("encoding"))
         cargo_settings(SOURCE / "cargo-api")
         resume_request(fresh("resume"))
         lua(SOURCE / "tests/mod.lua", mods, fresh("mod"))

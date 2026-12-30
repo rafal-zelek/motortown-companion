@@ -6,7 +6,7 @@ from typing import Any
 
 def parse(path: Path) -> dict[str, Any]:
     # Split on "\n" only: names may hold other characters that splitlines() treats as breaks.
-    rows = path.read_text(encoding="utf-8").removesuffix("\n").split("\n")
+    rows = path.read_text(encoding="utf-8", errors="replace").removesuffix("\n").split("\n")
     if not rows or not rows[-1].startswith("end\t"):
         raise ValueError("Incomplete shipping sample")
     observed = int(rows[0].removeprefix("time\t"))

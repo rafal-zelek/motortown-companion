@@ -8,7 +8,7 @@ def cargo(values: str) -> dict[str, int]:
 
 
 def read_sample(path: Path) -> tuple[int, dict[str, Any]]:
-    rows = path.read_text().splitlines()
+    rows = path.read_text(encoding="utf-8", errors="replace").splitlines()
     if len(rows) < 3 or not rows[-1].startswith("end\t"):
         raise ValueError("Incomplete production sample")
     observed = int(rows[0].removeprefix("time\t"))
