@@ -37,6 +37,9 @@ jobs:
     # Never on a self-hosted runner: whoever controls that computer would choose what gets released.
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    permissions:
+      contents: read
+      attestations: read # of the candidate to promote
     outputs:
       source: ${{ steps.candidate.outputs.source || steps.package.outputs.source }}
       digest: ${{ steps.scan.outputs.digest }}
@@ -74,6 +77,7 @@ jobs:
         id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           RC: ${{ inputs.rc }}
         run: bash .github/scripts/candidate.sh
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
