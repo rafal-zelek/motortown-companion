@@ -21,6 +21,18 @@ assert {p.relative_to(stage).as_posix() for p in stage.rglob('*') if p.is_file()
 assert (stage/recipe['entrypoints']['lua']).read_bytes() == (here/'main.lua').read_bytes()
 assert (stage/recipe['entrypoints']['native']).read_bytes() == (here.parent/'dist/MTNav.dll').read_bytes()
 print('Staged Federation payload matches the recipe')
+catalog = json.loads((here.parent/'mtmod-catalog.json').read_text(encoding='utf-8'))
+entry, = (m for m in catalog['mods'] if m['id'] == recipe['mod']['id'])
+version = recipe['mod']['version']
+assert entry['target'] == recipe['mod']['target'] and entry['name'] == recipe['mod']['name']
+assert entry['release'] == dict(version=version, tag='v'+version, asset='mtmod-federation.zip')
+for text in (entry, entry['translations']['pl']):
+    assert len(text['summary']) <= 140 and len(text['description']) <= 8000
+    assert len(text['changes']) <= 10 and all(len(line) <= 120 for line in text['changes'])
+assert len(entry['translations']['pl']['captions']) == len(entry['screenshots'])
+for shot in entry['screenshots']:
+    assert (here.parent/shot['file']).stat().st_size <= 2_000_000 and len(shot['caption']) <= 120
+print('Catalog entry matches the recipe')
 with TemporaryDirectory() as temp:
     exe = Path(temp)/'sample'
     subprocess.run([os.environ.get('CXX','c++'),'-std=c++17',str(here/'tests/snapshot.cpp'),'-o',str(exe)],check=True)
