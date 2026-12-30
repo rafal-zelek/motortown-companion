@@ -141,7 +141,7 @@ func Download(current, version string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return download(current, version, filepath.Join(dir, "MotorTownCompanion", "sigstore"), verifyAsset)
+	return download(current, version, filepath.Join(dir, "MotorTownCompanion", "sigstore"), client.VerifyAsset)
 }
 
 func download(current, version, dir string, verify verifier) ([]byte, error) {

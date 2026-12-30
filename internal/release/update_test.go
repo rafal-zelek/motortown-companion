@@ -23,11 +23,11 @@ func (fn roundtrip) RoundTrip(r *http.Request) (*http.Response, error) { return 
 // claims stands for an attestation. Federation tests the check of real ones;
 // here a bundle is accepted if all its claims are what the updater asks for.
 type claims struct {
-	Origin origin
+	Origin client.AssetOrigin
 	SHA256 string
 }
 
-func fakeVerify(_ context.Context, _ string, bundle []byte, sha256 string, from origin) error {
+func fakeVerify(_ context.Context, _ string, bundle []byte, sha256 string, from client.AssetOrigin) error {
 	var c claims
 	if err := json.Unmarshal(bundle, &c); err != nil || c.Origin != from || c.SHA256 != sha256 {
 		return &client.Error{Kind: client.KindAttestationInvalid, Err: fmt.Errorf("%+v is not %+v of %s", c, from, sha256)}
@@ -69,7 +69,7 @@ func serve(t *testing.T) *fakeReleases {
 }
 
 func (f *fakeReleases) publish(version, data string, change func(*claims)) {
-	c := claims{Origin: origin{"1508953090", "39090390", ".github/workflows/publish.yml", "refs/tags/" + version}, SHA256: digest(data)}
+	c := claims{Origin: client.AssetOrigin{RepositoryID: "1508953090", OwnerID: "39090390", Workflow: ".github/workflows/publish.yml", Ref: "refs/tags/" + version}, SHA256: digest(data)}
 	if change != nil {
 		change(&c)
 	}
@@ -124,7 +124,7 @@ func TestDownload(t *testing.T) {
 	refused("tampered EXE", client.KindAttestationInvalid, "Could not verify the update", fakeVerify)
 
 	f.publish(version, data, nil)
-	refused("no Sigstore keys", client.KindOffline, "Could not verify the update: Sigstore", func(context.Context, string, []byte, string, origin) error {
+	refused("no Sigstore keys", client.KindOffline, "Could not verify the update: Sigstore", func(context.Context, string, []byte, string, client.AssetOrigin) error {
 		return &client.Error{Kind: client.KindOffline}
 	})
 	delete(f.files, base+version+"/"+attestation)

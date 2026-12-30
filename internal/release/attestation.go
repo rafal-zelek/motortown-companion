@@ -2,7 +2,6 @@ package release
 
 import (
 	"context"
-	"errors"
 
 	"github.com/rafal-zelek/motortown-mod-federation/client"
 )
@@ -15,27 +14,14 @@ const (
 	workflow     = ".github/workflows/publish.yml"
 )
 
-// origin is the workflow run that must have attested a file. The ref binds the
-// file to one version: publish.yml runs at the tag of the release.
-type origin struct {
-	RepositoryID, OwnerID, Workflow, Ref string
+// originOf binds an update to one version: publish.yml runs at the tag of the
+// release.
+func originOf(version string) client.AssetOrigin {
+	return client.AssetOrigin{RepositoryID: repositoryID, OwnerID: ownerID, Workflow: workflow, Ref: "refs/tags/" + version}
 }
 
-func originOf(version string) origin {
-	return origin{repositoryID, ownerID, workflow, "refs/tags/" + version}
-}
-
-// verifier checks that GitHub attested the file with this SHA-256 for the
-// origin. dir keeps the Sigstore trusted root between updates. Its errors are
-// those of Federation's client package.
-type verifier func(ctx context.Context, dir string, bundle []byte, sha256 string, from origin) error
-
-// verifyAsset refuses every file, because the pinned Federation does not export
-// its verifier for files that are not mods. An update is never installed
-// unverified.
-func verifyAsset(context.Context, string, []byte, string, origin) error {
-	return &client.Error{Kind: client.KindFailed, Err: errors.New("this build cannot check attestations")}
-}
+// verifier is client.VerifyAsset, replaced by tests.
+type verifier func(ctx context.Context, dir string, bundle []byte, sha256 string, origin client.AssetOrigin) error
 
 // Problem is what the user reads when Download fails. No failure can be waived.
 func Problem(err error) string {

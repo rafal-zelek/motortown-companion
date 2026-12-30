@@ -58,8 +58,6 @@ The launcher downloads the attestation and the EXE from the release, and install
 
 It cannot skip a failed check. Sigstore's keys are refreshed at each update and kept in `%APPDATA%\MotorTownCompanion\sigstore`, so an old copy still updates after Sigstore changes them. Without access to `tuf-repo-cdn.sigstore.dev` it uses the last known ones.
 
-**Not available in this build:** the pinned Federation version does not export its verifier for files that are not mods, so the launcher finds updates but refuses to install any.
-
 The attestation proves that `publish.yml` released the file under that tag, not that GitHub compiled it: `CI_RUNNER` builds the EXE.
 
 There is no revocation list. To withdraw a bad release, delete it on GitHub, and launchers no longer find it. A launcher that already installed it keeps it until a higher version is out.
@@ -74,7 +72,7 @@ For a new release raise `version` in the recipe, update the catalog that launche
 mtmod catalog --tag v0.2.0
 ```
 
-The catalog on `main` already names `v0.2.0`, so until that stable release exists launchers cannot download GPS Integration.
+Until the release that the catalog on `main` names exists, launchers cannot download GPS Integration.
 
 The owner runs the [workflow](../.github/workflows/mods.yml) on `main` (these commands were not run for this page):
 
