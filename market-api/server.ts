@@ -81,7 +81,7 @@ const server = createServer(async (req, res) => {
         return;
     }
     res.setHeader("Content-Type", "application/json");
-    res.end(JSON.stringify(result));
+    res.end(Buffer.isBuffer(result) ? result : JSON.stringify(result));
   } catch {
     res.writeHead(failureStatus).end(failureMessage);
   }

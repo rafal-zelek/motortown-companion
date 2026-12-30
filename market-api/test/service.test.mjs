@@ -91,9 +91,9 @@ test("legacy endpoints, independent collection, same-id fleets, restart and Carg
   // Check storage directly before making any request to Market.
   const reader = new DatabaseSync(database, {readOnly:true});
   t.after(()=>reader.close());
-  for (let i=0; i<100 && !reader.prepare("SELECT 1 FROM frames WHERE kind='driver'").get(); ++i) await delay(25);
-  assert.ok(reader.prepare("SELECT 1 FROM frames WHERE kind='driver'").get());
-  assert.ok(reader.prepare("SELECT 1 FROM frames WHERE kind='poi'").get());
+  for (let i=0; i<100 && !reader.prepare("SELECT 1 FROM entities WHERE kind='driver'").get(); ++i) await delay(25);
+  assert.ok(reader.prepare("SELECT 1 FROM entities WHERE kind='driver'").get());
+  assert.ok(reader.prepare("SELECT 1 FROM entities WHERE kind='poi'").get());
 
   async function get(path) {
     const response = await fetch(base+path,{headers:{Origin:"https://frontend.example"}});
@@ -147,7 +147,7 @@ test("legacy endpoints, independent collection, same-id fleets, restart and Carg
   assert.equal(before,cargoHeaders.length);
   await stop();
   officialOK = true;
-  const marketRows = () => reader.prepare("SELECT kind,shard,at,hex(payload) AS payload FROM frames WHERE source='market' ORDER BY kind,shard,at").all();
+  const marketRows = () => reader.prepare("SELECT * FROM entities WHERE source='market' ORDER BY n").all();
   const initialRows = marketRows();
   const waiting = new Promise(resolve => { onPending = resolve; });
   base = await start(false);
@@ -164,20 +164,14 @@ test("legacy endpoints, independent collection, same-id fleets, restart and Carg
   assert.ok(!logs.includes(key));
 });
 
-test("a legacy SQLite database keeps its rows and is bound to one server on adoption", async () => {
+test("a database is bound to one server", async () => {
   const temp = await mkdtemp(join(tmpdir(), "market-db-"));
-  const path = join(temp,"legacy.sqlite");
+  const path = join(temp,"history.sqlite");
   const {MarketHistory} = await import("../history.ts");
   const originalId = process.env.MOTORTOWN_SERVER_ID;
   try {
-    const legacy = new DatabaseSync(path);
-    legacy.exec("CREATE TABLE frames(kind TEXT NOT NULL, shard INTEGER NOT NULL, at INTEGER NOT NULL, source TEXT NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(kind,shard,at,source)) WITHOUT ROWID");
-    legacy.prepare("INSERT INTO frames VALUES ('overview',0,12345,'legacy',X'00')").run();
-    legacy.close();
     process.env.MOTORTOWN_SERVER_ID = "fixture-a";
-    const first = new MarketHistory(path);
-    assert.equal(first.latest(),12345);
-    first.close();
+    new MarketHistory(path).close();
     process.env.MOTORTOWN_SERVER_ID = "fixture-b";
     assert.throws(()=> new MarketHistory(path), /another server/);
   } finally {

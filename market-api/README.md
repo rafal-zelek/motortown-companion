@@ -25,17 +25,19 @@ Point an ingress at the service for `/api/market/`. Vite proxies Market to `http
 | `/api/market/dedicated` | Official points, stock and orders plus fresh Cargo production and shipping when present. |
 | `/api/market/regions` | Official town statistics array. |
 | `/api/market/drivers` | Players and fresh exporter telemetry when available. Owner-qualified AI vehicles have composite company/vehicle IDs. |
-| `/api/market/history?kind=overview&id=server&seconds=3600` | Compressed SQLite samples decoded to metric series. Supported kinds are overview, poi, route, order and driver. Window is 60–86400 seconds. |
+| `/api/market/history?kind=overview&id=server&seconds=3600` | The recorded values as series of points. `kind` is overview, poi, order or driver, `seconds` is 900, 3600 (default), 21600 or 86400. An unknown id has no series. Anything else, also another or a repeated parameter, gets 400. |
 | `/api/market/status` | `protocolVersion: 1`, public `serverId`, latest `observedAt` and per-feature `capabilities`. Each of official, production, shipping, players, companyFleet and history reports `available` and `observedAt` (Unix seconds, null until observed). History availability means its database is readable. |
 
 All responses identify the server in `X-Market-Server-Id`. Official snapshot timestamps remain milliseconds in the legacy payload. An unavailable source retains its previous status observation time in the running process. History uses each source’s recorded time.
 
 ## Storage and cutover
 
-One writer per server and database. Stop the Vite collector before starting this process on its file. Stop the new writer before rollback. Retain the same server ID, official URL (when used as identity), data directory and DB path. The collector samples on startup and every 30 seconds, including when there are no HTTP clients. Its rolling window is 24 hours.
+One writer per server and database. Retain the same server ID, official URL (when used as identity), data directory and DB path. The collector samples on startup and every 30 seconds, including when there are no HTTP clients. Its rolling window is 24 hours.
 
-The existing frames table, primary key, index, compressed row layout, WAL mode and default path are compatible with the Vite collector. The first standalone start records the server identity in a separate table. Existing Vite files carry no identity, so verify their association before first use. Later attempts to use that file for another identity fail at startup. For k3s use one replica with a single persistent writable directory (including SQLite WAL and SHM files) and stop-before-start rollout.
+History keeps the values that the charts show, not positions. Each row is a run: the values of one site, job or vehicle from one sample to another without a change or a missed sample. The key starts with the entity, so a chart reads only its own rows, however much else is stored. The 24-hour chart gets one value for every two minutes, the shorter ones get every sample; `intervalSeconds` in the answer says which. An answer is reused for 30 seconds. Old rows free their pages for new ones, so the file stops growing after a day. A file with another layout is emptied at startup and fills again.
+
+The first start records the server identity. Later attempts to use that file for another identity fail at startup. For k3s use one replica with a single persistent writable directory (including SQLite WAL and SHM files) and stop-before-start rollout.
 
 ## Build and verification
 
-Run `npm test` with Node 24+. Build the image from the repository root with `docker build -t motortown-market-api market-api`. To publish an approved release, tag and push the verified image as `ghcr.io/rafal-zelek/motortown-market-api:<version>`. The container runs as the Node user (UID 1000). Mount a writable directory and set `MOTORTOWN_HISTORY_DB` to a file on that volume.
+Run `npm test` with Node 24+. `node bench/history.mjs` records a synthetic day of 408 sites and 783 jobs and measures the writer, the reads, and `/dedicated` while 50 clients read histories. Build the image from the repository root with `docker build -t motortown-market-api market-api`. To publish an approved release, tag and push the verified image as `ghcr.io/rafal-zelek/motortown-market-api:<version>`. The container runs as the Node user (UID 1000). Mount a writable directory and set `MOTORTOWN_HISTORY_DB` to a file on that volume.
