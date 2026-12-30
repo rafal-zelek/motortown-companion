@@ -86,6 +86,8 @@ export function blockerTextKeys(b: Blocker): [Key, Key] {
     unscanned: "bl.noscan",
     interrupted: "bl.interrupted",
   } as const;
+  if (b.kind === "downloadFailed" && b.missing)
+    return ["bl.missing.h", "bl.missing.p"];
   // Mods may name no tested versions of the game, only its programs.
   if (b.kind === "unknownBuild" && !b.testedBuilds.length)
     return ["bl.build.h", "bl.build.untested"];

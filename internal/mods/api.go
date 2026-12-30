@@ -218,6 +218,7 @@ type blockerView struct {
 	Total        *int         `json:"total,omitempty"`
 	Detections   *[]detection `json:"detections,omitempty"`
 	ReportURL    string       `json:"reportUrl,omitempty"`
+	Missing      bool         `json:"missing,omitempty"`
 	ModID        *string      `json:"modId,omitempty"`
 }
 

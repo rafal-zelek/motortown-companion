@@ -373,6 +373,14 @@ export const strings = {
     en: "GitHub didn’t send the whole file. Nothing was changed.",
     pl: "GitHub nie przesłał całego pliku. Nic nie zostało zmienione.",
   },
+  "bl.missing.h": {
+    en: "This version isn’t on GitHub",
+    pl: "Tej wersji nie ma na GitHubie",
+  },
+  "bl.missing.p": {
+    en: "GitHub has no file to download for it. The author may not have published it yet, or has removed it. Nothing was changed.",
+    pl: "GitHub nie ma pliku do pobrania. Autor mógł jej jeszcze nie opublikować albo ją usunął. Nic nie zostało zmienione.",
+  },
   "bl.vt.h": {
     en: "{n} of {m} scanners flag this file",
     pl: "{n} z {m} skanerów zgłasza problem z tym plikiem",
