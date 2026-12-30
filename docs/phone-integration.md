@@ -51,7 +51,7 @@ Federation, which describes [the API](https://github.com/rafal-zelek/motortown-m
 
 ## GPS Integration
 
-The catalog on `main` points to the mod release `v0.2.0`, which is not published: **Install** currently ends with a download error (HTTP 404). The behaviour below is from the code and offline tests, not from the game.
+The catalog on `main` points to the mod release `v0.2.0`, which is published; **Install** has not been tried with it. The behaviour below is from the code and offline tests, not from the game.
 
 Local navigation and the route of the game work without a mod. A waypoint in the
 game needs `rafal.gps-integration`. It writes to
@@ -73,9 +73,9 @@ Companion about it once a second:
 ## Updates
 
 The launcher follows GitHub's `releases/latest` link on startup. It must lead to a
-release of the app, `v1.0.0` or later; releases of the mods are never marked as latest. Review the notes
+release of the app, `v1.0.0` or later; the launcher ignores releases of the mods. Review the notes
 and choose **Update** to download, verify and restart. **Later** keeps the current
-version. No stable release exists yet, so it reports "No stable release found." No account is required. A failed check leaves the map usable.
+version. No stable app release exists yet, so it reports "No stable release found." No account is required. A failed check leaves the map usable.
 
 The launcher installs the EXE only if [GitHub attests it](split-releases.md#what-the-updater-checks)
 for this repository and that version. Otherwise it says "Could not verify the update" with the

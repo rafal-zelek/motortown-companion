@@ -13,7 +13,7 @@ A second-screen GPS for [Motor Town: Behind The Wheel](https://store.steampowere
 ## Current state (30 December 2026)
 
 - **App:** no stable release. The only published EXE, [v1.0.0-rc.1](https://github.com/rafal-zelek/motortown-companion/releases/tag/v1.0.0-rc.1), is older than this README: it has no Mods screen and has its own game-integration installer. For what is described here, [build from source](#build-from-source).
-- **Mods:** candidates only; the newest is [v0.2.0-rc.2](https://github.com/rafal-zelek/motortown-companion/releases/tag/v0.2.0-rc.2) (five mods, version `1.1.0-rc.2`). The launcher's catalog points to the final `v0.2.0`, which is not published, so **Install** on GPS Integration stops with "This version isn't on GitHub" (HTTP 404). [Server operators](dedicated/README.md) can install the candidate by version.
+- **Mods:** [v0.2.0](https://github.com/rafal-zelek/motortown-companion/releases/tag/v0.2.0) (five mods, version `1.1.0`). **Install** on GPS Integration in the launcher uses it; that has not been tried with this release. [Server operators](dedicated/README.md) install the others by version.
 
 ## What you need
 
