@@ -1,6 +1,7 @@
 -- Only server-side actor state; route jobs and vehicle ownership are not manifests.
 local _, root = require("Context")()
 local log = require("Log")
+local export = require("Export")
 local World = require("World")
 local valid, clean = World.valid, World.clean
 local base = root .. "/drivers-"
@@ -105,10 +106,8 @@ local function read()
     World.humanPlayers(state, function(ps) player(rows,ps,origin,trailers,humanDrivers) end)
     companyDrivers(rows, state, origin, trailers, humanDrivers)
     revision = revision + 1
-    log.export("drivers", function()
-        log.write(base .. revision%2 .. ".tsv", "w", "time\t", os.time(), "\n",
-            #rows > 0 and table.concat(rows,"\n") .. "\n" or "", "end\t", #rows, "\n")
-    end)
+    export.file("drivers", base .. revision%2 .. ".tsv", "time\t", os.time(), "\n",
+        #rows > 0 and table.concat(rows,"\n") .. "\n" or "", "end\t", #rows, "\n")
 end
 
 return function()

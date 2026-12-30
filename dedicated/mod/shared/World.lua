@@ -1,4 +1,4 @@
--- Read-only helpers over game objects, shared by the features.
+-- Read-only helpers over game objects, shared by the mods.
 local World = {}
 
 function World.valid(obj) return obj and obj:IsValid() end

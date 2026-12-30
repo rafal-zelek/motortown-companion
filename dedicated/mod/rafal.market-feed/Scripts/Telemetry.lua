@@ -1,6 +1,7 @@
--- Production, shipping and cargo-reward exports. Gated by features.telemetry.
+-- Production, shipping and cargo-reward exports.
 local _, root = require("Context")()
 local log = require("Log")
+local export = require("Export")
 local World = require("World")
 local guid = World.guid
 local dir = root .. "/"
@@ -43,7 +44,7 @@ local function recordReward(_, param)
         if entry.bShowMoney then amounts[#amounts+1] = tostring(entry.Money) end
     end
     if #amounts == 0 then return end
-    log.export("cargo rewards", function() appendReward(os.time() .. "\t" .. table.concat(amounts, ",") .. "\n") end)
+    export.attempt("cargo rewards", function() appendReward(os.time() .. "\t" .. table.concat(amounts, ",") .. "\n") end)
 end
 
 local function pointGuid(actor, fallback)
@@ -85,10 +86,8 @@ local function shipping(state, system)
             end
         end
     end
-    log.export("shipping", function()
-        log.write(dir .. "shipping-" .. (epoch%2) .. ".tsv", "w",
-            "time\t", os.time(), "\n", table.concat(rows,"\n"), "\nend\t", epoch, "\n")
-    end)
+    export.file("shipping", dir .. "shipping-" .. (epoch%2) .. ".tsv",
+        "time\t", os.time(), "\n", table.concat(rows,"\n"), "\nend\t", epoch, "\n")
 end
 
 local function production(system)
@@ -109,10 +108,8 @@ local function production(system)
             end
         end
     end
-    log.export("production", function()
-        log.write(dir .. "production-" .. (epoch%2) .. ".tsv", "w",
-            "time\t", os.time(), "\n", table.concat(rows,"\n"), "\nend\t", epoch, "\n")
-    end)
+    export.file("production", dir .. "production-" .. (epoch%2) .. ".tsv",
+        "time\t", os.time(), "\n", table.concat(rows,"\n"), "\nend\t", epoch, "\n")
 end
 
 local function read()
@@ -125,11 +122,9 @@ local function read()
     log.guarded("shipping sample", shipping, state, system)
 end
 
-local function start()
+return function()
     LoopInGameThreadWithDelay(10000, function() log.guarded("telemetry", read) end)
     local registered, reason = pcall(RegisterHook, "/Script/MotorTown.MotorTownPlayerController:ClientGiveReward",
         function(pc, reward) log.guarded("cargo reward", recordReward, pc, reward) end)
     log.note(registered and "cargo reward observer registered" or reason)
 end
-
-return {start=start}

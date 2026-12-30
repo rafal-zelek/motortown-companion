@@ -1,4 +1,4 @@
-# Both mods of this repository are released together: one version, one tag and
+# The mods of this repository are released together: one version, one tag and
 # one mtmod-federation.zip with a package for each. mod/build.sh makes the input.
 # The application's tags are v1.0.0 and up, so mod releases are tagged v0.Y.Z;
 # the tag numbers the release line, not this version.
@@ -6,8 +6,8 @@ version = "1.1.0"
 repository = "rafal-zelek/motortown-companion"
 
 [[mods]]
-id = "rafal.companion-server"
-name = "Companion Server"
+id = "rafal.market-feed"
+name = "Market Feed"
 target = "dedicated"
 license = "MIT"
 
@@ -18,19 +18,52 @@ mod_loader = "1.x"
 [mods.entrypoints]
 lua = "Scripts/main.lua"
 
-[mods.features]
-resume = { type = "boolean", default = false }
-auto_repair = { type = "boolean", default = false }
-telemetry = { type = "boolean", default = true }
-stuck_log = { type = "boolean", default = false }
+[[mods]]
+id = "rafal.fleet-repair"
+name = "Fleet Repair"
+target = "dedicated"
+license = "MIT"
 
-[mods.config.auto_repair]
+[mods.compatibility]
+game_builds = ["0.7.21-B1194"]
+mod_loader = "1.x"
+
+[mods.entrypoints]
+lua = "Scripts/main.lua"
+
+[mods.config]
 threshold = { type = "number", default = 0.10, min = 0, max = 1 }
 
-[mods.config.resume]
+[[mods]]
+id = "rafal.fleet-resume"
+name = "Fleet Resume"
+target = "dedicated"
+license = "MIT"
+
+[mods.compatibility]
+game_builds = ["0.7.21-B1194"]
+mod_loader = "1.x"
+
+[mods.entrypoints]
+lua = "Scripts/main.lua"
+
+[mods.config]
 checkpoint_interval = { type = "integer", default = 5, min = 5, max = 300 }
 
-[mods.config.stuck_log]
+[[mods]]
+id = "rafal.stuck-log"
+name = "Stuck Log"
+target = "dedicated"
+license = "MIT"
+
+[mods.compatibility]
+game_builds = ["0.7.21-B1194"]
+mod_loader = "1.x"
+
+[mods.entrypoints]
+lua = "Scripts/main.lua"
+
+[mods.config]
 interval_seconds = { type = "integer", default = 3, min = 1, max = 60 }
 window_seconds = { type = "integer", default = 45, min = 10, max = 600 }
 radius_m = { type = "number", default = 3, min = 0.5, max = 50 }

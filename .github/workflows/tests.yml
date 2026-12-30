@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Test the dedicated mod and Cargo service
+      - name: Test the dedicated mods and Cargo service
         run: |
           python3 -m venv "$RUNNER_TEMP/mod-tests"
           source "$RUNNER_TEMP/mod-tests/bin/activate"

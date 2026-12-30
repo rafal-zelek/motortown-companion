@@ -136,8 +136,8 @@ class CargoAPI(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    # The mod's data directory: <game-root>/mtmod/data/<mod-id>.
+    # Market Feed's data directory.
     data_dir = os.getenv("MT_CARGO_DATA_DIR")
     if not data_dir:
-        sys.exit("MT_CARGO_DATA_DIR is required: the mod's data directory <game-root>/mtmod/data/<mod-id>")
+        sys.exit("MT_CARGO_DATA_DIR is required: Market Feed's data directory <game-root>/mtmod/data/rafal.market-feed")
     CargoServer((os.getenv("MT_CARGO_BIND", "127.0.0.1"), 8000), Path(data_dir)).serve_forever()

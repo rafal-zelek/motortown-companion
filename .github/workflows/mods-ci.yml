@@ -1,7 +1,7 @@
 name: Mod build and tests
-# Builds the release input of both mods (creator-release.toml), tests the client
+# Builds the release input of all mods (creator-release.toml), tests the client
 # mod and the Federation host, and packages them as a release would. The
-# dedicated mod's own tests are in tests.yml. Publishes nothing and needs no
+# dedicated mods' own tests are in tests.yml. Publishes nothing and needs no
 # write access, so it also runs for forks.
 on:
   pull_request:

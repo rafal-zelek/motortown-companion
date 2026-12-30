@@ -39,7 +39,7 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 | --- | --- | --- |
 | Companion | Windows GPS and the same Vue map as a static website. Open **Market** for the cargo network. The map and cargo catalog are available offline. | [Server profiles and release files](docs/split-releases.md) |
 | Market API | Public read API over the operator’s official Motor Town Web API, plus a SQLite history collector that runs with the browser closed. | [Run Market API](market-api/README.md) |
-| Companion Server (dedicated server mod) | Optional production and vehicle telemetry, company vehicle repair and fleet recovery. Installed with `mtpm` from MotorTown Mod Federation. | [Install Companion Server](dedicated/README.md) |
+| Market Feed, Fleet Repair, Fleet Resume, Stuck Log (dedicated server mods) | Production and vehicle telemetry, company vehicle repair, fleet recovery and a log of stuck AI trucks. Install the ones you want with `mtpm` from MotorTown Mod Federation. | [Pick the server mods](dedicated/README.md) |
 
 Keep the game API key on the Market host. To serve the website and Market together on Kubernetes, use the [operator deployment guide](deploy/k3s/market/README.md).
 
@@ -94,7 +94,7 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 
 - Set `CI_RUNNER`, `VT_API_KEY` and the Ed25519 PEM secret `COMPANION_UPDATE_KEY`. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
 - Set the separate Ed25519 PEM secret `COMPANION_POLICY_KEY` for [automatic renewal and revocation](updates/README.md). The renewal job requires OpenSSL 3.
-- The two mods are released apart from the application; see [Releasing the mods](#releasing-the-mods).
+- The mods are released apart from the application; see [Releasing the mods](#releasing-the-mods).
 - Update the base version in the frontend package and lockfile, and add its heading in `RELEASE_NOTES.md`.
 - **Build** submits the Windows EXE to standard VirusTotal for reporting. Artifacts remain downloadable if scanning fails, with a warning. Treat the upload as shared.
 - **Pre-release** publishes all three components and their versioned hash manifest after the Windows scan and browser tests pass.
@@ -103,7 +103,7 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 
 ## Releasing the mods
 
-[`creator-release.toml`](creator-release.toml) holds both mods: [Companion Server](dedicated/README.md) (`rafal.companion-server`, dedicated server) and GPS Integration (`rafal.gps-integration`, game client). They share one version, one tag and one `mtmod-federation.zip`. Mod tags are `v0.Y.Z`, application tags `v1.0.0` and up. The tag numbers the release line, so it differs from the mods' version.
+[`creator-release.toml`](creator-release.toml) holds all mods: the [dedicated server mods](dedicated/README.md) `rafal.market-feed`, `rafal.fleet-repair`, `rafal.fleet-resume` and `rafal.stuck-log`, and GPS Integration (`rafal.gps-integration`, game client). They share one version, one tag and one `mtmod-federation.zip`. Mod tags are `v0.Y.Z`, application tags `v1.0.0` and up. The tag numbers the release line, so it differs from the mods' version.
 
 For a new release raise `version` in the recipe, then update the catalog that launchers read, with the tag the release will get, and commit both:
 

@@ -1,7 +1,6 @@
 -- Where AI company trucks stop making progress. Observation only: this file reads
 -- game objects and appends to stuck-events.tsv; it calls nothing that changes the game.
--- Independent of telemetry: its own timer, gated only by features.stuck_log.
-local context, root = require("Context")()
+local config, root = require("Context")()
 local log = require("Log")
 local World = require("World")
 local valid, clean = World.valid, World.clean
@@ -249,20 +248,18 @@ local function tick()
 end
 
 local function between(name, low, high, whole)
-    local value = context.config.stuck_log[name]
+    local value = config[name]
     assert(type(value) == "number" and value >= low and value <= high and (not whole or value == math.floor(value)),
-        "stuck_log." .. name .. " must be a " .. (whole and "whole " or "") .. "number between " .. low .. " and " .. high)
+        name .. " must be a " .. (whole and "whole " or "") .. "number between " .. low .. " and " .. high)
     return value
 end
 
-local function start()
+return function()
     interval = between("interval_seconds", 1, 60, true)
     window = between("window_seconds", 10, 600, true)
     radius = between("radius_m", 0.5, 50)
-    assert(window >= 3 * interval, "stuck_log.window_seconds must be at least three intervals")
+    assert(window >= 3 * interval, "window_seconds must be at least three intervals")
     session = os.time()
-    log.note(string.format("stuck log enabled interval=%ds window=%ds radius=%.6gm", interval, window, radius))
+    log.note(string.format("stuck log interval=%ds window=%ds radius=%.6gm", interval, window, radius))
     LoopInGameThreadWithDelay(math.floor(interval * 1000), function() log.guarded("stuck log", tick) end)
 end
-
-return {start=start}
