@@ -674,6 +674,20 @@ func TestBlockersToTryAgain(t *testing.T) {
 	}
 }
 
+// A catalog can name a release that is not published, which is no broken
+// download.
+func TestMissingRelease(t *testing.T) {
+	for status, missing := range map[int]bool{404: true, 502: false} {
+		e := setup(t)
+		e.add()
+		e.stops = []error{&client.Error{Kind: client.KindDownloadFailed, HTTPStatus: status}}
+		op := e.finish(e.start(actionInstall, lights), opBlocked)
+		if op.Blocker.Kind != "downloadFailed" || op.Blocker.Missing != missing {
+			t.Fatalf("%d: %+v", status, op.Blocker)
+		}
+	}
+}
+
 func TestGameRunning(t *testing.T) {
 	running := client.Blocker{Kind: client.KindGameRunning}
 	for _, do := range []action{actionInstall, actionRemove, actionRepair} {
