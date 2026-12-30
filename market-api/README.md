@@ -28,6 +28,8 @@ Point an ingress at the service for `/api/market/`. Vite proxies Market to `http
 | `/api/market/history?kind=overview&id=server&seconds=3600` | The recorded values as series of points. `kind` is overview, poi, order or driver, `seconds` is 900, 3600 (default), 21600 or 86400. An unknown id has no series. Anything else, also another or a repeated parameter, gets 400. |
 | `/api/market/status` | `protocolVersion: 1`, public `serverId`, latest `observedAt` and per-feature `capabilities`. Each of official, production, shipping, players, companyFleet and history reports `available` and `observedAt` (Unix seconds, null until observed). History availability means its database is readable. |
 
+However many visitors read, the game server and the Cargo service get one request at a time per source: a result is shared for 5 seconds (`dedicated`), 2 seconds (`drivers`) or 30 seconds (`regions`), a failure for 5 seconds. `history` and `status` ask nobody.
+
 All responses identify the server in `X-Market-Server-Id`. Official snapshot timestamps remain milliseconds in the legacy payload. An unavailable source retains its previous status observation time in the running process. History uses each source’s recorded time.
 
 ## Storage and cutover

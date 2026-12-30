@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { shared } from "./shared.ts";
 import type { Driver, DriverFrame } from "./types.ts";
 
 interface Player {
@@ -101,30 +102,24 @@ async function sampleDrivers(): Promise<DriverFrame> {
 }
 
 export function driverFeed() {
-  let cached: DriverFrame | undefined;
-  let sampledAt = 0;
-  let pending: Promise<DriverFrame> | undefined;
-  return async () => {
-    if (cached && Date.now() - sampledAt < 2000 && freshCargoFrame(cached)) return cached;
-    pending ??= sampleDrivers().then(frame => {
-      if (frame.coverage === "players" && cached) {
-        const elapsed = frame.observedAt - cached.observedAt;
-        const previous = new Map(cached.drivers.map(d=>[d.id,d]));
-        for (const d of frame.drivers) {
-          const last = previous.get(d.id);
-          if (d.heading !== undefined || d.speedKmh !== undefined || !last || elapsed < 1 || elapsed > 10 || last.vehicle !== d.vehicle) continue;
-          const dx = d.x-last.x, dy = d.y-last.y;
-          const distance = Math.hypot(dx,dy);
-          const kmh = distance * 0.036 / elapsed;
-          if (kmh > 350) continue; // Teleports do not establish a driving direction.
-          d.speedKmh = kmh;
-          if (distance > 50) d.heading = Math.atan2(dy,dx)*180/Math.PI;
-        }
+  let last: DriverFrame | undefined;
+  async function sample() {
+    const frame = await sampleDrivers();
+    if (frame.coverage === "players" && last) {
+      const elapsed = frame.observedAt - last.observedAt;
+      const previous = new Map(last.drivers.map(d=>[d.id,d]));
+      for (const d of frame.drivers) {
+        const before = previous.get(d.id);
+        if (d.heading !== undefined || d.speedKmh !== undefined || !before || elapsed < 1 || elapsed > 10 || before.vehicle !== d.vehicle) continue;
+        const dx = d.x-before.x, dy = d.y-before.y;
+        const distance = Math.hypot(dx,dy);
+        const kmh = distance * 0.036 / elapsed;
+        if (kmh > 350) continue; // Teleports do not establish a driving direction.
+        d.speedKmh = kmh;
+        if (distance > 50) d.heading = Math.atan2(dy,dx)*180/Math.PI;
       }
-      cached = frame;
-      sampledAt = Date.now();
-      return frame;
-    }).finally(() => { pending = undefined; });
-    return pending;
-  };
+    }
+    return last = frame;
+  }
+  return shared(sample, (frame, age) => age < 2000 && freshCargoFrame(frame));
 }
