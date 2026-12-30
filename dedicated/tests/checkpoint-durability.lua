@@ -22,7 +22,7 @@ local function write(name, data) local f = assert(open(temp .. name, "wb")); f:w
 
 -- Declared setting: exercise the bounds and default written in creator-release.toml.
 local toml = assert(open("../creator-release.toml", "r")):read("a")
-local default, min, max = toml:match('%[config%.resume%]%s*checkpoint_interval = { type = "integer", default = (%d+), min = (%d+), max = (%d+) }')
+local default, min, max = toml:match('%[mods%.config%.resume%]%s*checkpoint_interval = { type = "integer", default = (%d+), min = (%d+), max = (%d+) }')
 default, min, max = tonumber(default), tonumber(min), tonumber(max)
 local function configure(interval)
     mtmod_context = {features = {resume = true}, config = {resume = {checkpoint_interval = interval}}, data_root = arg[1]}

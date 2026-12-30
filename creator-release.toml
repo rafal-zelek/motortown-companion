@@ -1,29 +1,57 @@
-[mod]
+# Both mods of this repository are released together: one version, one tag and
+# one mtmod-federation.zip with a package for each. mod/build.sh makes the input.
+# The application's tags are v1.0.0 and up, so mod releases are tagged v0.Y.Z;
+# the tag numbers the release line, not this version.
+version = "1.1.0"
+repository = "rafal-zelek/motortown-companion"
+
+[[mods]]
 id = "rafal.companion-server"
 name = "Companion Server"
 target = "dedicated"
-version = "1.0.0"
+license = "MIT"
 
-[compatibility]
+[mods.compatibility]
 game_builds = ["0.7.21-B1194"]
 mod_loader = "1.x"
 
-[entrypoints]
+[mods.entrypoints]
 lua = "Scripts/main.lua"
 
-[features]
+[mods.features]
 resume = { type = "boolean", default = false }
 auto_repair = { type = "boolean", default = false }
 telemetry = { type = "boolean", default = true }
 stuck_log = { type = "boolean", default = false }
 
-[config.auto_repair]
+[mods.config.auto_repair]
 threshold = { type = "number", default = 0.10, min = 0, max = 1 }
 
-[config.resume]
+[mods.config.resume]
 checkpoint_interval = { type = "integer", default = 5, min = 5, max = 300 }
 
-[config.stuck_log]
+[mods.config.stuck_log]
 interval_seconds = { type = "integer", default = 3, min = 1, max = 60 }
 window_seconds = { type = "integer", default = 45, min = 10, max = 600 }
 radius_m = { type = "number", default = 3, min = 0.5, max = 50 }
+
+[[mods]]
+id = "rafal.gps-integration"
+name = "GPS Integration"
+target = "client"
+license = "MIT"
+replaces = ["MTGPS"]
+
+[mods.compatibility]
+# mtmod_context.native_path needs host 1.1.0.
+mod_loader = ">=1.1.0 <2.0.0"
+# MotorTown-Win64-Shipping.exe of Steam builds 27589408 and 27623177, the builds
+# in mod/src/game_profile.hpp. MTNav.dll does nothing on any other build.
+client_exes = [
+    "61874400cacab743400d21cdc7f20afc8f8161a3ebff1a76e75550a14680acb6",
+    "692521dc247bbfe3a18f2a4ba285a4879b65f37e141e98120769f48937eaa478",
+]
+
+[mods.entrypoints]
+lua = "Scripts/main.lua"
+native = "native/MTNav.dll"

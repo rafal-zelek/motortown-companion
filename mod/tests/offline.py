@@ -5,7 +5,7 @@
 """Run with uv run tests/offline.py from mod/ after build.sh. No game required."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import json, os, subprocess, tomllib
+import json, os, re, subprocess, tomllib
 import pefile
 from lupa.lua54 import LuaRuntime
 
@@ -15,17 +15,24 @@ pe = pefile.PE(str(here.parent/'dist/MTNav.dll'))
 assert pe.FILE_HEADER.Machine == 0x8664
 assert {s.name for s in pe.DIRECTORY_ENTRY_EXPORT.symbols} == {b'mt_snapshot', b'mt_place'}
 print('x64 exports OK')
-recipe = tomllib.loads((here/'creator-release.toml').read_text())
-stage = here.parent/'dist/gps-mod'
+release = tomllib.loads((here.parent/'creator-release.toml').read_text())
+mods = {m['id']: m for m in release['mods']}
+assert {p.name for p in (here.parent/'dist/mods').iterdir()} == set(mods)
+recipe = mods['rafal.gps-integration']
+stage = here.parent/'dist/mods'/recipe['id']
+server = here.parent/'dist/mods/rafal.companion-server'
+sources = here.parent/'dedicated/mod/CompanionServer'
+assert {p.relative_to(server).as_posix(): p.read_bytes() for p in server.rglob('*') if p.is_file()} == \
+       {p.relative_to(sources).as_posix(): p.read_bytes() for p in sources.rglob('*') if p.is_file()}
 assert {p.relative_to(stage).as_posix() for p in stage.rglob('*') if p.is_file()} == set(recipe['entrypoints'].values())
 assert (stage/recipe['entrypoints']['lua']).read_bytes() == (here/'main.lua').read_bytes()
 assert (stage/recipe['entrypoints']['native']).read_bytes() == (here.parent/'dist/MTNav.dll').read_bytes()
-print('Staged Federation payload matches the recipe')
+print('Staged Federation payloads match the recipe')
 catalog = json.loads((here.parent/'mtmod-catalog.json').read_text(encoding='utf-8'))
-entry, = (m for m in catalog['mods'] if m['id'] == recipe['mod']['id'])
-version = recipe['mod']['version']
-assert entry['target'] == recipe['mod']['target'] and entry['name'] == recipe['mod']['name']
-assert entry['release'] == dict(version=version, tag='v'+version, asset='mtmod-federation.zip')
+entry, = catalog['mods']
+assert entry['id'] == recipe['id'] and entry['target'] == recipe['target'] and entry['name'] == recipe['name']
+assert entry['release']['version'] == release['version'] and entry['release']['asset'] == 'mtmod-federation.zip'
+assert re.fullmatch(r'v0\.\d+\.\d+', entry['release']['tag']), 'mod releases are tagged v0.Y.Z'
 for text in (entry, entry['translations']['pl']):
     assert len(text['summary']) <= 140 and len(text['description']) <= 8000
     assert len(text['changes']) <= 10 and all(len(line) <= 120 for line in text['changes'])
@@ -43,9 +50,9 @@ with TemporaryDirectory() as temp:
     assert r['native_m']==10 and r['node_ids']==[-1,42,-1] and r['points_cm'][1]==[300,400,-100]
     print('Route ABI and length checks OK')
     game = Path(temp)/'Steam Library/Motor Town'
-    folder = game/'mtmod/data'/recipe['mod']['id']
+    folder = game/'mtmod/data'/recipe['id']
     folder.mkdir(parents=True)
-    library = game/'mtmod/mods'/recipe['mod']['id']/recipe['entrypoints']['native']
+    library = game/'mtmod/mods'/recipe['id']/recipe['entrypoints']['native']
     lua=LuaRuntime()
     lua.globals().folder=folder.as_posix()+'/'
     lua.globals().library=library.as_posix()
