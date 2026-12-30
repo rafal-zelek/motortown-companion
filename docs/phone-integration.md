@@ -77,10 +77,8 @@ release of the app, `v1.0.0` or later; releases of the mods are never marked as 
 and choose **Update** to download, verify and restart. **Later** keeps the current
 version. No stable release exists yet, so it reports "No stable release found." No account is required. A failed check leaves the map usable.
 
-Stable releases include `SHA256SUMS` and `update.sig`. Ed25519 signs the UTF-8
-release tag, one LF and the exact checksum file. The launcher pins the policy root in
-`internal/release/root.pub`. Before and after downloading the EXE it fetches
-the [signed key list and blocked hashes](../updates/README.md) from main.
-A missing, invalid, expired or rolled-back policy stops the update. The update signature is separate from Windows Authenticode.
+The launcher installs the EXE only if [GitHub attests it](split-releases.md#what-the-updater-checks)
+for this repository and that version. Otherwise it says "Could not verify the update" with the
+reason, and the current version keeps running. The attestation is separate from Windows Authenticode.
 The updater keeps the previous executable with a `.previous` suffix and restores
 it if starting the replacement fails. It cannot detect crashes after startup.

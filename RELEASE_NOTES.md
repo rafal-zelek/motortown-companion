@@ -9,7 +9,7 @@
 - Check game, telemetry and route status. Toggle the overlay or scan the phone QR code. Closing the launcher exits Companion.
 - Configure UDP, game GPS and shortcuts in launcher Settings.
 - With GPS Integration installed, the phone asks the game to ignore background gamepad input while active and restores the previous Slate setting when released. Restart the game after updating the mod. Some controller inputs may still reach the game.
-- Review stable GitHub updates before downloading. Companion verifies the signed version and checksum before restarting.
+- Review stable GitHub updates before downloading. Companion verifies GitHub's attestation of the file and its version before restarting.
 - Follow the local game route or use independent navigation. Set a game waypoint in singleplayer or multiplayer.
 
 ### Navigation
