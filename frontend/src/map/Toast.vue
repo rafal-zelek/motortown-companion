@@ -30,6 +30,16 @@ defineEmits<{ dismiss: [] }>();
   box-shadow: 0 6px 24px #0004;
   font: 600 14px/1.35 system-ui;
 }
+/* Confirmations sit above the drive card, leaving the turn guide visible. */
+.toast:not(.error) {
+  top: auto;
+  bottom: 130px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding-right: 14px;
+}
 .error {
   border-color: var(--card-over);
 }
@@ -47,7 +57,7 @@ button {
   border-radius: 10px;
 }
 @media (max-height: 500px) {
-  .toast {
+  .toast.error {
     top: 12px;
   }
 }

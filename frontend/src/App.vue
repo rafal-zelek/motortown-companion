@@ -287,10 +287,29 @@ const minimap = computed(() => {
   if (!a?.gameGPS || a.target || !a.destination_kind) return;
   return minimapKinds[a.destination_kind] ?? "Unknown";
 });
+// The place this page last sent. The game may snap its marker a few metres away.
+const sent = shallowRef<Place>();
+const targetName = computed(() => targetKey.value && nameAt(targetKey.value));
+const targetKey = computed(() => frame.value?.target?.slice(0, 2).join(","));
+function nameAt(key: string) {
+  const [x, y] = key.split(",").map(Number);
+  const near = (p: Place, cm: number) => Math.hypot(p.x - x, p.y - y) < cm;
+  if (sent.value && near(sent.value, 5000)) return title(sent.value);
+  const known = pois.find((p) => near(p, 100));
+  return known ? title(known) : droppedPin(x, y, pois).name;
+}
+const confirmation = ref("");
+let confirmationTimer = 0;
+function confirm(text: string) {
+  confirmation.value = text;
+  clearTimeout(confirmationTimer);
+  confirmationTimer = window.setTimeout(() => (confirmation.value = ""), 3000);
+}
 const targetLabel = computed(() => {
   const a = frame.value;
   if (!a?.target || a.arrived) return;
-  if (!a.gameRoute) return "Companion";
+  if (!a.gameRoute || (sent.value && targetName.value === title(sent.value)))
+    return targetName.value;
   const slot = a.routeSlot;
   if (slot === undefined) return "Game GPS";
   const kind = slot === 0 ? "Missions" : slot >= 79 ? "Manual" : "Job";
@@ -339,8 +358,12 @@ async function destination(p?: Place) {
     );
     selected.value = undefined;
     error.value = "";
-    if (p && frame.value?.position_cm) {
-      drive();
+    if (p) {
+      sent.value = p;
+      query.value = "";
+      category.value = "";
+      confirm("Destination set: " + title(p));
+      if (frame.value?.position_cm) drive();
     }
     draw();
   } catch (e) {
@@ -654,4 +677,5 @@ onUnmounted(() => {
     />
   </div>
   <Toast v-if="error" error :message="error" @dismiss="error = ''" />
+  <Toast v-else-if="confirmation" :message="confirmation" />
 </template>
