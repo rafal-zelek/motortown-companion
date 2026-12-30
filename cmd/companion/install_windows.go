@@ -24,19 +24,25 @@ import (
 
 const gameDigest = "61874400cacab743400d21cdc7f20afc8f8161a3ebff1a76e75550a14680acb6"
 
+var gameDigests fileCache[string]
+
+func hashFile(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	return fmt.Sprintf("%x", h.Sum(nil)), err
+}
+
 var findGame = func() (string, bool) {
 	verified := false
 	found := ""
 	for _, d := range discoverGPS() {
 		dir := filepath.Clean(filepath.Join(d, "../../.."))
-		exe, err := os.Open(filepath.Join(dir, motorTownImage))
-		if err != nil {
-			continue
-		}
-		h := sha256.New()
-		_, err = io.Copy(h, exe)
-		exe.Close()
-		digest := fmt.Sprintf("%x", h.Sum(nil))
+		digest, err := gameDigests.get(filepath.Join(dir, motorTownImage), hashFile)
 		if err != nil {
 			continue
 		}
@@ -154,56 +160,73 @@ var gameRunning = func() bool { return gamePID() != 0 }
 
 func init() {
 	setupIntegration = func(control *localweb.Control, store string) {
-		var mu sync.Mutex
-		var state integration
+		// work serializes changes to the game files. mu guards what clients see,
+		// so they never wait for hashing or copying.
+		var work, mu sync.Mutex
+		var state *integration
 		var requested string
+		show := func(w http.ResponseWriter) {
+			mu.Lock()
+			current := state
+			mu.Unlock()
+			if current == nil {
+				http.Error(w, "Checking game files", http.StatusServiceUnavailable)
+				return
+			}
+			view := *current
+			view.Running = gameRunning()
+			json.NewEncoder(w).Encode(view)
+		}
+		// The caller holds work. A published state never changes.
 		update := func(action string) {
 			requested = action
-			if err := state.run(store, action); err != nil {
+			next := integration{Off: true}
+			if err := next.run(store, action); err != nil {
 				log.Print(err)
-				state.Status = err.Error()
-				errors.As(err, &state.Issue)
-				state.Supported = false
-				if state.Pending {
-					state.Status = "Pending · Close Motor Town and leave Companion running."
-				} else if errors.Is(err, gameinstall.ErrConflict) || err.Error() == "Expected one Motor Town Steam installation (build 27589408 or 27623177)." {
-					state.Status = err.Error()
+				next.Status = err.Error()
+				errors.As(err, &next.Issue)
+				next.Supported = false
+				if next.Pending {
+					next.Status = "Pending · Close Motor Town and leave Companion running."
 				}
 			}
+			mu.Lock()
+			state = &next
+			mu.Unlock()
 		}
-		update("")
+		// Hashing the game takes seconds on a slow disk.
 		go func() {
+			work.Lock()
+			if state == nil {
+				update("")
+			}
+			work.Unlock()
 			for range time.Tick(3 * time.Second) {
-				mu.Lock()
+				work.Lock()
 				if state.Pending && !gameRunning() {
 					update(requested)
 				}
-				mu.Unlock()
+				work.Unlock()
 			}
 		}()
-		control.HandleFunc("GET /api/integration", func(w http.ResponseWriter, r *http.Request) {
-			mu.Lock()
-			defer mu.Unlock()
-			state.Running = gameRunning()
-			json.NewEncoder(w).Encode(state)
-		})
+		control.HandleFunc("GET /api/integration", func(w http.ResponseWriter, r *http.Request) { show(w) })
 		control.HandleFunc("POST /api/integration", func(w http.ResponseWriter, r *http.Request) {
-			mu.Lock()
-			defer mu.Unlock()
-			if state.Pending {
-				http.Error(w, "Pending", 409)
-				return
-			}
 			var action string
 			if json.NewDecoder(r.Body).Decode(&action) != nil || action != "install" && action != "experimental" && action != "uninstall" && action != "recheck" && action != "folder" {
 				http.Error(w, "Invalid action", 400)
+				return
+			}
+			work.Lock()
+			defer work.Unlock()
+			if state != nil && state.Pending {
+				http.Error(w, "Pending", 409)
 				return
 			}
 			switch action {
 			case "recheck":
 				update("")
 			case "folder":
-				if state.Issue == nil {
+				if state == nil || state.Issue == nil {
 					http.Error(w, "No reported path", 400)
 					return
 				}
@@ -214,8 +237,7 @@ func init() {
 			default:
 				update(action)
 			}
-			state.Running = gameRunning()
-			json.NewEncoder(w).Encode(state)
+			show(w)
 		})
 	}
 }
