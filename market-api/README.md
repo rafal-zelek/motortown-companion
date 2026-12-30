@@ -16,6 +16,8 @@ Set `MOTORTOWN_API_URL` to the official Web API origin and provide `MOTORTOWN_AP
 
 Point an ingress at the service for `/api/market/`. Vite proxies Market to `http://127.0.0.1:33342` by default. Set `MARKET_PROXY_TARGET` on Vite to override the origin and launch the dedicated view at the site root. The dedicated view and bundled Jeju map then work without the Go dev server.
 
+`node server.ts`, the env-file form and `npm test` were run with Node 25 against no game server; the image was not built.
+
 ## Public reads
 
 | GET path | Result |
