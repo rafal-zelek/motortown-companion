@@ -38,14 +38,14 @@ Additive optional fields retain the protocol major. Changing required fields, th
 
 ## Maintainer setup
 
-- Set `CI_RUNNER` and `VT_API_KEY`. There is no signing key. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
+- Set the secret `VT_API_KEY`. There is no signing key and no runner of your own: all jobs run on GitHub's hosted runners.
 - Update the base version in the frontend package and lockfile, and add its heading in `RELEASE_NOTES.md`.
 - **Build** submits the EXE to standard VirusTotal and keeps the artifacts, with a warning, if the scan fails. Treat the upload as shared.
 - **Pre-release** publishes the three components and their manifest after the scan and browser tests pass.
 - **Release** verifies the EXE against the manifest pinned to the tested RC tag, rescans it and promotes it without rebuilding.
 - **Release with known issue** accepts only the reviewed Bkav and Symantec findings for one pinned EXE hash, that of `v1.0.0-rc.1` ([verdict.jq](../.github/scripts/verdict.jq)). That candidate has no manifest and cannot be promoted.
 
-Pre-release and Release create the tag and a draft, then start [`publish.yml`](../.github/workflows/publish.yml) at that tag. It compares the draft with the tag, has GitHub attest all files, attaches `MotorTownCompanion.exe.sigstore.json` and publishes. If it fails, the release stays a draft; run it again with `gh workflow run publish.yml --ref v1.0.0`. It has not run yet.
+Pre-release and Release create the tag and a draft, then start [`publish.yml`](../.github/workflows/publish.yml) at that tag. It compares the draft with the tag, requires the build attestation described [below](#what-the-attestations-prove), has GitHub attest all files, attaches `MotorTownCompanion.exe.sigstore.json` and publishes. If it fails, the release stays a draft; run it again with `gh workflow run publish.yml --ref v1.0.0`. Neither workflow has run since these checks were added; `.github/scripts/test-release.sh` runs their shell steps against a fake GitHub.
 
 ## What the updater checks
 
@@ -58,9 +58,24 @@ The launcher downloads the attestation and the EXE from the release, and install
 
 It cannot skip a failed check. Sigstore's keys are refreshed at each update and kept in `%APPDATA%\MotorTownCompanion\sigstore`, so an old copy still updates after Sigstore changes them. Without access to `tuf-repo-cdn.sigstore.dev` it uses the last known ones.
 
-The attestation proves that `publish.yml` released the file under that tag, not that GitHub compiled it: `CI_RUNNER` builds the EXE.
-
 There is no revocation list. To withdraw a bad release, delete it on GitHub, and launchers no longer find it. A launcher that already installed it keeps it until a higher version is out.
+
+## What the attestations prove
+
+There are two, and GitHub signs both on its own runners:
+
+| By | At | Files | Says |
+| --- | --- | --- | --- |
+| `manual.yml` | `main`, for each candidate | EXE, web, market, `release-manifest.json` | A run of `manual.yml` at this commit of `main` built and scanned exactly these files. |
+| `publish.yml` | The release tag | All release files | `publish.yml` released these files under this tag. |
+
+`publish.yml` attests nothing whose files lack the first one for the commit of the tag. So the attestation that the launcher checks means: these bytes came out of the build on GitHub's runner from the commit that the tag names, and that commit was `main`. A stable release has the bytes of its candidate and names the candidate's commit.
+
+They do not prove:
+
+- that the source, the npm, Go and Python packages or the actions used by the build are harmless, or that a second build gives the same bytes;
+- anything against someone who can push to `main`, or who can create a `v*` tag and start workflows there: GitHub runs `publish.yml` as it is at that tag, so a changed copy can skip its own checks. Only repository rules for `main` and tags prevent that;
+- that `LICENSE`, `THIRD_PARTY.txt`, `RELEASE_NOTES.md` and the checksum files came from the build. Only the second attestation covers them.
 
 ## Releasing the mods
 
