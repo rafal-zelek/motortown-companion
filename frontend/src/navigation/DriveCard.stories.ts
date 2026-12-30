@@ -24,3 +24,12 @@ export const Turn: Story = {
 export const Arrived: Story = {
   args: { destination: true, speed: 0, distance: 10, minutes: 0 },
 };
+export const Night: Story = {
+  ...Turn,
+  args: { ...Turn.args, targetLabel: "Jeju Harbor Gas Station" },
+  decorators: [
+    () => ({
+      template: '<div class="night" style="padding:16px"><story /></div>',
+    }),
+  ],
+};

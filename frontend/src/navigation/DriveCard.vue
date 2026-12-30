@@ -109,9 +109,9 @@ function length(m: number) {
   gap: 10px;
   border-radius: 20px;
   padding: 12px 16px 12px 10px;
-  background: #ffffffff;
-  color: #162431;
-  border: 1px solid #ffffff24;
+  background: var(--card-bg);
+  color: var(--card-text);
+  border: 1px solid var(--card-divider);
   box-shadow: 0 6px 24px #0004;
   font: 15px system-ui;
   max-width: 400px;
@@ -119,7 +119,7 @@ function length(m: number) {
 .speed {
   min-width: 50px;
   text-align: center;
-  border-right: 1px solid #ffffff26;
+  border-right: 1px solid var(--card-divider);
   padding-right: 0;
   font-variant-numeric: tabular-nums;
 }
@@ -131,24 +131,21 @@ strong {
 small,
 span {
   display: block;
-  color: #536370;
+  color: var(--card-muted);
   font-size: 12px;
 }
 b {
-  color: #1d2b37;
+  color: var(--card-text);
   font-size: 17px;
 }
 .instruction {
   flex: 1;
 }
 .target-label {
-  color: #5836b4;
+  color: var(--card-accent);
   font: 750 12px/1.35 system-ui;
   margin-bottom: 2px;
   text-wrap: balance;
-}
-:global(.night .drive .target-label) {
-  color: #bcaaff;
 }
 .limit {
   position: relative;
@@ -174,7 +171,7 @@ b {
   letter-spacing: 0.5px;
 }
 .over strong {
-  color: #d51a33;
+  color: var(--card-over);
 }
 @media (max-width: 370px) {
   .drive {

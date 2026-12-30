@@ -1,6 +1,23 @@
 * {
   box-sizing: border-box;
 }
+/* Drive card colours. Declared here, not in the component, so .night wins. */
+:root {
+  --card-bg: #fff;
+  --card-text: #162431;
+  --card-muted: #536370;
+  --card-accent: #5836b4;
+  --card-over: #c5162e;
+  --card-divider: #d5dfe6;
+}
+.night {
+  --card-bg: #17243b;
+  --card-text: #f1f6ff;
+  --card-muted: #b7cbe3;
+  --card-accent: #bcaaff;
+  --card-over: #ff8589;
+  --card-divider: #3a4d6e;
+}
 body {
   margin: 0;
   font: 15px system-ui;
@@ -299,12 +316,10 @@ html.night {
   color-scheme: dark;
   background: #09172b;
 }
-.night body,
-.night .drive,
-.night .drive .instruction b {
+.night body {
   color: #f1f6ff;
 }
-.night :is(header, aside, .popup, footer, .drive, button),
+.night :is(header, aside, .popup, footer, button),
 .night .cluster .row {
   background: #17243b;
   box-shadow:
@@ -325,12 +340,9 @@ html.night {
 .night header input {
   background: transparent;
 }
-.night :is(small, .drive span, .drive .speed small),
+.night small,
 .night input::placeholder {
   color: #b7cbe3;
-}
-.night .drive .over strong {
-  color: #ff8589;
 }
 .night .drive .limit {
   background: #f2f5fb;
