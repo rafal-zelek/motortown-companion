@@ -9,6 +9,9 @@
   --card-accent: #5836b4;
   --card-over: #c5162e;
   --card-divider: #d5dfe6;
+  /* Control outlines and focus rings: at least 3:1 on cards and on the map. */
+  --line: #66788a;
+  --ring: #5429ca;
 }
 .night {
   --card-bg: #17243b;
@@ -17,6 +20,8 @@
   --card-accent: #bcaaff;
   --card-over: #ff8589;
   --card-divider: #3a4d6e;
+  --line: #7f95ba;
+  --ring: #c3b2ff;
 }
 body {
   margin: 0;
@@ -318,7 +323,7 @@ html.night {
 }
 .night
   :is(
-    input,
+    input:not(header input),
     select,
     button.result:hover,
     nav button:hover,
@@ -326,9 +331,6 @@ html.night {
   ) {
   background: #263a56;
   color: #e3efff;
-}
-.night header input {
-  background: transparent;
 }
 .night small,
 .night input::placeholder {
@@ -374,4 +376,39 @@ header input,
 .pois .heading button {
   min-width: 44px;
   justify-content: center;
+}
+
+/* Outlines that stay visible on pale cards, dark cards and the map itself. */
+nav button,
+header,
+.popup button,
+.search button:not(.result),
+.cluster .row button,
+.pois button,
+.pois select {
+  border: 1px solid var(--line);
+}
+:is(button, select, summary, input):focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+header:focus-within {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+header input:focus-visible {
+  outline: none;
+}
+/* Rows inside scrolling lists would have an outside ring clipped. */
+aside :is(.result, summary):focus-visible {
+  outline-offset: -3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, shallowRef } from "vue";
 import { phone, focused, notice, setupPhone } from "./phone";
-import { Camera, gestures } from "./map/camera";
+import { Camera, gestures, reducedMotion } from "./map/camera";
 import { renderer } from "./map/render";
 import { droppedPin, kinds, type Place } from "./map/poi";
 import { pois } from "./map-content";
@@ -206,7 +206,8 @@ function animate(now: number) {
     const focus = cam.focus;
     const keep =
       changing && mode.value === "free" && focus ? cam.at(...focus) : null;
-    const step = Math.min(1, dt / 430);
+    const snap = reducedMotion();
+    const step = snap ? 1 : Math.min(1, dt / 430);
     cam.tilt.amount = driving
       ? Math.min(1, cam.tilt.amount + step)
       : Math.max(0, cam.tilt.amount - step);
@@ -233,10 +234,10 @@ function animate(now: number) {
         );
         desired = Math.min(fit, 7.85 + cam.zoomOffset);
       }
-      cam.zoom += (desired - cam.zoom) * (1 - Math.exp(-dt / 310));
+      cam.zoom += (desired - cam.zoom) * (snap ? 1 : 1 - Math.exp(-dt / 310));
       cam.angle +=
         angleDelta(cam.angle, -Math.PI / 2 - pose.yaw) *
-        (1 - Math.exp(-dt / 105));
+        (snap ? 1 : 1 - Math.exp(-dt / 105));
     } else {
       cam.angle = cam.tilt.amount
         ? cam.angle +
