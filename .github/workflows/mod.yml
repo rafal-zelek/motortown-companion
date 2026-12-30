@@ -1,5 +1,5 @@
 name: Release dedicated mod
-# Releases rafal.production-export alone: no EXE build, scan or app release.
+# Releases rafal.companion-server alone: no EXE build, scan or app release.
 # Mod release tags are v0.Y.Z[-rc.N]. Federation accepts only vX.Y.Z tags, and
 # the application owns v1.0.0 and up, so major 0 keeps the two apart. The package
 # version comes from creator-release.toml, with -rc.N taken from the tag.
@@ -80,7 +80,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mtmod-input
-          path: dedicated/mod/ProductionExport/
+          path: dedicated/mod/CompanionServer/
           if-no-files-found: error
           retention-days: 7
           overwrite: true

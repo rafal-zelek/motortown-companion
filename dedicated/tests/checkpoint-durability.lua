@@ -1,7 +1,7 @@
 -- Fleet safety without any process around the game: periodic saves, hard kills,
 -- unreadable files, contained failures and accounts that cannot be proven.
 -- Run from dedicated with Lua 5.4 and a fresh temp directory argument.
-package.path = "mod/ProductionExport/Scripts/?.lua;" .. package.path
+package.path = "mod/CompanionServer/Scripts/?.lua;" .. package.path
 local temp = assert(arg[1]) .. "/"
 local open, remove = io.open, os.remove
 local function eq(a, b, why) if a ~= b then error((why or "") .. ": " .. tostring(a) .. " ~= " .. tostring(b), 2) end end
@@ -256,7 +256,7 @@ os.getenv = function() return "1" end
 io.open = function() return open(temp .. "probe.log", "a") end
 local say = print
 print = function() end
-local function main(context) mtmod_context = context; dofile("mod/ProductionExport/Scripts/main.lua"); return starts end
+local function main(context) mtmod_context = context; dofile("mod/CompanionServer/Scripts/main.lua"); return starts end
 local function settings(resume) return {features = {resume = resume}, config = {}, data_root = arg[1]} end
 assert(not pcall(main, nil)); eq(starts, 0, "environment enabled resume"); eq(main(settings(false)), 0)
 eq(main(settings(true)), 1)
