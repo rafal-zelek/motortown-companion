@@ -93,7 +93,7 @@ func runPhone(config windowConfig) {
 		fatal("Could not create the overlay window.", nil)
 	}
 	web := edge.NewChromium()
-	web.DataPath = filepath.Join(os.Getenv("LOCALAPPDATA"), "MTPhoneDev")
+	web.DataPath = filepath.Join(os.Getenv("LOCALAPPDATA"), "MotorTownCompanion", "Overlay")
 	web.SetErrorCallback(webViewFailed)
 	web.AdditionalBrowserArgs = []string{"--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"}
 	closeRequested := false
@@ -114,7 +114,7 @@ func runPhone(config windowConfig) {
 	web.Navigate(config.local + "?phone")
 	log.Println("embedded", config.local)
 	launcher := newLauncher(config, instance)
-	keys := loadBindings(hwnd, launcher.view.Eval)
+	keys := loadBindings(hwnd, config.dir, launcher.view.Eval)
 	launcher.bindings = keys
 	xinput := windows.NewLazySystemDLL("xinput1_4.dll").NewProc("XInputGetState")
 	round := windows.NewLazySystemDLL("gdi32.dll").NewProc("CreateRoundRectRgn")

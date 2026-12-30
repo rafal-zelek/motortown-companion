@@ -21,6 +21,7 @@ var setupIntegration func(control *localweb.Control, dir string)
 var phoneMain func(windowConfig)
 
 type windowConfig struct {
+	dir     string // holds settings.json and shortcuts.json
 	control string // serves the launcher window only
 	token   string // authorizes the launcher window on control
 	local   string // the LAN listener on this computer
@@ -137,6 +138,7 @@ func main() {
 			}
 		}()
 		phoneMain(windowConfig{
+			dir:     filepath.Dir(file),
 			control: controlURL,
 			token:   token,
 			local:   fmt.Sprintf("http://127.0.0.1:%d/", host.Port),

@@ -22,8 +22,8 @@ type bindings struct {
 	chord       uint16
 }
 
-func loadBindings(hwnd uintptr, eval func(string)) *bindings {
-	file := filepath.Join(os.Getenv("LOCALAPPDATA"), "MTPhoneDev", "shortcuts.json")
+func loadBindings(hwnd uintptr, dir string, eval func(string)) *bindings {
+	file := filepath.Join(dir, "shortcuts.json")
 	b := &bindings{shortcuts: defaults, hwnd: hwnd, file: file, eval: eval}
 	if data, err := os.ReadFile(file); err == nil {
 		b.shortcuts = decodeShortcuts(data)
@@ -61,8 +61,7 @@ func (b *bindings) finish(next shortcuts, message string) {
 		return
 	}
 	if next != prev {
-		data, _ := json.Marshal(next)
-		if err := os.WriteFile(b.file, data, 0600); err != nil {
+		if err := saveJSON(b.file, next); err != nil {
 			log.Print(err)
 			b.unregister()
 			b.shortcuts = prev
