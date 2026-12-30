@@ -12,6 +12,7 @@ import DriverPage from "./DriverPage.vue";
 import ServerPage from "./ServerPage.vue";
 import { duration, kilometres } from "./format.ts";
 import { navigateKey } from "./navigate.ts";
+import { hosted as hostedBuild } from "../hosted.ts";
 import type { Hit, Scene, SceneSite, Tone } from "./scene.ts";
 import type { XY } from "./places.ts";
 import type { PlanLeg } from "./supplyPlan.ts";
@@ -22,13 +23,14 @@ import { provideStore } from "./store.ts";
 import "../map.css";
 import "./market.css";
 
-/** `start` pins the first page and keeps the address alone, for Storybook. */
-const props = defineProps<{ session: Session; start?: string }>();
+/** `start` pins the first page and keeps the address alone, and `hosted` overrides the build, for Storybook. */
+const props = withDefaults(defineProps<{ session: Session; start?: string; hosted?: boolean }>(), { hosted: hostedBuild });
 const store = provideStore(props.session);
 const { state, age, frame, jobs, shownJobs, sites, drivers, towns, name } = store;
 const { route, open, show, back } = useRoute(props.start);
 const phone = new URLSearchParams(location.search).has("phone");
-const gps = phone ? "/?phone" : "/";
+// `map` names the GPS map: a public site may send the bare `/` to Market.
+const gps = phone ? "/?map&phone" : "/?map";
 const plan = ref<PlanLeg[]>([]), regions = ref(false), info = ref(false), jobLimit = ref(25);
 
 const narrow = ref(innerWidth <= 740), tall = ref(innerHeight);
@@ -140,7 +142,8 @@ provide(navigateKey, {
   open: go, back,
   plan: (legs) => { plan.value = legs; void nextTick(() => fit()); },
   jobsNear(id, ai) { store.jobsNear(id, ai); show("jobs"); },
-  gps: (id) => { const p = spot(id); return p && "/?" + (phone ? "phone&" : "") + "pickup=" + Math.round(p.x) + "," + Math.round(p.y); },
+  hosted: props.hosted,
+  gps: (id) => { const p = spot(id); return p && gps + "&pickup=" + Math.round(p.x) + "," + Math.round(p.y); },
 });
 function choose(view: View) {
   info.value = false;

@@ -29,6 +29,7 @@ import { findPlaces, title } from "./map/search";
 import { emptyFilter, fits } from "./map/cargo";
 import PoiSelector from "./map/PoiSelector.vue";
 import PlaceCard from "./map/PlaceCard.vue";
+import { hosted } from "./hosted.ts";
 function showPanel(next: "" | "poi" | "search" | "cluster") {
   input?.cancelTap();
   selected.value = undefined;
@@ -44,7 +45,6 @@ function dismiss() {
     document.activeElement.blur();
   return true;
 }
-const hosted = import.meta.env.MODE === "static";
 async function market() {
   await commitEnd();
   location.assign("/?market&dedicated");
