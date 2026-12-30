@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -129,14 +128,7 @@ func newLauncher(config windowConfig, instance uintptr) *launcher {
 					data, e := release.Download(appVersion, version)
 					if e != nil {
 						log.Print(e)
-						message := "Update verification failed."
-						if errors.Is(e, release.ErrRevoked) {
-							message = "Release blocked or key retired."
-						}
-						if errors.Is(e, release.ErrPolicy) {
-							message = "Could not verify update policy."
-						}
-						l.result <- release.Info{Current: appVersion, Message: message}
+						l.result <- release.Info{Current: appVersion, Message: release.Problem(e)}
 						return
 					}
 					l.payload <- data
