@@ -36,3 +36,6 @@ export const Night: Story = {
 export const Unreachable: Story = {
   args: { destination: false, offline: true },
 };
+export const Ending: Story = {
+  args: { destination: false, speed: 40, ending: true },
+};

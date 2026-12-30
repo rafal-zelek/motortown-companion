@@ -361,3 +361,17 @@ html.night {
   color: #182337;
   outline-color: #a88cff;
 }
+
+/* Touch targets in the map view: at least 44 px. */
+header input,
+.popup button,
+.search button,
+.cluster :is(button, summary),
+.pois :is(button, select, summary) {
+  min-height: 44px;
+}
+.cluster .row button,
+.pois .heading button {
+  min-width: 44px;
+  justify-content: center;
+}

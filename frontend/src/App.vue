@@ -45,7 +45,8 @@ function dismiss() {
   return true;
 }
 const hosted = import.meta.env.MODE === "static";
-function market() {
+async function market() {
+  await commitEnd();
   location.assign(phone ? "/?market&dedicated&phone" : "/?market&dedicated");
 }
 const el = ref<HTMLCanvasElement>(),
@@ -91,7 +92,7 @@ const turn = shallowRef<ReturnType<typeof nextTurn>>();
 // Roughly ten seconds of warning, with a minimum approach distance in town.
 const approach = computed(() => {
   const t = turn.value,
-    a = frame.value;
+    a = shown.value;
   if (
     !t ||
     !a?.target ||
@@ -108,7 +109,7 @@ const approach = computed(() => {
 });
 const guidance = computed(() => {
   if (!phone) return approach.value;
-  const a = frame.value;
+  const a = shown.value;
   if (
     focused.value ||
     !a?.target ||
@@ -188,6 +189,12 @@ function pick(p: Place, search = false) {
   hovered.value = undefined;
 }
 let previous = performance.now();
+// What the map shows: no route while an end can still be undone.
+const shown = computed(() =>
+  ending.value && frame.value
+    ? { ...frame.value, target: null, points_cm: null }
+    : frame.value,
+);
 function animate(now: number) {
   const dt = Math.max(0, Math.min(64, now - previous));
   previous = now;
@@ -239,7 +246,7 @@ function animate(now: number) {
       if (keep && focus) cam.lock(keep, ...focus);
     }
     view.paint(
-      frame.value,
+      shown.value,
       pose,
       enabledSet.value,
       filtered.value,
@@ -345,11 +352,38 @@ watch(frame, (a) => {
   draw();
 });
 const placing = ref(false);
+// "End navigation" waits a few seconds, so a mis-tap can be taken back.
+const undoMs = 5000;
+const ending = ref(false);
+let endTimer = 0;
+function end() {
+  ending.value = true;
+  endTimer = window.setTimeout(commitEnd, undoMs);
+  draw();
+}
+function undoEnd() {
+  clearTimeout(endTimer);
+  ending.value = false;
+  draw();
+}
+async function commitEnd() {
+  if (!ending.value) return;
+  clearTimeout(endTimer);
+  await destination();
+  ending.value = false;
+  draw();
+}
+// A lost link or a destination set elsewhere makes the pending end stale.
+watch([offline, targetKey], () => {
+  if (ending.value) undoEnd();
+});
 // With the game mod running the destination goes in as an in-game waypoint,
 // from any device that can reach the companion.
 const gameTarget = computed(() => !!frame.value?.gameGPS);
 async function destination(p?: Place) {
   if (placing.value) return;
+  // A new destination replaces the one being ended.
+  if (p) undoEnd();
   placing.value = true;
   try {
     await post(
@@ -598,7 +632,7 @@ onUnmounted(() => {
       <Navigation :size="19" /><span>Drive</span>
     </button>
     <button
-      v-if="frame?.points_cm?.length"
+      v-if="shown?.points_cm?.length"
       aria-label="Full route"
       @click="overview"
     >
@@ -661,6 +695,7 @@ onUnmounted(() => {
       :trip-only="phone"
       :offline="offline"
       :target-label="targetLabel"
+      :ending="ending"
       :minimap="minimap"
       :minimap-meters="frame?.destination_distance_m"
       :arrived="frame?.arrived"
@@ -668,12 +703,13 @@ onUnmounted(() => {
       :speed="frame?.speed_kmh"
       :limit="limit"
       :estimated="frame?.road_speed_limit_kmh === undefined"
-      :destination="!!frame?.target"
+      :destination="!!shown?.target"
       :distance="frame?.meters"
       :minutes="frame?.minutes"
       :turn="approach ? 'On route' : turn?.label"
       :turn-distance="approach || turn?.offCourse ? undefined : turn?.distance"
-      @stop="destination()"
+      @stop="end"
+      @undo="undoEnd"
     />
   </div>
   <Toast v-if="error" error :message="error" @dismiss="error = ''" />

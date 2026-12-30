@@ -17,8 +17,10 @@ defineProps<{
   arrived?: boolean;
   unreachable?: boolean;
   offline?: boolean;
+  // Navigation is being ended; it can still be undone.
+  ending?: boolean;
 }>();
-defineEmits<{ stop: [] }>();
+defineEmits<{ stop: []; undo: [] }>();
 </script>
 <template>
   <article class="drive">
@@ -46,6 +48,9 @@ defineEmits<{ stop: [] }>();
     </div>
     <div v-if="offline" class="instruction" role="status">
       <b>Companion unreachable, reconnecting…</b>
+    </div>
+    <div v-else-if="ending" class="instruction" role="status">
+      <b>Navigation ended</b>
     </div>
     <div v-else-if="arrived" class="instruction"><b>Arrived</b></div>
     <div v-else-if="destination" class="instruction">
@@ -93,8 +98,11 @@ defineEmits<{ stop: [] }>();
         speed === undefined ? "Waiting for telemetry" : "Choose a destination"
       }}</span>
     </div>
+    <button v-if="ending && !offline" class="undo" @click="$emit('undo')">
+      Undo
+    </button>
     <button
-      v-if="destination && !offline"
+      v-else-if="destination && !offline"
       aria-label="End navigation"
       @click="$emit('stop')"
     >
@@ -203,9 +211,15 @@ button {
   background: #5939bd;
   color: #fff;
   border-radius: 50%;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   font-size: 24px;
   cursor: pointer;
+}
+.undo {
+  width: auto;
+  padding: 0 18px;
+  border-radius: 22px;
+  font: 700 15px system-ui;
 }
 </style>
