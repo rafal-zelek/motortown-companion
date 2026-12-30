@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"log"
+	"net/http"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -62,6 +63,8 @@ func (s *Service) stop(op *operation, err error) {
 	// Nobody is asked to accept something when the rest stops it anyway.
 	slices.SortStableFunc(op.pending, func(a, b client.Blocker) int { return cmp.Compare(rank(a), rank(b)) })
 	if s.showBlocker(op) {
+		// GitHub has no such file: the release is not published, or gone.
+		op.view.Blocker.Missing = failed.Kind == client.KindDownloadFailed && failed.HTTPStatus == http.StatusNotFound
 		return
 	}
 	first := op.pending[0]

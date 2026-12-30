@@ -109,7 +109,7 @@ export type Blocker =
       digest: string;
     }
   | { kind: "offline" }
-  | { kind: "downloadFailed" }
+  | { kind: "downloadFailed"; missing?: boolean }
   | { kind: HardBlockKind; releaseUrl: string }
   | {
       kind: "flagged";

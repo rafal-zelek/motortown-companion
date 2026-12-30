@@ -344,6 +344,10 @@ export const strings = {
     en: "We don’t know your game version",
     pl: "Nie znamy Twojej wersji gry",
   },
+  "bl.build.untested": {
+    en: "The author has not tested {name} on your version of the game. It may not work or may crash the game. You can remove it at any time.",
+    pl: "Autor nie sprawdził {name} na Twojej wersji gry. Może nie działać albo powodować awarie gry. Możesz go w każdej chwili usunąć.",
+  },
   "bl.build.p": {
     en: "The game was probably updated recently. {name} was tested on {b}. On your version it may not work or may crash the game. You can remove it at any time.",
     pl: "Gra prawdopodobnie została niedawno zaktualizowana. {name} sprawdzono na {b}. Na Twojej wersji może nie działać albo powodować awarie gry. Możesz go w każdej chwili usunąć.",
@@ -368,6 +372,14 @@ export const strings = {
   "bl.download.p": {
     en: "GitHub didn’t send the whole file. Nothing was changed.",
     pl: "GitHub nie przesłał całego pliku. Nic nie zostało zmienione.",
+  },
+  "bl.missing.h": {
+    en: "This version isn’t on GitHub",
+    pl: "Tej wersji nie ma na GitHubie",
+  },
+  "bl.missing.p": {
+    en: "GitHub has no file to download for it. The author may not have published it yet, or has removed it. Nothing was changed.",
+    pl: "GitHub nie ma pliku do pobrania. Autor mógł jej jeszcze nie opublikować albo ją usunął. Nic nie zostało zmienione.",
   },
   "bl.vt.h": {
     en: "{n} of {m} scanners flag this file",
