@@ -91,6 +91,51 @@ def cargo_settings(cargo_dir):
     assert run.returncode != 0 and "MT_CARGO_DATA_DIR is required" in run.stderr, run.stderr
 
 
+def resume_request(temp):
+    """resume-all.sh against stand-ins for the game and, where missing, for flock and python."""
+    tools, data, victim = temp / "tools", temp / "data", temp / "victim"
+    tools.mkdir()
+    data.mkdir()
+    (tools / "python").symlink_to(sys.executable)
+    if not shutil.which("flock"):
+        (tools / "flock").write_text("#!/bin/sh\n")
+        (tools / "flock").chmod(0o755)
+
+    def run(folder):
+        env = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}"}
+        return subprocess.Popen(["bash", SOURCE / "resume-all.sh", folder], env=env, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    (data / "admin.lock").write_text("kept")
+    script = run(data)
+    request = data / "resume-request"
+    while not request.exists():
+        assert script.poll() is None, script.stderr.read()
+        time.sleep(0.05)
+    (data / f"resume-{request.read_text().split()[0]}").write_text("2 players\n")
+    assert script.communicate(timeout=10)[0] == "2 players\n" and script.returncode == 0
+    assert [(p.name, p.read_text()) for p in data.iterdir()] == [("admin.lock", "kept")]
+
+    (temp / "link").symlink_to(data)
+    refused = [temp / "link", f"{temp / 'link'}/"]
+    if os.getuid() != 0:
+        refused.append("/usr")
+    for name in ("admin.lock", "resume.tmp", "resume-request"):
+        folder = temp / f"with-{name}"
+        folder.mkdir()
+        (folder / name).symlink_to(victim)
+        refused.append(folder)
+    victim.write_text("important")
+    for folder in refused:
+        script = run(folder)
+        try:
+            script.communicate(timeout=3)
+        except subprocess.TimeoutExpired:
+            script.kill()
+            raise AssertionError(f"accepted {folder}") from None
+        assert script.returncode == 1 and victim.read_text() == "important", folder
+
+
 def verify():
     os.chdir(SOURCE)
     with tempfile.TemporaryDirectory() as tmp:
@@ -103,6 +148,7 @@ def verify():
         resume = mods / "rafal.fleet-resume"
         cargo(SOURCE / "cargo-api", fresh("state"))
         cargo_settings(SOURCE / "cargo-api")
+        resume_request(fresh("resume"))
         lua(SOURCE / "tests/mod.lua", mods, fresh("mod"))
         lua(SOURCE / "tests/stuck.lua", mods / "rafal.stuck-log", fresh("stuck"))
         lua(SOURCE / "tests/checkpoint.lua", fresh("fleet"), resume)

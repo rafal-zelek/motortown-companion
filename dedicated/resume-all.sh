@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
-# Run locally as the operator with private access to Fleet Resume's data directory.
+# Run on the server host as the user that runs the game.
 # Usage: resume-all.sh <game-root>/mtmod/data/rafal.fleet-resume
 set -euo pipefail
 dir=${1:?usage: resume-all.sh <game-root>/mtmod/data/rafal.fleet-resume}
-exec 9>"$dir/admin.lock"
+dir=${dir%/}
+# The game process can write here, so it could aim these names at other files of the operator.
+[[ -O "$dir" ]] || { echo "Run this as the user that runs the game and owns $dir" >&2; exit 1; }
+for path in "$dir" "$dir/admin.lock" "$dir/resume.tmp" "$dir/resume-request"; do
+  if [[ -L "$path" ]]; then echo "Refusing the symbolic link $path" >&2; exit 1; fi
+done
+exec 9>>"$dir/admin.lock"
 flock -n 9 || { echo "Another resume request is running" >&2; exit 1; }
 token=$(python -c "import uuid;print(uuid.uuid4().hex)")
 until_time=$(($(date +%s)+35))
