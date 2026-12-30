@@ -10,8 +10,7 @@ go test ./cmd/... ./internal/...
 export GOOS=windows GOARCH=amd64 CGO_ENABLED=0
 go vet ./cmd/... ./internal/...
 version=$(node -p "require('./frontend/package.json').version")
-key=$(cat mod/update.pub)
-[[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ && "$key" =~ ^[a-zA-Z0-9+/]{43}=$ ]]
+[[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
 go build -trimpath -ldflags="-H windowsgui -X main.appVersion=v$version" -o dist/MotorTownCompanion.exe ./cmd/companion
 cd dist
 sha256sum MotorTownCompanion.exe | tee MotorTownCompanion.exe.sha256 > SHA256SUMS

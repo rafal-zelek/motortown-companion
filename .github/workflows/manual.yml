@@ -129,21 +129,6 @@ jobs:
         run: |
           echo "::warning::VirusTotal did not pass. Test artifacts only."
           echo "VirusTotal did not pass. Review the scan log before testing." | tee dist/SCAN_WARNING.txt >> "$GITHUB_STEP_SUMMARY"
-      - name: Sign stable update after successful scan
-        if: inputs.mode == 'Release'
-        working-directory: dist
-        env:
-          TAG: ${{ steps.candidate.outputs.tag }}
-          COMPANION_UPDATE_KEY: ${{ secrets.COMPANION_UPDATE_KEY }}
-        run: |
-          git show "${{ steps.candidate.outputs.source }}:internal/release/root.pub" | cmp - ../internal/release/root.pub
-          cp ../mod/update.pub update.pub
-          bash "$RUNNER_TEMP/release-tools/sign-update.sh"
-      - name: Verify signed candidate against current policy
-        if: inputs.mode == 'Release'
-        env:
-          CHECK_SIGNED_RELEASE: ${{ steps.candidate.outputs.tag }}
-        run: go test -count=1 -run '^TestReleasePolicy$' ./internal/release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:
@@ -151,7 +136,6 @@ jobs:
           path: |
             dist/MotorTownCompanion.exe
             dist/MotorTownCompanion.exe.sha256
-            dist/update.sig
             dist/SCAN_WARNING.txt
             dist/release-manifest.json
             dist/companion-web.tar.gz
@@ -173,10 +157,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-      actions: read
+      actions: write
     steps:
-      - name: Publish the scanned binary
-        id: publish
+      - name: Tag the scanned binary and create a draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -203,17 +186,13 @@ jobs:
             test "$(sha256sum "$file" | cut -d' ' -f1)" = "$expected"
           done
           sums=$(sha256sum SHA256SUMS | cut -d' ' -f1)
-          flags=(--latest)
-          signatures=()
-          if [[ "$TAG" == *-rc.* ]]; then
-            flags=(--prerelease --latest=false)
-          else
-            unzip -q package.zip update.sig
-            test "$(wc -c < update.sig)" -eq 64
-            signatures=(update.sig)
-          fi
+          flags=(--draft)
+          if [[ "$TAG" == *-rc.* ]]; then flags+=(--prerelease); fi
           object=$(gh api "repos/$GH_REPO/git/tags" -f tag="$TAG" -f message="SHA256SUMS:$sums MANIFEST:$manifest" \
             -f object="$SOURCE_COMMIT" -f type=commit --jq .sha)
           gh api --silent "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$object"
           gh release create "$TAG" --verify-tag "${flags[@]}" --target "$SOURCE_COMMIT" --title "MotorTown Companion $TAG" \
-            --notes-file RELEASE_NOTES.md "${signatures[@]}" release-manifest.json "${parts[@]}" SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt RELEASE_NOTES.md
+            --notes-file RELEASE_NOTES.md release-manifest.json "${parts[@]}" SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt RELEASE_NOTES.md
+          # publish.yml must run at the tag: its attestation then names the version that the launcher asks for.
+          gh workflow run publish.yml --ref "$TAG"
+          echo "Draft $TAG created. The run of publish.yml at $TAG attests and publishes it." >> "$GITHUB_STEP_SUMMARY"

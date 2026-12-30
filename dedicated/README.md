@@ -13,19 +13,19 @@ They are distributed only through [MotorTown Mod Federation](https://github.com/
 
 ## Install
 
-**Only a candidate is released:** `1.1.0-rc.2`, in [v0.2.0-rc.2](https://github.com/rafal-zelek/motortown-companion/releases/tag/v0.2.0-rc.2). The `init`, `add`, `install` and `remove` commands on this page were run against it on macOS, in a stand-in server folder (`mtpm` built from Federation `main`), not on a running server.
+The released version is `1.1.0`, in [v0.2.0](https://github.com/rafal-zelek/motortown-companion/releases/tag/v0.2.0). The `init`, `add`, `install` and `remove` commands on this page were run against its candidate `1.1.0-rc.2` on macOS, in a stand-in server folder (`mtpm` built from Federation `main`), not on a running server.
 
 Get `mtpm` as described in Mod Federation's [Install a mod on a server](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/README.md#install-a-mod-on-a-server). With the server stopped, in the folder that contains `MotorTown/`, create the server profile (here `server.toml`) and add each mod you want:
 
 ```sh
 mtpm init --file server.toml
-mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.market-feed@1.1.0-rc.2 --file server.toml
-mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.fleet-repair@1.1.0-rc.2 --file server.toml --config threshold=0.2
-mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.fleet-resume@1.1.0-rc.2 --file server.toml
-mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.stuck-log@1.1.0-rc.2 --file server.toml
+mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.market-feed@1.1.0 --file server.toml
+mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.fleet-repair@1.1.0 --file server.toml --config threshold=0.2
+mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.fleet-resume@1.1.0 --file server.toml
+mtpm add https://github.com/rafal-zelek/motortown-companion/rafal.stuck-log@1.1.0 --file server.toml
 ```
 
-The version after `@` is the version of the mods, not a GitHub tag. `@latest` skips candidates, so name a candidate. `mtpm` finds the release that carries the version and checks that GitHub attests it was built from this repository; there is no key to fetch.
+The version after `@` is the version of the mods, not a GitHub tag. `@latest` skips candidates. `mtpm` finds the release that carries the version and checks that GitHub attests it was built from this repository; there is no key to fetch.
 
 After the first start (not verified in a game) each mod's log in its [data folder](#data-folders) has a new `start` line and no `not started` line. Market Feed also writes `production-*.tsv`.
 

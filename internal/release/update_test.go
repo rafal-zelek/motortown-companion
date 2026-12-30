@@ -1,10 +1,9 @@
 package release
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
+	"context"
 	"crypto/sha256"
-	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,144 +12,168 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/rafal-zelek/motortown-mod-federation/client"
 )
 
 type roundtrip func(*http.Request) (*http.Response, error)
 
 func (fn roundtrip) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }
 
-func TestSignedUpdate(t *testing.T) {
-	pub, key, _ := ed25519.GenerateKey(rand.Reader)
-	root, offline, _ := ed25519.GenerateKey(rand.Reader)
-	cache := filepath.Join(t.TempDir(), "policy")
-	data := "MZ sample"
-	manifest := fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte(data)), exe)
-	files := map[string]string{}
-	prefix := base + "v1.10.0/"
-	files[prefix+"RELEASE_NOTES.md"] = "notes"
-	newestTag := "v1.10.0"
-	files[prefix+"SHA256SUMS"] = manifest
-	files[prefix+"update.sig"] = string(ed25519.Sign(key, []byte("v1.10.0\n"+manifest)))
-	files[prefix+exe] = data
-	publish := func(rev int, active ed25519.PublicKey, blocked string, expiry time.Time) {
-		keys := ""
-		if active != nil {
-			keys = fmt.Sprintf(`{"kid":"test","kty":"OKP","crv":"Ed25519","use":"sig","x":"%s"}`, base64.RawURLEncoding.EncodeToString(active))
-		}
-		raw := fmt.Sprintf(`{"revision":%d,"expires":"%s","keys":[%s],"revoked_sha256":[%s]}`, rev, expiry.UTC().Format(time.RFC3339), keys, blocked)
-		files[policyURL+"json"] = raw
-		files[policyURL+"sig"] = base64.StdEncoding.EncodeToString(ed25519.Sign(offline, []byte(raw)))
+// claims stands for an attestation. Federation tests the check of real ones;
+// here a bundle is accepted if all its claims are what the updater asks for.
+type claims struct {
+	Origin client.AssetOrigin
+	SHA256 string
+}
+
+func fakeVerify(_ context.Context, _ string, bundle []byte, sha256 string, from client.AssetOrigin) error {
+	var c claims
+	if err := json.Unmarshal(bundle, &c); err != nil || c.Origin != from || c.SHA256 != sha256 {
+		return &client.Error{Kind: client.KindAttestationInvalid, Err: fmt.Errorf("%+v is not %+v of %s", c, from, sha256)}
 	}
-	until := time.Now().Add(time.Hour)
-	publish(1, pub, "", until)
-	var during func()
-	old := client.Transport
-	defer func() { client.Transport = old }()
-	downloads := 0
-	client.Transport = roundtrip(func(r *http.Request) (*http.Response, error) {
-		if during != nil && r.URL.String() == prefix+exe {
-			during()
+	return nil
+}
+
+func digest(data string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(data))) }
+
+// fakeReleases serves files, and newest as the release that GitHub marks as latest.
+type fakeReleases struct {
+	files     map[string]string
+	newest    string
+	downloads int
+}
+
+func serve(t *testing.T) *fakeReleases {
+	t.Helper()
+	f := &fakeReleases{files: map[string]string{}}
+	old := web.Transport
+	t.Cleanup(func() { web.Transport = old })
+	web.Transport = roundtrip(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "github.com" {
+			t.Errorf("asked %s", r.URL)
 		}
-		if name, ok := strings.CutPrefix(r.URL.String(), latest); ok && newestTag != "" {
-			return &http.Response{StatusCode: 302, Body: http.NoBody, Header: http.Header{"Location": {base + newestTag + "/" + name}}}, nil
-		}
-		v, ok := files[r.URL.String()]
-		status := 200
-		if !ok {
-			status = 404
-		}
-		if r.URL.Host == "api.github.com" {
-			t.Error("asked the GitHub API")
+		if name, ok := strings.CutPrefix(r.URL.String(), latest); ok && f.newest != "" {
+			return &http.Response{StatusCode: 302, Body: http.NoBody, Header: http.Header{"Location": {base + f.newest + "/" + name}}}, nil
 		}
 		if strings.HasSuffix(r.URL.Path, "/"+exe) {
-			downloads++
+			f.downloads++
 		}
-		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(v)), Header: make(http.Header)}, nil
+		v, ok := f.files[r.URL.String()]
+		if !ok {
+			return &http.Response{StatusCode: 404, Body: http.NoBody, Header: http.Header{}}, nil
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(v)), Header: http.Header{}}, nil
 	})
-	v := Check("v1.9.9")
-	if v.Version != "v1.10.0" || v.Notes != "notes" || downloads != 0 {
-		t.Fatal(v, downloads)
+	return f
+}
+
+func (f *fakeReleases) publish(version, data string, change func(*claims)) {
+	c := claims{Origin: client.AssetOrigin{RepositoryID: "1508953090", OwnerID: "39090390", Workflow: ".github/workflows/publish.yml", Ref: "refs/tags/" + version}, SHA256: digest(data)}
+	if change != nil {
+		change(&c)
 	}
-	for _, version := range []string{"v1.9.9", "v1.9.0", "v1.10.0-rc.1", "../other"} {
-		if _, err := download("v1.9.9", version, root, cache); err == nil {
-			t.Fatal(version)
+	bundle, _ := json.Marshal(c)
+	f.files[base+version+"/"+exe] = data
+	f.files[base+version+"/"+attestation] = string(bundle)
+}
+
+func TestDownload(t *testing.T) {
+	f := serve(t)
+	const version, data = "v1.10.0", "MZ sample"
+	f.publish(version, data, nil)
+	if b, err := download("v1.9.9", version, "", fakeVerify); err != nil || string(b) != data {
+		t.Fatal(string(b), err)
+	}
+
+	// Not a newer stable release: nothing is even downloaded.
+	f.downloads = 0
+	for _, other := range []string{"v1.9.9", "v1.9.0", "v1.10.0-rc.1", "v0.2.0", "../other", ""} {
+		if other != "" && other[0] == 'v' {
+			f.publish(other, data, nil)
+		}
+		if b, err := download("v1.9.9", other, "", fakeVerify); err == nil || b != nil {
+			t.Errorf("accepted %q", other)
 		}
 	}
-	if downloads != 0 {
-		t.Fatal("unexpected download")
+	if f.downloads != 0 {
+		t.Fatal("downloaded a refused version")
 	}
-	b, e := download("v1.9.9", v.Version, root, cache)
-	if e != nil || string(b) != data {
-		t.Fatal(e)
-	}
-	files[prefix+exe] = "MZ modified"
-	if _, e = download("v1.9.9", v.Version, root, cache); e == nil {
-		t.Fatal("tampered EXE")
-	}
-	files[prefix+exe] = data
-	files[prefix+"update.sig"] = string(ed25519.Sign(key, []byte("v1.9.9\n"+manifest)))
-	if _, e = download("v1.9.9", v.Version, root, cache); e == nil {
-		t.Fatal("wrong version signature")
-	}
-	files[prefix+"update.sig"] = string(ed25519.Sign(key, []byte(v.Version+"\n"+manifest)))
-	check := func(want error) {
+
+	refused := func(name string, kind client.Kind, message string, verify verifier) {
 		t.Helper()
-		b, err := download("v1.9.9", v.Version, root, cache)
-		if !errors.Is(err, want) || (want != nil && b != nil) {
-			t.Fatalf("got %v, want %v", err, want)
+		b, err := download("v1.9.9", version, "", verify)
+		if client.KindOf(err) != kind || b != nil || !strings.Contains(Problem(err), message) {
+			t.Errorf("%s: %q, %v, %q", name, b, err, Problem(err))
 		}
 	}
-	files[policyURL+"sig"] = "broken"
-	check(ErrPolicy)
-	publish(2, pub, "", time.Now().Add(-time.Hour))
-	check(ErrPolicy)
-	publish(2, pub, "", until)
-	during = func() { publish(3, pub, fmt.Sprintf("%q", manifest[:64]), until) }
-	check(ErrRevoked)
-	during = nil
-	check(ErrRevoked)
-	publish(2, pub, "", until)
-	check(ErrPolicy)
-	publish(3, pub, "", until)
-	check(ErrPolicy)
-	publish(4, nil, "", until)
-	check(ErrRevoked)
-	next, key2, _ := ed25519.GenerateKey(rand.Reader)
-	publish(5, next, "", until)
-	check(ErrRevoked)
-	files[prefix+"update.sig"] = string(ed25519.Sign(key2, []byte(v.Version+"\n"+manifest)))
-	check(nil)
+	for name, change := range map[string]func(*claims){
+		"other repository":         func(c *claims) { c.Origin.RepositoryID = "1" },
+		"other owner":              func(c *claims) { c.Origin.OwnerID = "1" },
+		"other workflow":           func(c *claims) { c.Origin.Workflow = ".github/workflows/mods.yml" },
+		"branch":                   func(c *claims) { c.Origin.Ref = "refs/heads/main" },
+		"older EXE as new":         func(c *claims) { c.Origin.Ref = "refs/tags/v1.9.0" },
+		"candidate as stable":      func(c *claims) { c.Origin.Ref += "-rc.1" },
+		"attestation of other EXE": func(c *claims) { c.SHA256 = digest("MZ other") },
+	} {
+		f.publish(version, data, change)
+		refused(name, client.KindAttestationInvalid, "Could not verify the update: its GitHub attestation is not valid", fakeVerify)
+	}
+	f.publish(version, data, nil)
+	f.files[base+version+"/"+exe] = "MZ tampered"
+	refused("tampered EXE", client.KindAttestationInvalid, "Could not verify the update", fakeVerify)
+
+	f.publish(version, data, nil)
+	refused("no Sigstore keys", client.KindOffline, "Could not verify the update: Sigstore", func(context.Context, string, []byte, string, client.AssetOrigin) error {
+		return &client.Error{Kind: client.KindOffline}
+	})
+	delete(f.files, base+version+"/"+attestation)
+	refused("no attestation", client.KindAttestationMissing, "Could not verify the update: it has no GitHub attestation", fakeVerify)
+	f.publish(version, data, nil)
+	delete(f.files, base+version+"/"+exe)
+	refused("no EXE", client.KindDownloadFailed, "Could not download", fakeVerify)
+	f.publish(version, "not a program", nil)
+	refused("not a program", client.KindFailed, "Could not verify the update", fakeVerify)
+}
+
+func TestCheck(t *testing.T) {
+	f := serve(t)
+	f.newest = "v1.10.0"
+	f.publish(f.newest, "MZ sample", nil)
+	f.files[base+"v1.10.0/RELEASE_NOTES.md"] = "notes"
+	if v := Check("v1.9.9"); v.Version != "v1.10.0" || v.Notes != "notes" || f.downloads != 0 {
+		t.Fatal(v, f.downloads)
+	}
 	found := func(want string) {
 		t.Helper()
 		if v := Check("v1.0.0"); v.Version != "" || !strings.Contains(v.Message, want) {
 			t.Fatalf("got %+v, want %q", v, want)
 		}
 	}
-	delete(files, prefix+"update.sig")
-	found("missing signed update")
+	delete(f.files, base+"v1.10.0/"+attestation)
+	found("no GitHub attestation")
 	// Release lines of the mods and candidates are not application releases.
 	for _, other := range []string{"v0.2.0", "v2.0.0-rc.1", ""} {
-		newestTag = other
+		f.newest = other
 		found("No stable release")
 	}
-	newestTag = "v1.0.0"
+	f.newest = "v1.0.0"
 	found("Up to date")
 }
 
 func TestLatestRedirect(t *testing.T) {
-	old := client.Transport
-	defer func() { client.Transport = old }()
+	old := web.Transport
+	defer func() { web.Transport = old }()
 	for location, asked := range map[string]bool{
-		"https://release-assets.githubusercontent.com/x": true,
-		"https://evil.example/v9.0.0/update.sig":         false,
-		"http://github.com/x":                            false,
-		"https://github.com.evil.example/x":              false,
-		"https://raw.githubusercontent.com/x":            false,
-		"https://api.github.com/x":                       false,
+		"https://release-assets.githubusercontent.com/x":                   true,
+		"https://evil.example/v9.0.0/MotorTownCompanion.exe.sigstore.json": false,
+		"http://github.com/x":                 false,
+		"https://github.com.evil.example/x":   false,
+		"https://raw.githubusercontent.com/x": false,
+		"https://api.github.com/x":            false,
 	} {
 		followed := false
-		client.Transport = roundtrip(func(r *http.Request) (*http.Response, error) {
+		web.Transport = roundtrip(func(r *http.Request) (*http.Response, error) {
 			if strings.HasPrefix(r.URL.String(), latest) {
 				return &http.Response{StatusCode: 302, Body: http.NoBody, Header: http.Header{"Location": {location}}}, nil
 			}
@@ -176,35 +199,6 @@ func TestRollback(t *testing.T) {
 	b, _ = os.ReadFile(p)
 	prev, _ := os.ReadFile(p + ".previous")
 	if err != nil || string(b) != "new" || string(prev) != "original" {
-		t.Fatal(err)
-	}
-}
-
-// Validate the exact candidate against the signed policy on the release branch.
-func TestReleasePolicy(t *testing.T) {
-	read := func(name string) []byte {
-		b, err := os.ReadFile("../../" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return b
-	}
-	root, _ := base64.StdEncoding.DecodeString(strings.TrimSpace(rootText))
-	raw := read("updates/jwks.json")
-	proof := read("updates/jwks.sig")
-	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(proof)))
-	if err != nil || len(root) != 32 || !ed25519.Verify(root, raw, sig) {
-		t.Fatal("invalid policy signature")
-	}
-	version := os.Getenv("CHECK_SIGNED_RELEASE")
-	if version == "" {
-		return
-	}
-	p, err := verifyPolicy(root, raw, proof, filepath.Join(t.TempDir(), "policy"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = p.allow(version, read("dist/SHA256SUMS"), read("dist/update.sig")); err != nil {
 		t.Fatal(err)
 	}
 }

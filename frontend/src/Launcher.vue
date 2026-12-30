@@ -261,8 +261,8 @@ onMounted(async () => {
           <h2>Update to {{ update.version }}?</h2>
           <p>{{ update.notes }}</p>
           <small
-            >Companion will verify the signed update and restart. Motor Town
-            will stay open.</small
+            >Companion will check that GitHub attests this update, then
+            restart. Motor Town will stay open.</small
           >
           <div class="actions">
             <button @click="confirm = false">Later</button

@@ -1,6 +1,6 @@
 # MotorTown Companion - Second Screen GPS
 
-> Listing text for v1.0.0, which is not released. GPS Integration cannot be installed until the mod release `v0.2.0` is published. Not verified on Windows or in the game.
+> Listing text for v1.0.0, which is not released. Not verified on Windows or in the game.
 
 ## Short description
 

@@ -13,7 +13,7 @@ A second-screen GPS for [Motor Town: Behind The Wheel](https://store.steampowere
 ## Current state (30 December 2026)
 
 - **App:** no stable release. The only published EXE, [v1.0.0-rc.1](https://github.com/rafal-zelek/motortown-companion/releases/tag/v1.0.0-rc.1), is older than this README: it has no Mods screen and has its own game-integration installer. For what is described here, [build from source](#build-from-source).
-- **Mods:** candidates only; the newest is [v0.2.0-rc.2](https://github.com/rafal-zelek/motortown-companion/releases/tag/v0.2.0-rc.2) (five mods, version `1.1.0-rc.2`). The launcher's catalog points to the final `v0.2.0`, which is not published, so **Install** on GPS Integration stops with "This version isn't on GitHub" (HTTP 404). [Server operators](dedicated/README.md) can install the candidate by version.
+- **Mods:** [v0.2.0](https://github.com/rafal-zelek/motortown-companion/releases/tag/v0.2.0) (five mods, version `1.1.0`). **Install** on GPS Integration in the launcher uses it; that has not been tried with this release. [Server operators](dedicated/README.md) install the others by version.
 
 ## What you need
 
@@ -96,14 +96,14 @@ Jeju roads and game POIs come from Steam build 27589408. Terrain and additional 
 
 | | App (`v1.0.0` and up) | Mods (`v0.Y.Z`) |
 | --- | --- | --- |
-| Workflow | [`manual.yml`](.github/workflows/manual.yml) | [`mods.yml`](.github/workflows/mods.yml) |
-| Proof of origin | Ed25519 signature over the version and `SHA256SUMS`, on stable releases | GitHub attestation, checked at install |
+| Workflow | [`manual.yml`](.github/workflows/manual.yml), then [`publish.yml`](.github/workflows/publish.yml) | [`mods.yml`](.github/workflows/mods.yml) |
+| Proof of origin | GitHub attestation, checked at self-update | GitHub attestation, checked at install |
 | VirusTotal | publication requires a completed scan; findings block it, except the [one reviewed rc.1 file](.github/scripts/verdict.jq) | result attached; you decide |
 
-- Only the repository owner can start either release workflow, on `main`.
+- Only the repository owner can start either release workflow, on `main`. `manual.yml` starts `publish.yml` at the release tag.
 - GitHub's and other actions are pinned by commit SHA. The reusable Federation release workflow is referenced by tag (`v0.0.1-rc.9`), as is the Federation checkout in `mods-ci.yml`.
-- The launcher updates only after you approve. It checks a [signed policy](updates/README.md) that can retire keys and block hashes; existing copies keep running.
-- To check a manual download, compare `Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256` in PowerShell with `SHA256SUMS` of the same release (command not run here).
+- The launcher updates only after you approve. It installs only a newer stable version whose EXE [GitHub attests](docs/split-releases.md#what-the-updater-checks). There is no revocation list.
+- To check a manual download, compare `Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256` in PowerShell with `SHA256SUMS` of the same release, or run `gh attestation verify MotorTownCompanion.exe --repo rafal-zelek/motortown-companion` for releases made by `publish.yml` (neither command was run here).
 
 ## Not verified
 

@@ -1,9 +1,9 @@
 package release
 
 import (
-	"crypto/ed25519"
+	"bytes"
+	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rafal-zelek/motortown-mod-federation/client"
 )
 
 const releases = "https://github.com/rafal-zelek/motortown-companion/releases/"
@@ -23,7 +25,10 @@ const latest = releases + "latest/download/"
 const base = releases + "download/"
 const exe = "MotorTownCompanion.exe"
 
-var client = &http.Client{Timeout: 90 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+// attestation is the Sigstore bundle that publish.yml attaches to each release.
+const attestation = exe + ".sigstore.json"
+
+var web = &http.Client{Timeout: 90 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 	h := r.URL.Hostname()
 	if len(via) > 4 || r.URL.Scheme != "https" || (h != "github.com" && h != "release-assets.githubusercontent.com" && h != "objects.githubusercontent.com") {
 		return errors.New("unexpected release redirect")
@@ -58,18 +63,18 @@ type Info struct {
 }
 
 // Check looks up the newest release without the GitHub API, which limits how
-// often an address may ask. Its signature is checked only by Download.
+// often an address may ask. Its attestation is checked only by Download.
 func Check(current string) Info {
 	out := Info{Current: current, Message: "Can't reach GitHub. Try again later."}
-	version, signed, err := newest()
+	version, attested, err := newest()
 	switch {
 	case err != nil:
 	case version == "":
 		out.Message = "No stable release found."
 	case !newer(version, current):
 		out.Message = "Up to date"
-	case !signed:
-		out.Message = "Release missing signed update."
+	case !attested:
+		out.Message = version + " cannot be installed: it has no GitHub attestation."
 	default:
 		out.Version = version
 		out.Message = version + " available"
@@ -82,21 +87,21 @@ func Check(current string) Info {
 
 // newest follows the redirect of latest to learn the version. It is empty if
 // there is no release of the application.
-func newest() (version string, signed bool, err error) {
-	c := *client
+func newest() (version string, attested bool, err error) {
+	c := *web
 	c.Timeout = 12 * time.Second
 	c.CheckRedirect = func(r *http.Request, via []*http.Request) error {
-		if err := client.CheckRedirect(r, via); err != nil {
+		if err := web.CheckRedirect(r, via); err != nil {
 			return err
 		}
 		if rest, ok := strings.CutPrefix(r.URL.String(), base); ok {
-			if name, ok := strings.CutSuffix(rest, "/update.sig"); ok && tag.MatchString(name) {
+			if name, ok := strings.CutSuffix(rest, "/"+attestation); ok && tag.MatchString(name) {
 				version = name
 			}
 		}
 		return nil
 	}
-	r, err := c.Get(latest + "update.sig")
+	r, err := c.Get(latest + attestation)
 	if err != nil {
 		return "", false, err
 	}
@@ -108,55 +113,61 @@ func newest() (version string, signed bool, err error) {
 }
 
 func fetch(url string, limit int64) ([]byte, error) {
-	r, e := client.Get(url)
-	if e != nil {
-		return nil, e
+	failed := func(status int, err error) error {
+		return &client.Error{Kind: client.KindDownloadFailed, HTTPStatus: status, Err: err}
+	}
+	r, err := web.Get(url)
+	if err != nil {
+		return nil, failed(0, err)
 	}
 	defer r.Body.Close()
-	if r.StatusCode != 200 {
-		return nil, fmt.Errorf("download HTTP %d", r.StatusCode)
+	if r.StatusCode != http.StatusOK {
+		return nil, failed(r.StatusCode, fmt.Errorf("%s: HTTP %d", url, r.StatusCode))
 	}
-	b, e := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	b, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	if err != nil {
+		return nil, failed(0, err)
+	}
 	if int64(len(b)) > limit || len(b) == 0 {
-		return nil, errors.New("invalid download size")
+		return nil, failed(0, fmt.Errorf("%s: invalid size", url))
 	}
-	return b, e
+	return b, nil
 }
 
-// The signed manifest binds the version to the exact executable.
+// Download returns the EXE of a newer stable release, if GitHub attests that
+// publish.yml of this repository released exactly these bytes as that version.
 func Download(current, version string) ([]byte, error) {
-	dir, e := os.UserConfigDir()
-	if e != nil {
-		return nil, e
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return nil, err
 	}
-	key, _ := base64.StdEncoding.DecodeString(strings.TrimSpace(rootText))
-	return download(current, version, key, filepath.Join(dir, "MotorTownCompanion", "policy.version"))
+	return download(current, version, filepath.Join(dir, "MotorTownCompanion", "sigstore"), client.VerifyAsset)
 }
-func download(current, version string, key ed25519.PublicKey, cache string) ([]byte, error) {
-	if !newer(version, current) || len(key) != ed25519.PublicKeySize {
-		return nil, errors.New("invalid update")
+
+func download(current, version, dir string, verify verifier) ([]byte, error) {
+	if !newer(version, current) {
+		return nil, fmt.Errorf("%q is not a stable release after %s", version, current)
 	}
 	url := base + version + "/"
-	manifest, err := fetch(url+"SHA256SUMS", 256)
-	if err != nil {
-		return nil, err
+	bundle, err := fetch(url+attestation, 1<<20)
+	var failure *client.Error
+	if errors.As(err, &failure) && failure.HTTPStatus == http.StatusNotFound {
+		return nil, &client.Error{Kind: client.KindAttestationMissing, Err: err}
 	}
-	signature, err := fetch(url+"update.sig", 64)
 	if err != nil {
-		return nil, err
-	}
-	if err = authorize(key, cache, version, manifest, signature); err != nil {
 		return nil, err
 	}
 	data, err := fetch(url+exe, 128<<20)
 	if err != nil {
 		return nil, err
 	}
-	if string(manifest) != fmt.Sprintf("%x  %s\n", sha256.Sum256(data), exe) || !strings.HasPrefix(string(data[:min(len(data), 2)]), "MZ") {
-		return nil, errors.New("invalid executable")
-	}
-	if err = authorize(key, cache, version, manifest, signature); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err := verify(ctx, dir, bundle, fmt.Sprintf("%x", sha256.Sum256(data)), originOf(version)); err != nil {
 		return nil, err
+	}
+	if !bytes.HasPrefix(data, []byte("MZ")) {
+		return nil, errors.New("the update is not a Windows program")
 	}
 	return data, nil
 }

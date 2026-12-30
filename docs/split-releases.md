@@ -20,7 +20,7 @@ The existing manual Build, Pre-release and Release workflow builds the three com
 
 The mods (the [dedicated server mods](../dedicated/README.md) and GPS Integration) are not components of this record and are released together by the [Release mods](../.github/workflows/mods.yml) workflow. Neither workflow waits for the other: an EXE build or scan failure does not hold back the mods, and an app candidate needs no mod asset. The mods have their own version and Federation attestation, and their own GitHub Releases, tagged `v0.Y.Z-rc.N` and `v0.Y.Z`, with the single asset `mtmod-federation.zip`. Major 0 is reserved for these tags; application tags start at `v1.0.0`.
 
-Each candidate and stable annotated tag records both the SHA-256 of `release-manifest.json` and the digest of the Windows updater's one-file `SHA256SUMS`. Promotion verifies all downloaded bytes against the original tag, rescans the original EXE, signs its existing update payload, and attaches the original release manifest. A candidate built with a different component set, such as a single EXE or one that still contains the dedicated ZIPs, cannot be promoted. Run **Pre-release** with the same base version and the next unused RC number (e.g. rc.2 after rc.1). Test the complete new candidate, then run **Release** with its RC tag. The workflow does not contact a game host.
+Each candidate and stable annotated tag records both the SHA-256 of `release-manifest.json` and the digest of the Windows updater's one-file `SHA256SUMS`. Promotion verifies all downloaded bytes against the original tag, rescans the original EXE, and attaches the original release manifest. A candidate built with a different component set, such as a single EXE or one that still contains the dedicated ZIPs, cannot be promoted. Run **Pre-release** with the same base version and the next unused RC number (e.g. rc.2 after rc.1). Test the complete new candidate, then run **Release** with its RC tag. The workflow does not contact a game host.
 
 No published release has a manifest yet (`v1.0.0-rc.1` predates it), so the tag check below was not run; `release/manifest.py verify` was run on a local build.
 
@@ -38,13 +38,29 @@ Additive optional fields retain the protocol major. Changing required fields, th
 
 ## Maintainer setup
 
-- Set `CI_RUNNER`, `VT_API_KEY` and the Ed25519 PEM secret `COMPANION_UPDATE_KEY`. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
-- Set the separate Ed25519 PEM secret `COMPANION_POLICY_KEY` for [automatic renewal and revocation](../updates/README.md). The renewal job requires OpenSSL 3.
+- Set `CI_RUNNER` and `VT_API_KEY`. There is no signing key. The Linux runner needs GitHub CLI, jq, curl, unzip, Python venv and Playwright system dependencies.
 - Update the base version in the frontend package and lockfile, and add its heading in `RELEASE_NOTES.md`.
 - **Build** submits the EXE to standard VirusTotal and keeps the artifacts, with a warning, if the scan fails. Treat the upload as shared.
 - **Pre-release** publishes the three components and their manifest after the scan and browser tests pass.
-- **Release** verifies the EXE against the manifest pinned to the tested RC tag, rescans it, signs its version and checksum and promotes it without rebuilding.
+- **Release** verifies the EXE against the manifest pinned to the tested RC tag, rescans it and promotes it without rebuilding.
 - **Release with known issue** accepts only the reviewed Bkav and Symantec findings for one pinned EXE hash, that of `v1.0.0-rc.1` ([verdict.jq](../.github/scripts/verdict.jq)). That candidate has no manifest and cannot be promoted.
+
+Pre-release and Release create the tag and a draft, then start [`publish.yml`](../.github/workflows/publish.yml) at that tag. It compares the draft with the tag, has GitHub attest all files, attaches `MotorTownCompanion.exe.sigstore.json` and publishes. If it fails, the release stays a draft; run it again with `gh workflow run publish.yml --ref v1.0.0`. It has not run yet.
+
+## What the updater checks
+
+The launcher downloads the attestation and the EXE from the release, and installs the EXE only if all of this is true:
+
+- The version is a stable `vX.Y.Z` above the running one.
+- [Sigstore](https://www.sigstore.dev) issued the certificate of the attestation, and it is in the public log.
+- The attestation names the repository by its GitHub ID and its owner's ID, `publish.yml`, the tag of that version, and a GitHub-hosted runner.
+- It covers the SHA-256 of the downloaded EXE.
+
+It cannot skip a failed check. Sigstore's keys are refreshed at each update and kept in `%APPDATA%\MotorTownCompanion\sigstore`, so an old copy still updates after Sigstore changes them. Without access to `tuf-repo-cdn.sigstore.dev` it uses the last known ones.
+
+The attestation proves that `publish.yml` released the file under that tag, not that GitHub compiled it: `CI_RUNNER` builds the EXE.
+
+There is no revocation list. To withdraw a bad release, delete it on GitHub, and launchers no longer find it. A launcher that already installed it keeps it until a higher version is out.
 
 ## Releasing the mods
 
@@ -56,7 +72,7 @@ For a new release raise `version` in the recipe, update the catalog that launche
 mtmod catalog --tag v0.2.0
 ```
 
-The catalog on `main` already names `v0.2.0`, so until that stable release exists launchers cannot download GPS Integration.
+Until the release that the catalog on `main` names exists, launchers cannot download GPS Integration.
 
 The owner runs the [workflow](../.github/workflows/mods.yml) on `main` (these commands were not run for this page):
 
