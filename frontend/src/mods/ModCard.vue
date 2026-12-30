@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Puzzle } from "@lucide/vue";
 import type { ModSummary } from "./api";
 import GameChanged from "./GameChanged.vue";
 import { localized } from "./i18n";
@@ -14,6 +15,10 @@ defineProps<{ store: ModsStore; mod: ModSummary; orphan?: boolean }>();
   <article class="mod">
     <div v-if="mod.cover" class="cover" aria-hidden="true">
       <ModImage :store="store" :path="mod.cover" />
+    </div>
+    <div v-else class="cover none" aria-hidden="true">
+      <ModImage v-if="mod.icon" :store="store" :path="mod.icon" />
+      <Puzzle v-else />
     </div>
     <ModIcon :store="store" :path="mod.icon" />
     <div class="txt">

@@ -10,12 +10,18 @@ import {
 } from "vue";
 import { ClipboardList, Info, ShieldQuestion, Trash2 } from "@lucide/vue";
 import AddDialog from "./AddDialog.vue";
+import DialogFrame from "./DialogFrame.vue";
 import OperationDialog from "./OperationDialog.vue";
 import type { ModsStore } from "./store";
 import ZoomDialog from "./ZoomDialog.vue";
 import "./mods.css";
 const props = defineProps<{ store: ModsStore }>();
 const dialog = computed(() => props.store.state.dialog);
+const installed = computed(() =>
+  dialog.value?.type === "removeRepo"
+    ? dialog.value.repo.mods.filter((m) => m.installedVersion)
+    : [],
+);
 const layer = ref<HTMLElement>();
 const root = ref<HTMLElement>();
 let opener = "";
@@ -95,7 +101,7 @@ function keydown(event: KeyboardEvent) {
   } else if (event.key === "Tab") {
     const items = [
       ...el.querySelectorAll<HTMLElement>(
-        "button:not(:disabled),input,summary",
+        "button:not(:disabled),input,summary,.dbody[tabindex]",
       ),
     ];
     if (!items.length) return event.preventDefault();
@@ -115,22 +121,19 @@ onBeforeUnmount(() => window.removeEventListener("keydown", keydown));
 <template>
   <div ref="root" hidden />
   <div v-if="dialog" ref="layer" class="mt layer" :lang="store.lang">
-    <AddDialog v-if="dialog.type === 'add'" :store="store" :dialog="dialog" />
-    <OperationDialog
-      v-else-if="dialog.type === 'operation'"
-      :store="store"
-      :dialog="dialog"
-    />
-    <ZoomDialog v-else-if="dialog.type === 'zoom'" :store="store" />
-    <section
-      v-else
-      class="dlg"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="mt-dt"
-    >
-      <template v-if="dialog.type === 'notice'">
-        <h2 id="mt-dt" tabindex="-1" data-k="dt">{{ store.t("nt.title") }}</h2>
+    <div class="pad">
+      <AddDialog v-if="dialog.type === 'add'" :store="store" :dialog="dialog" />
+      <OperationDialog
+        v-else-if="dialog.type === 'operation'"
+        :store="store"
+        :dialog="dialog"
+      />
+      <ZoomDialog v-else-if="dialog.type === 'zoom'" :store="store" />
+      <DialogFrame
+        v-else-if="dialog.type === 'notice'"
+        key="notice"
+        :title="store.t('nt.title')"
+      >
         <ul class="pts">
           <li>
             <Info aria-hidden="true" /><span>{{ store.t("nt.p1") }}</span>
@@ -147,21 +150,22 @@ onBeforeUnmount(() => window.removeEventListener("keydown", keydown));
           </li>
         </ul>
         <small v-if="dialog.next">{{ store.t("nt.once") }}</small>
-        <div v-if="dialog.next" class="acts">
-          <button type="button" data-k="no" @click="store.close()">
-            {{ store.t("nt.no") }}
-          </button>
+        <template #actions>
+          <template v-if="dialog.next">
+            <button type="button" data-k="no" @click="store.close()">
+              {{ store.t("nt.no") }}
+            </button>
+            <button
+              type="button"
+              class="primary"
+              data-k="yes"
+              @click="store.acceptNotice()"
+            >
+              {{ store.t("nt.ok") }}
+            </button>
+          </template>
           <button
-            type="button"
-            class="primary"
-            data-k="yes"
-            @click="store.acceptNotice()"
-          >
-            {{ store.t("nt.ok") }}
-          </button>
-        </div>
-        <div v-else class="acts">
-          <button
+            v-else
             type="button"
             class="primary"
             data-k="no"
@@ -169,69 +173,57 @@ onBeforeUnmount(() => window.removeEventListener("keydown", keydown));
           >
             {{ store.t("act.close") }}
           </button>
-        </div>
-      </template>
-      <template v-else-if="dialog.type === 'removeMod'">
-        <h2 id="mt-dt" tabindex="-1" data-k="dt">
-          {{ store.t("rm.mod.h", { name: dialog.mod.name }) }}
-        </h2>
+        </template>
+      </DialogFrame>
+      <DialogFrame
+        v-else-if="dialog.type === 'removeMod'"
+        key="removeMod"
+        :title="store.t('rm.mod.h', { name: dialog.mod.name })"
+      >
         <p>{{ store.t("rm.mod.p") }}</p>
-        <div class="acts">
+        <template #actions>
           <button type="button" data-k="cancel" @click="store.close()">
             {{ store.t("act.cancel") }}
           </button>
           <button
             type="button"
-            class="danger"
+            class="danger solid"
             data-k="rmgo"
             @click="store.run('remove', dialog.mod.id)"
           >
             <Trash2 aria-hidden="true" />{{ store.t("act.remove") }}
           </button>
-        </div>
-      </template>
-      <template v-else-if="dialog.type === 'removeRepo'">
-        <h2 id="mt-dt" tabindex="-1" data-k="dt">
-          {{ store.t("rm.repo.h", { name: dialog.repo.name }) }}
-        </h2>
-        <p>
-          {{
-            store.t(
-              dialog.repo.mods.some((m) => m.installedVersion)
-                ? "rm.repo.p"
-                : "rm.repo.p0",
-            )
-          }}
-        </p>
-        <label
-          v-if="dialog.repo.mods.some((m) => m.installedVersion)"
-          class="chk"
-        >
+        </template>
+      </DialogFrame>
+      <DialogFrame
+        v-else-if="dialog.type === 'removeRepo'"
+        key="removeRepo"
+        :title="store.t('rm.repo.h', { name: dialog.repo.name })"
+      >
+        <p>{{ store.t(installed.length ? "rm.repo.p" : "rm.repo.p0") }}</p>
+        <label v-if="installed.length" class="chk">
           <input v-model="dialog.also" type="checkbox" data-k="also" />
           <span>{{
             store.t("rm.repo.also", {
-              names: dialog.repo.mods
-                .filter((m) => m.installedVersion)
-                .map((m) => m.name)
-                .join(", "),
+              names: installed.map((m) => m.name).join(", "),
             })
           }}</span>
         </label>
-        <div class="acts">
+        <template #actions>
           <button type="button" data-k="cancel" @click="store.close()">
             {{ store.t("act.cancel") }}
           </button>
           <button
             type="button"
-            class="danger"
+            class="danger solid"
             data-k="rmgo"
             @click="store.removeRepository()"
           >
             <Trash2 aria-hidden="true" />{{ store.t("rm.repo.go") }}
           </button>
-        </div>
-      </template>
-    </section>
+        </template>
+      </DialogFrame>
+    </div>
   </div>
   <div class="mt toast" role="status" :lang="store.lang">
     {{ store.state.toast }}

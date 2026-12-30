@@ -12,6 +12,7 @@ import {
 import { ago } from "./i18n";
 import ModCard from "./ModCard.vue";
 import RepoCard from "./RepoCard.vue";
+import SkeletonCard from "./SkeletonCard.vue";
 import type { ModsStore } from "./store";
 const props = defineProps<{ store: ModsStore }>();
 const overview = computed(() => props.store.state.overview);
@@ -44,9 +45,9 @@ const checking = computed(
         {{ store.t("mods.title") }}
       </h1>
       <button
-        v-if="overview?.repositories.length"
+        v-if="!overview || overview.repositories.length"
         type="button"
-        class="primary end"
+        class="end"
         data-k="add"
         :aria-label="store.t('mods.add')"
         @click="store.openAdd()"
@@ -56,9 +57,18 @@ const checking = computed(
         }}</span>
       </button>
     </header>
-    <p v-if="!overview" :role="store.state.loadError ? 'alert' : 'status'">
-      {{ store.t(store.state.loadError ? "mods.loadError" : "mods.loading") }}
+    <p v-if="!overview && store.state.loadError" role="alert">
+      {{ store.t("mods.loadError") }}
     </p>
+    <template v-else-if="!overview">
+      <div class="bar">
+        <small role="status">{{ store.t("mods.checking") }}</small>
+        <button type="button" class="quiet end spinning" disabled>
+          <RefreshCw aria-hidden="true" />{{ store.t("mods.check") }}
+        </button>
+      </div>
+      <SkeletonCard v-for="n in 2" :key="n" />
+    </template>
     <template v-else>
       <div v-if="broken" class="note warn">
         <Wrench aria-hidden="true" />
@@ -103,6 +113,7 @@ const checking = computed(
           <button
             type="button"
             class="quiet end"
+            :class="{ spinning: checking }"
             data-k="chk"
             :aria-disabled="checking"
             @click="store.check()"
@@ -165,7 +176,7 @@ const checking = computed(
         </div>
       </section>
     </template>
-    <div>
+    <div v-if="overview">
       <button
         type="button"
         class="link"
