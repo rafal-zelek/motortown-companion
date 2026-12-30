@@ -38,8 +38,8 @@ func TestShortcuts(t *testing.T) {
 }
 
 func TestShortcutStorage(t *testing.T) {
-	if decodeShortcuts([]byte(`{"Pad":258,"Key":119,"Mods":0}`)) != defaults {
-		t.Fatal("old down binding not migrated")
+	if decodeShortcuts([]byte(`{"Open":{"Pad":1}}`)) != defaults {
+		t.Fatal("invalid binding accepted")
 	}
 	k := defaults
 	k.Open.Wheel = wheelButton{Device: 42, Button: 3}

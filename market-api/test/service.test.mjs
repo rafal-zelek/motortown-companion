@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
-import {mkdtemp, rm} from "node:fs/promises";
+import {mkdtemp, readFile, rm} from "node:fs/promises";
 import {createServer} from "node:http";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -11,6 +11,7 @@ import {test} from "node:test";
 import {setTimeout as delay} from "node:timers/promises";
 import {fileURLToPath} from "node:url";
 
+const versions = JSON.parse(await readFile(new URL("../../release/versions.json", import.meta.url)));
 const key = "test-only-dummy-key";
 const operatorId = "fixture-server";
 const companyIds = ["A".repeat(32), "B".repeat(32)];
@@ -114,7 +115,7 @@ test("legacy endpoints, independent collection, same-id fleets, restart and Carg
   const series = await get("history?kind=driver&id="+vehicleKeys[1]+"&seconds=3600");
   assert.deepEqual(series.series.find(s=>s.key==="dayProfit").points,[[capturedAt,191]]);
   const status = await get("status");
-  assert.equal(status.protocolVersion,1);
+  assert.equal(status.protocolVersion,versions.protocols.market);
   assert.equal(status.capabilities.shipping.observedAt,capturedAt);
   assert.equal(status.capabilities.companyFleet.available,true);
   assert.equal((await fetch(base+"history?kind=bad")).status,400);

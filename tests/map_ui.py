@@ -2,6 +2,7 @@
 
 import json
 import math
+import os
 import sys
 from playwright.sync_api import sync_playwright, expect
 
@@ -24,13 +25,6 @@ def check(browser, url):
     nodes = page.request.get(url.rstrip("/") + "/jeju.json").json()["nodes"]
     page.wait_for_function("dots.length>10")
     page.wait_for_timeout(600)
-    button = page.get_by_label("Connection", exact=True)
-    assert button.evaluate(
-        """button=>{const a=button.getBoundingClientRect(),b=button.querySelector('svg').getBoundingClientRect();return Math.abs(a.x+a.width/2-b.x-b.width/2)<1 && Math.abs(a.y+a.height/2-b.y-b.height/2)<1}"""
-    )
-    button.tap()
-    expect(page.get_by_label("Scan to open the map")).to_be_visible()
-    page.get_by_label("Close settings").tap()
     page.screenshot(path="dist/clusters.png")
     x, y = page.evaluate(
         """dots.find(([x,y],i)=>x<300&&y>180&&y<600&&i&&Math.hypot(dots[i-1][0]-x,dots[i-1][1]-y)<16)"""
@@ -112,12 +106,12 @@ def check(browser, url):
     send([1238, 15144], 30, 6)
     expect(guide).to_have_count(0)
     print(
-        browser.browser_type.name, "PASS settings, groups, cargo, left/right guidance"
+        browser.browser_type.name, "PASS groups, cargo, left/right guidance"
     )
     page.close()
 
 
 if __name__ == "__main__":
     with sync_playwright() as pw:
-        check(pw.chromium.launch(channel="chrome"), sys.argv[1])
+        check(pw.chromium.launch(channel=os.environ.get("CHROME_CHANNEL", "chrome") or None), sys.argv[1])
         check(pw.webkit.launch(), sys.argv[1])

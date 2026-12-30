@@ -89,16 +89,5 @@ func decodeShortcuts(data []byte) shortcuts {
 	if json.Unmarshal(data, &s) == nil && s.valid() {
 		return s
 	}
-	var old shortcut
-	if json.Unmarshal(data, &old) == nil && old.valid() {
-		if old.Pad == defaults.Hide.Pad {
-			old.Pad = defaults.Open.Pad
-		}
-		migrated := shortcuts{Open: old, Hide: defaults.Hide}
-		if migrated.valid() {
-			return migrated
-		}
-	}
-
 	return defaults
 }

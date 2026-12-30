@@ -32,7 +32,7 @@ test "$(git for-each-ref --format='%(contents:subject)' "refs/tags/$tag")" = \
 python3 release/manifest.py verify "$assets"
 ```
 
-Additive optional fields retain the protocol major. Changing required fields, their types, identifier scope or semantics requires a new major and an explicit compatibility decision. The browser test `tests/market_compat.py` opens the actual previous Vue build's source and Vite handlers at its pinned Git revision against the current service and static Vue respectively. It uses disposable loopback HTTP servers and SQLite databases. Build the static package, install Python Playwright and its Chromium, then run `python tests/market_compat.py` from the checkout. The release workflow runs this test before candidate publication. Update the pinned client/API pair when adopting a new baseline.
+Additive optional fields retain the protocol major. Changing required fields, their types, identifier scope or semantics requires a new major and an explicit compatibility decision.
 
 ## Pending Windows experiment
 
