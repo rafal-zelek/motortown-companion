@@ -1,43 +1,17 @@
 # Mods API
 
-What the launcher's Mods screens ask the Go side for. The types are in
-`frontend/src/mods/api.ts`; `frontend/src/mods/mock/mock.ts` is a working
-reference for the behaviour.
+What the launcher's Mods screens ask the Go side for. `internal/mods` answers. The types are in
+`frontend/src/mods/api.ts`; `frontend/src/mods/mock/mock.ts` is a stand-in for
+Storybook.
 
 ## Where it listens
 
-Serve `/api/mods/…` from a **separate listener bound to loopback only**, not
-from the LAN server that phones use.
-
-- Pass its origin to the launcher page, either as `window.mtModsApi` set before
-  the page's scripts run, or as `?launcher&modsApi=http://127.0.0.1:PORT`.
-  The page accepts only `http://127.0.0.1`, `http://localhost` or
-  `http://[::1]`, with a port. Without it the page calls its own origin.
-- Every request carries `X-Launcher: <launcher token>`. Refuse a non-loopback
-  peer or a wrong token with `403`, as `/api/integration` does.
-- Check the `Host` header against the listener's own address (DNS rebinding).
-- The page is on another origin (another port), so CORS is needed:
-  - `Access-Control-Allow-Origin`: the launcher page's exact origin, never `*`.
-  - Answer `OPTIONS` preflight (without requiring the token) with
-    `Access-Control-Allow-Methods: GET, POST, DELETE` and
-    `Access-Control-Allow-Headers: X-Launcher, Content-Type`.
-  - If the handler uses `http.CrossOriginProtection`, add that origin as trusted.
-- `Cache-Control: no-store` on JSON.
-
-## Launcher page headers
-
-The page adds this policy as a `<meta>` for the launcher view. Send it as a
-header too when serving `/?launcher`, where it applies from the first byte and
-can also forbid framing:
-
-```
-Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:PORT; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
-X-Content-Type-Options: nosniff
-Referrer-Policy: no-referrer
-```
-
-`index.html` is shared with the map and market pages; don't put this policy on
-them without checking them first.
+On the control listener, together with the launcher page: `127.0.0.1` and a random
+port, never the LAN server that phones use. `internal/localweb` and
+`cmd/companion/web.go` refuse another `Host` or `Origin`, a request without
+`X-Launcher: <launcher token>`, and a body that is not JSON. The page is on the same
+origin, so there is no CORS. JSON has `Cache-Control: no-store`; images may be cached
+for a week, as their address changes with the version of the mod.
 
 ## Rules for every response
 
@@ -65,8 +39,9 @@ them without checking them first.
 | `POST /api/mods/operations/{id}/answer` | `OperationAnswer` | `Operation` |
 | `POST /api/mods/open` | `{"url": string}` or `{"operationId": string}` | `204`. Opens the browser, or Explorer on the folder of the files the operation reported. |
 
-`POST /open` with a URL accepts only `https://github.com/…` and
-`https://www.virustotal.com/…`; anything else is `400`. Pass the URL to the OS
+`POST /open` with a URL accepts only pages of a repository,
+`https://github.com/<owner>/<repo>/…`, and `https://www.virustotal.com/gui/file/<sha256>`;
+anything else is `400`. Pass the URL to the OS
 as a single argument, never through a shell.
 
 "Bring back Companion's own mods" is `POST /repos` with
@@ -90,7 +65,7 @@ as a single argument, never through a shell.
 type Localized<T = string> = { en: T; pl?: T }; // en = the author's base text
 
 type Overview = {
-  game: { running: boolean; build: string };   // build: "0.7.21-B1194"
+  game: { running: boolean; build: string };   // build: "0.7.21-B1194", or "" as nothing in the game folder tells it
   repositories: { repo: string; name: string; gone: boolean; mods: ModSummary[] }[];
   orphans: ModSummary[];                       // installed, repository removed
   checkedAt: string | null;                    // ISO 8601
