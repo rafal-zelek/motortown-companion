@@ -286,7 +286,6 @@ func (s *Service) saveDecisions(change func(*decisions)) error {
 type statusCache struct {
 	sync.Mutex
 	value *client.Status
-	root  string
 	err   error
 	until time.Time
 }
@@ -307,7 +306,6 @@ func (s *Service) gameStatus(ctx context.Context) (*client.Status, error) {
 	if err != nil {
 		return c.value, nil
 	}
-	c.root = root
 	// The answer is shared, so it does not depend on this request.
 	status, err := s.federation.Status(context.WithoutCancel(ctx), root)
 	switch {

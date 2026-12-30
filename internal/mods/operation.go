@@ -70,6 +70,7 @@ func (s *Service) startOperation(ctx context.Context, request operationRequest) 
 	default:
 		return nil, refuse(http.StatusBadRequest, "badRequest")
 	}
+	s.forgetStatus()
 	status, err := s.gameStatus(ctx)
 	if err != nil {
 		return nil, err

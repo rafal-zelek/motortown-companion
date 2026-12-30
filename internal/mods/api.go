@@ -235,11 +235,12 @@ func refuse(status int, code string) error { return &apiError{Status: status, Co
 // Register adds the endpoints to the launcher API.
 func (s *Service) Register(control *localweb.Control) {
 	const maxBody = 16 << 10
-	handle := func(pattern string, status int, answer func(r *http.Request) (any, error)) {
+	handle := func(pattern string, success int, answer func(r *http.Request) (any, error)) {
 		control.HandleBody(pattern, maxBody, func(w http.ResponseWriter, r *http.Request) {
 			// These may wait for GitHub longer than the server's read timeout,
 			// which would cancel the request.
 			http.NewResponseController(w).SetReadDeadline(time.Time{})
+			status := success
 			result, err := answer(r)
 			if err != nil {
 				var refused *apiError
