@@ -30,7 +30,7 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 3. Take the driver’s seat. For a phone, join the same LAN and scan the QR code on the launcher home screen.
 4. Search or tap the map → **Set destination**. Drag or pinch to explore. Tap **Drive** to resume guidance.
 
-**Trusted LAN only.** HTTP listens on all IPv4 interfaces on port `33331`. Anyone with access can see your position and change the route. HTTP and UDP are unencrypted. Keep ports 33330 and 33331 private.
+**Trusted LAN only.** HTTP listens on all IPv4 interfaces on port `33331`. Anyone with access can see your position and change the route. HTTP and UDP are unencrypted. Keep ports 33330 and 33331 private. Open the map by IP address: other host names are rejected. Settings, game integration and Market profiles use a separate listener on `127.0.0.1` that only the launcher window can access.
 
 ## Market and dedicated servers
 
@@ -59,7 +59,7 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 ## Scope
 
 - Companion follows your local navigation automatically while Motor Town is running on the PC (Steam builds 27589408 and 27623177). The autopilot target takes priority while it drives.
-- **Set in game** replaces your personal waypoint from the game PC in singleplayer or multiplayer. Sit in the driver’s seat with telemetry enabled.
+- **Set in game** replaces your personal waypoint from the game PC in singleplayer or multiplayer. Use the overlay or **Open map** in the launcher, and sit in the driver’s seat with telemetry enabled.
 - Toggle the overlay from the launcher. **Uninstall** removes integration. Closing the window exits Companion. [Integration and signed updates](docs/phone-integration.md).
 - Lane recommendations follow the route. Vehicle lane detection is unavailable.
 - Cargo filters use recipes and demand. Check live jobs and vehicle capacity in the game.

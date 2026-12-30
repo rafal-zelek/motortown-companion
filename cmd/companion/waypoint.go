@@ -17,7 +17,7 @@ import (
 
 var canPlaceWaypoint func() bool
 
-// Only the local overlay can request a change. The existing game-thread
+// Only maps opened by the launcher on this computer can request a change. The existing game-thread
 // extension owns all calls into Unreal. No process writes or installation.
 func (s *Server) placeGameTarget(w http.ResponseWriter, r *http.Request) {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)

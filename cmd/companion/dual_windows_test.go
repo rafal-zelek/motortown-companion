@@ -45,7 +45,7 @@ func TestBothViews(t *testing.T) {
 	phone.Resize()
 	win("EnableWindow", h, 0)
 	phone.Navigate(srv.URL + "/?phone")
-	l := newLauncher(srv.URL, "test", instance)
+	l := newLauncher(windowConfig{control: srv.URL + "/", local: srv.URL + "/", token: "test"}, instance)
 	orig := l.view.MessageCallback
 	done := false
 	l.view.MessageCallback = func(msg string, a *edge.ICoreWebView2, b *edge.ICoreWebView2WebMessageReceivedEventArgs) {

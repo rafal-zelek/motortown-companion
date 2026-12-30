@@ -18,7 +18,15 @@ import (
 
 // Set by the Windows build.
 var setupIntegration func(control *localweb.Control, dir string)
-var phoneMain func(url, token string, driving func(time.Time) bool)
+var phoneMain func(windowConfig)
+
+type windowConfig struct {
+	control string // serves the launcher window only
+	token   string // authorizes the launcher window on control
+	local   string // the LAN listener on this computer
+	grant   string // URL fragment that lets the map on this computer set in-game waypoints
+	driving func(time.Time) bool
+}
 
 func main() {
 	root, err := os.UserConfigDir()
@@ -36,12 +44,14 @@ func main() {
 		}
 	}
 	web := "0.0.0.0:33331"
+	private := "127.0.0.1:0"
 	launch := false
 	if phoneMain == nil {
 		flag.StringVar(&c.Bind, "bind", c.Bind, "UDP address")
 		flag.IntVar(&c.Port, "port", c.Port, "UDP port")
 		flag.StringVar(&c.Source, "source", c.Source, "Game IPv4 filter")
 		flag.StringVar(&web, "http", web, "HTTP address")
+		flag.StringVar(&private, "control", private, "Loopback address of the settings API")
 		flag.BoolVar(&launch, "open", true, "Open the default browser")
 		flag.Parse()
 	}
@@ -52,6 +62,13 @@ func main() {
 	}
 	if err != nil {
 		log.Fatal(err)
+	}
+	controlListener, err := net.Listen("tcp4", private)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if !controlListener.Addr().(*net.TCPAddr).IP.IsLoopback() {
+		log.Fatal("The settings API must listen on a loopback address")
 	}
 	host := listener.Addr().(*net.TCPAddr)
 	var links []string
@@ -74,7 +91,7 @@ func main() {
 	if len(links) == 0 {
 		log.Fatal("Select a local or private HTTP address")
 	}
-	s := Server{graph: routing.Load()}
+	s := Server{graph: routing.Load(), waypoint: localweb.NewToken()}
 	if err := s.listen(c); err != nil {
 		s.config = c
 		log.Print(err)
@@ -91,36 +108,35 @@ func main() {
 	if setupIntegration != nil {
 		setupIntegration(control, filepath.Dir(file))
 	}
-	public := s.mapHandler(profiles)
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/settings", "/api/market-profiles", "/api/integration":
-			host, _, _ := net.SplitHostPort(r.RemoteAddr)
-			if !net.ParseIP(host).IsLoopback() {
-				http.Error(w, "Open Settings in the Windows launcher.", http.StatusForbidden)
-				return
-			}
-			control.ServeHTTP(w, r)
-		default:
-			public.ServeHTTP(w, r)
+	srv, controlSrv := s.servers(profiles, control)
+	go func() {
+		if err := controlSrv.Serve(controlListener); err != http.ErrServerClosed {
+			log.Print(err)
 		}
-	})
+	}()
+	controlURL := fmt.Sprintf("http://%s/", controlListener.Addr())
 	fmt.Println("MotorTown Companion — LAN navigation")
 	for _, link := range links {
 		fmt.Println(link)
 	}
 	if phoneMain == nil {
-		fmt.Printf("Settings: %s?launcher#%s\n", links[0], token)
+		fmt.Printf("Settings: %s?launcher#%s\n", controlURL, token)
 	}
-	srv := http.Server{Handler: http.NewCrossOriginProtection().Handler(handler), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 	if phoneMain != nil {
 		go func() {
 			if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 				log.Print(err)
 			}
 		}()
-		phoneMain(fmt.Sprintf("http://127.0.0.1:%d", host.Port), token, s.driving)
+		phoneMain(windowConfig{
+			control: controlURL,
+			token:   token,
+			local:   fmt.Sprintf("http://127.0.0.1:%d/", host.Port),
+			grant:   "#waypoint=" + s.waypoint,
+			driving: s.driving,
+		})
 		srv.Close()
+		controlSrv.Close()
 		return
 	}
 	if launch {

@@ -79,3 +79,14 @@ func (c *Control) HandleBody(pattern string, maxBody int64, handler http.Handler
 func (c *Control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	RequireToken(TokenHeader, c.token, "Open Settings in the Windows launcher.", c.mux).ServeHTTP(w, r)
 }
+
+// Handler is the whole control listener. Page and live need no token: a
+// browser cannot attach one to a navigation or a WebSocket, and both are
+// public on the LAN listener too.
+func (c *Control) Handler(page, live http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/", page)
+	mux.Handle("GET /api/live", live)
+	mux.Handle("/api/", c)
+	return mux
+}

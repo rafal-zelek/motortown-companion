@@ -23,7 +23,12 @@ var webFiles = func() http.Handler {
 	return http.FileServerFS(files)
 }()
 
-// mapHandler serves the map, its data and the shared destination.
+func (s *Server) servers(profiles *profileStore, control *localweb.Control) (lan, launcher *http.Server) {
+	return localweb.NewServer(s.mapHandler(profiles)), localweb.NewServer(control.Handler(webFiles, http.HandlerFunc(s.live)))
+}
+
+// mapHandler is the whole LAN listener: the map, its data and the shared
+// destination. Anything else belongs to the control listener.
 func (s *Server) mapHandler(profiles *profileStore) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", webFiles)
@@ -37,7 +42,8 @@ func (s *Server) mapHandler(profiles *profileStore) http.Handler {
 	mux.HandleFunc("GET /api/live", s.live)
 	mux.HandleFunc("GET /api/market-profile", profiles.active)
 	mux.Handle("POST /api/target", localweb.JSON(localweb.DefaultBody, http.HandlerFunc(s.setTarget)))
-	mux.Handle("POST /api/game-target", localweb.JSON(localweb.DefaultBody, http.HandlerFunc(s.placeGameTarget)))
+	mux.Handle("POST /api/game-target", localweb.RequireToken("X-Waypoint", s.waypoint, "Choose Open map in the launcher on the game PC to set in-game waypoints.",
+		localweb.JSON(localweb.DefaultBody, http.HandlerFunc(s.placeGameTarget))))
 	return mux
 }
 
@@ -67,7 +73,8 @@ func (s *Server) setTarget(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// The default upgrader accepts only browsers whose Origin equals the Host.
+// The default upgrader accepts only browsers whose Origin equals the Host,
+// and localweb.AllowHost has already checked the Host.
 var upgrader websocket.Upgrader
 
 func (s *Server) live(w http.ResponseWriter, r *http.Request) {

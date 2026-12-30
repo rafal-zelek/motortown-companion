@@ -29,7 +29,7 @@ type launcher struct {
 	payload       chan []byte
 }
 
-func newLauncher(url, token string, instance uintptr) *launcher {
+func newLauncher(config windowConfig, instance uintptr) *launcher {
 	l := &launcher{result: make(chan release.Info, 1), payload: make(chan []byte, 1)}
 	name, _ := syscall.UTF16PtrFromString("MotorTownCompanionWindow")
 	title, _ := syscall.UTF16PtrFromString("MotorTown Companion")
@@ -76,7 +76,7 @@ func newLauncher(url, token string, instance uintptr) *launcher {
 	view.DataPath = filepath.Join(os.Getenv("LOCALAPPDATA"), "MotorTownCompanion", "Launcher")
 	view.SetErrorCallback(func(e error) { log.Print(e) })
 	view.MessageCallback = func(msg string, _ *edge.ICoreWebView2, _ *edge.ICoreWebView2WebMessageReceivedEventArgs) {
-		command, ok := strings.CutPrefix(msg, token+" ")
+		command, ok := strings.CutPrefix(msg, config.token+" ")
 		if !ok {
 			return
 		}
@@ -87,8 +87,7 @@ func newLauncher(url, token string, instance uintptr) *launcher {
 				l.check()
 			}
 		case "map":
-			target := url + "/"
-			if e := exec.Command("rundll32", "url.dll,FileProtocolHandler", target).Start(); e != nil {
+			if e := exec.Command("rundll32", "url.dll,FileProtocolHandler", config.local+config.grant).Start(); e != nil {
 				log.Print(e)
 			}
 		case "overlay":
@@ -129,7 +128,7 @@ func newLauncher(url, token string, instance uintptr) *launcher {
 	view.Embed(h)
 	l.view = view
 	view.Resize()
-	view.Navigate(url + "/?launcher#" + token)
+	view.Navigate(config.control + "?launcher#" + config.token)
 	win("ShowWindow", h, 4)
 	if err := view.Show(); err != nil {
 		log.Print("launcher visibility: ", err)

@@ -40,6 +40,7 @@ type Server struct {
 	ignored      map[int]routing.Point
 	matched      time.Time
 	placement    sync.Mutex
+	waypoint     string // authorizes in-game waypoints
 }
 
 // A route belongs to exactly one routing mode. Invalidate in-flight

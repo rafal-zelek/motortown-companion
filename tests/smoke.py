@@ -25,6 +25,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
         desktop=browser.new_page()
         assert desktop.request.get(control+"api/settings",headers=auth).status==200
         assert desktop.request.get(control+"api/settings").status==403
+        assert desktop.request.get(url+"api/settings",headers=auth).status==404
         assert desktop.request.get(url+"jeju.json").status==200
         assert desktop.request.get(url+"THIRD_PARTY.txt").body()==open("THIRD_PARTY.txt","rb").read()
         for page in [desktop,phone]:

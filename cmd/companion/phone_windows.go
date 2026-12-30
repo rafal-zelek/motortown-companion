@@ -74,7 +74,7 @@ type windowClass struct {
 	smallIcon                                uintptr
 }
 
-func runPhone(url, token string, driving func(time.Time) bool) {
+func runPhone(config windowConfig) {
 	runtime.LockOSThread()
 	windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED)
 	win("SetThreadDpiAwarenessContext", ^uintptr(3))
@@ -111,9 +111,9 @@ func runPhone(url, token string, driving func(time.Time) bool) {
 	web.Resize()
 	win("EnableWindow", hwnd, 0)
 	web.Init(`window.addEventListener("error",e=>chrome.webview.postMessage("phone:error "+String(e.message).slice(0,100)));window.addEventListener("unhandledrejection",e=>chrome.webview.postMessage("phone:error "+String(e.reason).slice(0,100)))`)
-	web.Navigate(url + "/?phone")
-	log.Println("embedded", url)
-	launcher := newLauncher(url, token, instance)
+	web.Navigate(config.local + "?phone" + config.grant)
+	log.Println("embedded", config.local)
+	launcher := newLauncher(config, instance)
 	keys := loadBindings(hwnd, launcher.view.Eval)
 	launcher.bindings = keys
 	xinput := windows.NewLazySystemDLL("xinput1_4.dll").NewProc("XInputGetState")
@@ -367,7 +367,7 @@ func runPhone(url, token string, driving func(time.Time) bool) {
 			log.Println("hotkey registered", keys.register())
 		}
 		// Keep polling shortcuts while hidden. Explicitly opened maps work on foot.
-		visible := focused || !waiting.IsZero() || (!launcher.hidden && driving(now))
+		visible := focused || !waiting.IsZero() || (!launcher.hidden && config.driving(now))
 		if !visible && shown {
 			web.Hide()
 			win("ShowWindow", hwnd, 0)
@@ -440,7 +440,7 @@ func runPhone(url, token string, driving func(time.Time) bool) {
 			wasHidden := launcher.hidden
 			launcher.hidden = false
 			launcher.overlay()
-			if !focused && fg == game && (!wasHidden || !driving(now)) {
+			if !focused && fg == game && (!wasHidden || !config.driving(now)) {
 				if fromKeyboard {
 					request()
 				} else if !sendF24() {
