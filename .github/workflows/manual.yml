@@ -115,7 +115,6 @@ jobs:
           pip install playwright==1.66.1
           playwright install --with-deps --only-shell chromium
           python tests/smoke.py
-          python tests/market_compat.py
       - name: Submit EXE to VirusTotal and verify report
         id: scan
         continue-on-error: ${{ inputs.mode == 'Build' }}

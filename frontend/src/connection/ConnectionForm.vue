@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { reactive } from "vue";
 export interface Settings {
-  gameGPS?: boolean;
   bind: string;
   port: number;
   source: string;

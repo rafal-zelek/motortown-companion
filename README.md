@@ -30,7 +30,7 @@ Motor Town is an open-world driving simulator. You can haul freight, drive taxis
 3. Take the driver’s seat. For a phone, join the same LAN and scan the QR code on the launcher home screen.
 4. Search or tap the map → **Set destination**. Drag or pinch to explore. Tap **Drive** to resume guidance.
 
-**Trusted LAN only.** HTTP listens on all IPv4 interfaces on port `33331`. Anyone with access can see your position and change the route. HTTP and UDP are unencrypted. Keep ports 33330 and 33331 private.
+**Trusted LAN only.** HTTP listens on all IPv4 interfaces on port `33331`. Anyone with access can see your position and set or clear the destination, including the waypoint in your game. HTTP and UDP are unencrypted. Keep ports 33330 and 33331 private. Open the map by IP address: other host names are rejected. Settings, game integration and Market profiles use a separate listener on `127.0.0.1` that only the launcher window can access.
 
 ## Market and dedicated servers
 
@@ -59,7 +59,7 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 ## Scope
 
 - Companion follows your local navigation automatically while Motor Town is running on the PC (Steam builds 27589408 and 27623177). The autopilot target takes priority while it drives.
-- **Set in game** replaces your personal waypoint from the game PC in singleplayer or multiplayer. Sit in the driver’s seat with telemetry enabled.
+- **Set in game** replaces your personal waypoint from any connected map, in singleplayer or multiplayer. Sit in the driver’s seat with telemetry enabled.
 - Toggle the overlay from the launcher. **Uninstall** removes integration. Closing the window exits Companion. [Integration and signed updates](docs/phone-integration.md).
 - Lane recommendations follow the route. Vehicle lane detection is unavailable.
 - Cargo filters use recipes and demand. Check live jobs and vehicle capacity in the game.
@@ -73,7 +73,7 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 - `./dev.sh` starts Vite on port 5180 with a synthetic 60 Hz driver on UDP 33340. The mock follows a fixed path and updates navigation fields in the official v1.2 sample.
 - `cd frontend && npm run storybook` opens component examples on port 6006.
 - `./build.sh` compiles MTNav and the frontend, verifies UE4SS, runs tests and builds `dist/MotorTownCompanion.exe` for Windows x64.
-- For the smoke test, build the frontend first, then run `go build -o dist/companion ./cmd/companion`, `go build -o dist/mock ./cmd/mock` and `uv run --with playwright python tests/smoke.py` with Chrome installed.
+- For the smoke test, build the frontend first, then run `go build -o dist/companion ./cmd/companion`, `go build -o dist/mock ./cmd/mock` and `uv run --with playwright python tests/smoke.py` with Chrome installed. With Companion running, `tests/dismiss.py` and `tests/map_ui.py` take its URL and also check WebKit.
 - In the Windows launcher, use **Settings → Connection → Save settings** for UDP and game GPS. Use **Settings → Shortcuts** for controller, keyboard and wheel bindings. Settings persist under `MotorTownCompanion` in the user config directory.
 - Jeju roads and game POIs come from Steam build 27589408. Terrain and additional places derive from AMC 721a.
 
@@ -93,7 +93,7 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 - The [dedicated mod](dedicated/README.md#development) is released by its own [workflow](.github/workflows/mod.yml), independently of the Companion Release. It needs no key: GitHub attests each release. `VT_API_KEY` makes it upload the mod package to VirusTotal, which is public.
 - Update the base version in the frontend package and lockfile, and add its heading in `RELEASE_NOTES.md`.
 - **Build** submits the Windows EXE to standard VirusTotal for reporting. Artifacts remain downloadable if scanning fails, with a warning. Treat the upload as shared.
-- **Pre-release** publishes all three components and their versioned hash manifest after the Windows scan and compatibility tests pass.
+- **Pre-release** publishes all three components and their versioned hash manifest after the Windows scan and browser tests pass.
 - **Release** verifies the EXE against the manifest pinned to the tested RC tag, rescans the file, signs its version and checksum and promotes it without rebuilding.
 - **Release with known issue** only accepts the reviewed Bkav `W32.Malware.B29D261D` and Symantec `ML.Attribute.HighConfidence` findings for the pinned 1.0.0 EXE hash. Select it separately for each publication. Other findings block publication.
 

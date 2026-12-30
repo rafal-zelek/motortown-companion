@@ -18,7 +18,17 @@ An idle phone reports `idle`. The readback alone cannot confirm how the game han
 
 Open Settings on the Windows launcher. Choose Connection for UDP,
 then click Save settings. Shortcuts configures the gamepad, keyboard and wheel.
-The QR code stays on the home screen. LAN clients share the route only.
+The QR code stays on the home screen. LAN clients share the route and the in-game waypoint only.
+
+The launcher window loads from a second listener on `127.0.0.1` with a random port.
+Its API needs a token that changes on every start and never reaches the LAN
+listener. Every device on the LAN may set or clear the destination, also while
+the game runs.
+
+Companion runs once. Starting it again brings the open window to the front. If it
+cannot start, a message names the cause. `companion.log`, `companion.log.1` and
+`crash.log` are next to `settings.json` in `%APPDATA%\MotorTownCompanion`. A damaged
+settings file is kept as `settings.json.corrupt` and the defaults apply.
 
 ## Game files
 

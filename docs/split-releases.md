@@ -4,7 +4,7 @@
 
 In the Windows launcher open **Settings → Market**, enter a name for the game server and the absolute Market API prefix (e.g. `http://192.0.2.10:33342/api/market/`), then **Save and use**. Repeat for each server. Selecting a saved entry fills the two fields. **Save and use** activates it, **Use offline map** clears the selection and **Remove profile** deletes the selected entry. Changing the server in Motor Town is a separate manual operation.
 
-The EXE saves `market-profiles.json` next to `settings.json`. Desktop and phone clients on its LAN origin share the active selection through the read-only `GET /api/market-profile` endpoint. It returns `{"serverId":"","marketUrl":""}` on first launch or after choosing the offline map. The label is local to the EXE. The remote Market's `/status` returns the operator's world identity. Only the local launcher can read and write the profile list at `/api/market-profiles`. Use a public reader URL without credentials that both devices can resolve. For separate browser origins configure the Market service's allowed origins, including the phone-facing Companion origin. Web API keys belong on the Market host.
+The EXE saves `market-profiles.json` next to `settings.json`. Desktop and phone clients on its LAN origin share the active selection through the read-only `GET /api/market-profile` endpoint. It returns `{"serverId":"","marketUrl":""}` on first launch or after choosing the offline map. The label is local to the EXE. The remote Market's `/status` returns the operator's world identity. Only the launcher can read and write the profile list, at `/api/market-profiles` on its own loopback listener. Use a public reader URL without credentials that both devices can resolve. For separate browser origins configure the Market service's allowed origins, including the phone-facing Companion origin. Web API keys belong on the Market host.
 
 Hosted Vue uses its own origin's `/api/market/` by default. For another API domain configure `VITE_MARKET_URL` when building the static app or proxy the prefix at the web server.
 
@@ -32,7 +32,7 @@ test "$(git for-each-ref --format='%(contents:subject)' "refs/tags/$tag")" = \
 python3 release/manifest.py verify "$assets"
 ```
 
-Additive optional fields retain the protocol major. Changing required fields, their types, identifier scope or semantics requires a new major and an explicit compatibility decision. The browser test `tests/market_compat.py` opens the actual previous Vue build's source and Vite handlers at its pinned Git revision against the current service and static Vue respectively. It uses disposable loopback HTTP servers and SQLite databases. Build the static package, install Python Playwright and its Chromium, then run `python tests/market_compat.py` from the checkout. The release workflow runs this test before candidate publication. Update the pinned client/API pair when adopting a new baseline.
+Additive optional fields retain the protocol major. Changing required fields, their types, identifier scope or semantics requires a new major and an explicit compatibility decision.
 
 ## Pending Windows experiment
 

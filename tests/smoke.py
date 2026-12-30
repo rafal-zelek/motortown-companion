@@ -17,10 +17,15 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
     try:
         server.stdout.readline()
         url=server.stdout.readline().strip()
+        settings=server.stdout.readline().removeprefix("Settings: ").strip()
+        control,token=settings.split("?launcher#")
+        auth={"X-Launcher":token}
         browser=pw.chromium.launch(channel=os.environ.get("CHROME_CHANNEL","chrome") or None)
         phone=browser.new_page(viewport={"width":390,"height":844},has_touch=True,is_mobile=True)
         desktop=browser.new_page()
-        assert desktop.request.get(url+"api/settings").status==200
+        assert desktop.request.get(control+"api/settings",headers=auth).status==200
+        assert desktop.request.get(control+"api/settings").status==403
+        assert desktop.request.get(url+"api/settings",headers=auth).status==404
         assert desktop.request.get(url+"jeju.json").status==200
         assert desktop.request.get(url+"THIRD_PARTY.txt").body()==open("THIRD_PARTY.txt","rb").read()
         for page in [desktop,phone]:
@@ -92,12 +97,12 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
         for page in [desktop,phone]:
             expect(page.get_by_label("Connection",exact=True)).to_have_count(0)
         launcher=browser.new_page(viewport={"width":456,"height":614})
-        launcher.goto(url+"?launcher#test")
+        launcher.goto(settings)
         launcher.get_by_role("button",name="Settings",exact=True).click()
         launcher.get_by_label("Listen address").fill("0.0.0.0")
         launcher.get_by_role("button",name="Save settings").click()
         expect(launcher.locator("form")).to_have_count(0)
-        assert launcher.request.get(url+"api/settings").json()["udp"]["bind"]=="0.0.0.0"
+        assert launcher.request.get(control+"api/settings",headers=auth).json()["udp"]["bind"]=="0.0.0.0"
         expect(phone.get_by_text("54",exact=True)).to_be_visible()
         drive.tap()
         expect(drive).to_have_attribute("aria-pressed","true")

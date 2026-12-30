@@ -59,11 +59,18 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       "/api/market/": process.env.MARKET_PROXY_TARGET || "http://127.0.0.1:33342",
+      // Companion accepts only its own Host. Launcher routes have their own listener.
+      "^/api/(settings|market-profiles|integration|mods)(/|$|\\?)": {
+        target: "http://127.0.0.1:33343",
+        changeOrigin: true,
+      },
       "/api": {
         target: "http://127.0.0.1:33341",
+        changeOrigin: true,
         ws: true,
+        rewriteWsOrigin: true,
       },
-      "/jeju.json": "http://127.0.0.1:33341",
+      "/jeju.json": { target: "http://127.0.0.1:33341", changeOrigin: true },
     },
   },
   build: { outDir: "../web", emptyOutDir: true, assetsInlineLimit: 10000 },

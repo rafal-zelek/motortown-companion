@@ -30,3 +30,105 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: market-api
         run: npm test
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Check types and build
+        working-directory: frontend
+        run: |
+          npm ci --no-fund --no-audit
+          npm run build
+      # The Go packages embed the build.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-web
+          path: web/
+          if-no-files-found: error
+          retention-days: 1
+
+  client-mod:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, test and package the in-game mod
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mod-tools"
+          source "$RUNNER_TEMP/mod-tools/bin/activate"
+          pip install uv==0.11.6
+          bash mod/build.sh
+          uv run mod/tests/offline.py
+          python3 mod/package.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-phone-mod
+          path: dist/phone-mod.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  go:
+    needs: [frontend, client-mod]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-web
+          path: web
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-phone-mod
+          path: dist
+      - name: Check that go.mod and go.sum are tidy
+        run: go mod tidy -diff
+      - name: Vet and test
+        run: |
+          go vet ./...
+          go test -race ./...
+      - name: Vet the Windows build
+        env:
+          GOOS: windows
+          GOARCH: amd64
+        run: |
+          go vet ./...
+          go vet -tags phoneintegration ./...
+
+  windows:
+    needs: [frontend, client-mod]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-web
+          path: web
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-phone-mod
+          path: dist
+      - name: Test the launcher and installer
+        run: go test -tags phoneintegration ./...

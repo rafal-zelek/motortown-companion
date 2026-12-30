@@ -7,6 +7,7 @@ import (
 	"golang.org/x/sys/windows"
 	"math"
 	"strings"
+	"time"
 	"unsafe"
 )
 
@@ -180,8 +181,13 @@ func gamePID() uint32 {
 	}
 	return pid
 }
+
+// The route is read every 400 ms. Listing all processes that often is waste.
+// A stale ID fails the checks below.
+var recentPID brief[uint32]
+
 func withLocalGame(fn func(gameMemory, uintptr)) {
-	pid := gamePID()
+	pid := recentPID.get(2*time.Second, gamePID)
 	if pid == 0 {
 		return
 	}

@@ -31,7 +31,6 @@ func win(fn string, args ...uintptr) uintptr {
 }
 func init() {
 	phoneMain = runPhone
-	settingsToken = launcherToken
 }
 
 type padState struct {
@@ -75,7 +74,7 @@ type windowClass struct {
 	smallIcon                                uintptr
 }
 
-func runPhone(url string, driving func(time.Time) bool) {
+func runPhone(config windowConfig) {
 	runtime.LockOSThread()
 	windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED)
 	win("SetThreadDpiAwarenessContext", ^uintptr(3))
@@ -85,17 +84,17 @@ func runPhone(url string, driving func(time.Time) bool) {
 	wc := windowClass{name: class, instance: instance, proc: user32.NewProc("DefWindowProcW").Addr(), cursor: win("LoadCursorW", 0, 32512)}
 	wc.size = uint32(unsafe.Sizeof(wc))
 	if win("RegisterClassExW", uintptr(unsafe.Pointer(&wc))) == 0 {
-		log.Fatal("register phone window")
+		fatal("Could not register the overlay window.", nil)
 	}
 	const passive = 0x080000A8
 
 	hwnd := win("CreateWindowExW", passive, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(title)), 0x86000000, 0, 0, 410, 820, 0, 0, instance, 0)
 	if hwnd == 0 {
-		log.Fatal("window creation failed")
+		fatal("Could not create the overlay window.", nil)
 	}
 	web := edge.NewChromium()
-	web.DataPath = filepath.Join(os.Getenv("LOCALAPPDATA"), "MTPhoneDev")
-	web.SetErrorCallback(func(e error) { log.Print("WebView2: ", e) })
+	web.DataPath = filepath.Join(os.Getenv("LOCALAPPDATA"), "MotorTownCompanion", "Overlay")
+	web.SetErrorCallback(webViewFailed)
 	web.AdditionalBrowserArgs = []string{"--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"}
 	closeRequested := false
 	var focused bool
@@ -112,10 +111,10 @@ func runPhone(url string, driving func(time.Time) bool) {
 	web.Resize()
 	win("EnableWindow", hwnd, 0)
 	web.Init(`window.addEventListener("error",e=>chrome.webview.postMessage("phone:error "+String(e.message).slice(0,100)));window.addEventListener("unhandledrejection",e=>chrome.webview.postMessage("phone:error "+String(e.reason).slice(0,100)))`)
-	web.Navigate(url + "/?phone")
-	log.Println("embedded", url)
-	launcher := newLauncher(url, instance)
-	keys := loadBindings(hwnd, launcher.view.Eval)
+	web.Navigate(config.local + "?phone")
+	log.Println("embedded", config.local)
+	launcher := newLauncher(config, instance)
+	keys := loadBindings(hwnd, config.dir, launcher.view.Eval)
 	launcher.bindings = keys
 	xinput := windows.NewLazySystemDLL("xinput1_4.dll").NewProc("XInputGetState")
 	round := windows.NewLazySystemDLL("gdi32.dll").NewProc("CreateRoundRectRgn")
@@ -368,7 +367,7 @@ func runPhone(url string, driving func(time.Time) bool) {
 			log.Println("hotkey registered", keys.register())
 		}
 		// Keep polling shortcuts while hidden. Explicitly opened maps work on foot.
-		visible := focused || !waiting.IsZero() || (!launcher.hidden && driving(now))
+		visible := focused || !waiting.IsZero() || (!launcher.hidden && config.driving(now))
 		if !visible && shown {
 			web.Hide()
 			win("ShowWindow", hwnd, 0)
@@ -441,7 +440,7 @@ func runPhone(url string, driving func(time.Time) bool) {
 			wasHidden := launcher.hidden
 			launcher.hidden = false
 			launcher.overlay()
-			if !focused && fg == game && (!wasHidden || !driving(now)) {
+			if !focused && fg == game && (!wasHidden || !config.driving(now)) {
 				if fromKeyboard {
 					request()
 				} else if !sendF24() {

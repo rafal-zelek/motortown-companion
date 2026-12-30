@@ -1,12 +1,13 @@
 package main
 
 import (
-	"golang.org/x/sys/windows/registry"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strings"
+
+	"golang.org/x/sys/windows/registry"
 )
+
+var steamLibraries fileCache[[]byte]
 
 func init() {
 	discoverGPS = func() []string {
@@ -19,21 +20,8 @@ func init() {
 		if err != nil {
 			return nil
 		}
-		vdf, _ := os.ReadFile(filepath.Join(root, "steamapps", "libraryfolders.vdf"))
-		paths := []string{root}
-		for _, m := range regexp.MustCompile(`"path"\s+"([^"]+)"`).FindAllStringSubmatch(string(vdf), -1) {
-			path := strings.ReplaceAll(m[1], `\\`, `\`)
-			if !strings.EqualFold(filepath.Clean(path), filepath.Clean(root)) {
-				paths = append(paths, path)
-			}
-		}
-		var dirs []string
-		for _, path := range paths {
-			if !filepath.IsAbs(path) || strings.HasPrefix(path, `\\`) {
-				continue
-			}
-			dirs = append(dirs, filepath.Join(path, "steamapps", "common", "Motor Town", "MotorTown", "Binaries", "Win64", "ue4ss", "Mods", "MTGPS"))
-		}
-		return dirs
+		// Without the list, only the main library is searched.
+		vdf, _ := steamLibraries.get(filepath.Join(root, "steamapps", "libraryfolders.vdf"), os.ReadFile)
+		return gpsDirs(root, vdf)
 	}
 }

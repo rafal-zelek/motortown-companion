@@ -1,5 +1,6 @@
 """Test map dismissal without touching the live route."""
 
+import os
 import sys
 from playwright.sync_api import sync_playwright, expect
 
@@ -14,7 +15,6 @@ def check(browser, url, touch):
     page.goto(url)
     poi = page.get_by_role("button", name="Points of interest")
     search = page.get_by_placeholder("Where to?")
-    settings = page.get_by_label("Connection", exact=True)
     tap = page.touchscreen.tap if touch else page.mouse.click
 
     def press(button):
@@ -38,10 +38,6 @@ def check(browser, url, touch):
     press(poi)
     expect(page.get_by_label("Required storage")).to_have_value("Box")
     press(page.get_by_text("Reset cargo filters"))
-    press(settings)
-    expect(page.locator("form")).to_be_visible()
-    tap(140, 670)
-    closed()
     search.fill("BurgerJoint Jeju")
     tap(140, 670)
     closed()
@@ -71,7 +67,7 @@ def check(browser, url, touch):
 
 
 with sync_playwright() as pw:
-    chrome = pw.chromium.launch(channel="chrome")
+    chrome = pw.chromium.launch(channel=os.environ.get("CHROME_CHANNEL", "chrome") or None)
     check(chrome, sys.argv[1], False)
     check(chrome, sys.argv[1], True)
     check(pw.webkit.launch(), sys.argv[1], True)

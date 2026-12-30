@@ -39,13 +39,13 @@ func TestBothViews(t *testing.T) {
 	name, _ := windows.UTF16PtrFromString("Static")
 	h := win("CreateWindowExW", 0x080000A8, uintptr(unsafe.Pointer(name)), 0, 0x86000000, 0, 0, 410, 820, 0, 0, instance, 0)
 	phone := edge.NewChromium()
-	phone.DataPath = os.Getenv("LOCALAPPDATA") + "\\MTPhoneDev"
+	phone.DataPath = os.Getenv("LOCALAPPDATA") + "\\MotorTownCompanion\\Overlay"
 	phone.AdditionalBrowserArgs = []string{"--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"}
 	phone.Embed(h)
 	phone.Resize()
 	win("EnableWindow", h, 0)
 	phone.Navigate(srv.URL + "/?phone")
-	l := newLauncher(srv.URL, instance)
+	l := newLauncher(windowConfig{control: srv.URL + "/", local: srv.URL + "/", token: "test"}, instance)
 	orig := l.view.MessageCallback
 	done := false
 	l.view.MessageCallback = func(msg string, a *edge.ICoreWebView2, b *edge.ICoreWebView2WebMessageReceivedEventArgs) {

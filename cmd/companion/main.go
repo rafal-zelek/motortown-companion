@@ -1,13 +1,10 @@
 package main
 
 import (
-	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/gorilla/websocket"
-	companion "github.com/rafal-zelek/motortown-companion"
+	"github.com/rafal-zelek/motortown-companion/internal/localweb"
 	"github.com/rafal-zelek/motortown-companion/internal/routing"
-	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -15,45 +12,72 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"time"
 )
 
-var settingsToken string
-var setupIntegration func(*http.ServeMux, string)
-var phoneMain func(string, func(time.Time) bool)
+// Set by the Windows build.
+var setupIntegration func(control *localweb.Control, dir string)
+var phoneMain func(windowConfig)
+
+type windowConfig struct {
+	dir     string // holds settings.json and shortcuts.json
+	control string // serves the launcher window only
+	token   string // authorizes the launcher window on control
+	local   string // the LAN listener on this computer
+	driving func(time.Time) bool
+}
 
 func main() {
-	root, err := os.UserConfigDir()
-	if err != nil {
-		log.Fatal(err)
-	}
-	file := filepath.Join(root, "MotorTownCompanion", "settings.json")
-	if path := os.Getenv("COMPANION_CONFIG"); path != "" {
-		file = path
-	}
-	c := Settings{Bind: "0.0.0.0", Port: 33330}
-	if b, err := os.ReadFile(file); err == nil {
-		if err = json.Unmarshal(b, &c); err != nil {
-			log.Fatal(err)
+	file := os.Getenv("COMPANION_CONFIG")
+	if file == "" {
+		root, err := os.UserConfigDir()
+		if err != nil {
+			fatal("Could not find the settings folder.", err)
 		}
+		file = filepath.Join(root, "MotorTownCompanion", "settings.json")
+	}
+	var closing, portWait time.Duration
+	if phoneMain != nil {
+		portWait = 3 * time.Second
+		if slices.Contains(os.Args[1:], restartedFlag) {
+			// The updated copy starts before the old one has closed.
+			closing, portWait = 30*time.Second, 15*time.Second
+		}
+		if !acquireInstance(closing) {
+			return
+		}
+		if err := logToFile(filepath.Dir(file)); err != nil {
+			notify("Companion runs without a log file.\n\n" + err.Error())
+		}
+		log.Print("started")
+	}
+	c, notice := loadSettings(file, Settings{Bind: "0.0.0.0", Port: 33330})
+	if notice != "" {
+		notify(notice)
 	}
 	web := "0.0.0.0:33331"
+	private := "127.0.0.1:0"
 	launch := false
 	if phoneMain == nil {
 		flag.StringVar(&c.Bind, "bind", c.Bind, "UDP address")
 		flag.IntVar(&c.Port, "port", c.Port, "UDP port")
 		flag.StringVar(&c.Source, "source", c.Source, "Game IPv4 filter")
 		flag.StringVar(&web, "http", web, "HTTP address")
+		flag.StringVar(&private, "control", private, "Loopback address of the settings API")
 		flag.BoolVar(&launch, "open", true, "Open the default browser")
 		flag.Parse()
 	}
-	listener, err := net.Listen("tcp4", web)
-	for i := 0; err != nil && phoneMain != nil && i < 20; i++ {
-		time.Sleep(100 * time.Millisecond)
-		listener, err = net.Listen("tcp4", web)
-	}
+	listener, err := listenRetry(web, portWait)
 	if err != nil {
-		log.Fatal(err)
+		fatal("Could not open the map address "+web+". Close the program that uses this port and start Companion again.", err)
+	}
+	controlListener, err := net.Listen("tcp4", private)
+	if err != nil {
+		fatal("Could not open a local port for the launcher window.", err)
+	}
+	if !controlListener.Addr().(*net.TCPAddr).IP.IsLoopback() {
+		fatal("The settings API must listen on a loopback address.", nil)
 	}
 	host := listener.Addr().(*net.TCPAddr)
 	var links []string
@@ -74,7 +98,7 @@ func main() {
 		}
 	}
 	if len(links) == 0 {
-		log.Fatal("Select a local or private HTTP address")
+		fatal("Select a local or private HTTP address.", nil)
 	}
 	s := Server{graph: routing.Load()}
 	if err := s.listen(c); err != nil {
@@ -82,119 +106,46 @@ func main() {
 		log.Print(err)
 	}
 	go s.run()
-	mux := http.NewServeMux()
-	registerMarketProfiles(mux, filepath.Join(filepath.Dir(file), "market-profiles.json"))
-	if setupIntegration != nil {
-		setupIntegration(mux, filepath.Dir(file))
+	token := localweb.NewToken()
+	control, err := localweb.NewControl(token)
+	if err != nil {
+		fatal("Could not protect the launcher API.", err)
 	}
-	files, _ := fs.Sub(companion.Web, "web")
-	mux.Handle("/", http.FileServer(http.FS(files)))
-	mux.HandleFunc("GET /THIRD_PARTY.txt", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFileFS(w, r, companion.Web, "THIRD_PARTY.txt")
-	})
-	mux.HandleFunc("GET /jeju.json", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(routing.Map)
-	})
-	settingsMux := http.NewServeMux()
-	settingsMux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, r *http.Request) {
-		s.Lock()
-		defer s.Unlock()
-		json.NewEncoder(w).Encode(map[string]any{"gameAvailable": discoverGPS != nil, "udp": s.config, "links": links, "listening": s.conn != nil})
-	})
-	settingsMux.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
-		var next Settings
-		if json.NewDecoder(r.Body).Decode(&next) != nil {
-			http.Error(w, "Invalid settings", 400)
-			return
+	profiles := &profileStore{path: filepath.Join(filepath.Dir(file), "market-profiles.json")}
+	s.registerSettings(control, file, links)
+	profiles.register(control)
+	if setupIntegration != nil {
+		setupIntegration(control, filepath.Dir(file))
+	}
+	srv, controlSrv := s.servers(profiles, control)
+	go func() {
+		if err := controlSrv.Serve(controlListener); err != http.ErrServerClosed {
+			log.Print(err)
 		}
-		if err := s.listen(next); err != nil {
-			http.Error(w, err.Error(), 400)
-			return
-		}
-		b, _ := json.Marshal(next)
-		if os.MkdirAll(filepath.Dir(file), 0700) != nil || os.WriteFile(file, b, 0600) != nil {
-			http.Error(w, "Listening, but could not save settings", 500)
-		}
-	})
-	mux.Handle("/api/settings", localSettings(settingsMux))
-	mux.HandleFunc("POST /api/game-target", s.placeGameTarget)
-	mux.HandleFunc("POST /api/target", func(w http.ResponseWriter, r *http.Request) {
-		var p []float64
-		if json.NewDecoder(r.Body).Decode(&p) != nil || p != nil && (len(p) != 2 || p[0] < -1280000 || p[0] > 920000 || p[1] < -320000 || p[1] > 1880000) {
-			http.Error(w, "Select a point on Jeju", 400)
-			return
-		}
-		s.Lock()
-		defer s.Unlock()
-		if p != nil && s.state.GameGPS {
-			http.Error(w, "Set the waypoint from the map on the game PC.", http.StatusConflict)
-			return
-		}
-		if s.state.GameRoute {
-			s.ignoreRoute(s.state.RouteSlot, *s.state.Target)
-			s.clearGame()
-		}
-		s.state.Arrived = false
-		s.state.Unreachable = false
-		s.state.Target = nil
-		s.state.Route = nil
-		s.state.Revision++
-		if p != nil {
-			s.state.Target = &routing.Point{p[0], p[1], 0}
-		}
-	})
-	up := websocket.Upgrader{}
-	mux.HandleFunc("GET /api/live", func(w http.ResponseWriter, r *http.Request) {
-		ws, err := up.Upgrade(w, r, nil)
-		if err != nil {
-			return
-		}
-		defer ws.Close()
-		tick := time.NewTicker(100 * time.Millisecond)
-		defer tick.Stop()
-		revision := -1
-		for range tick.C {
-			s.Lock()
-			a := s.state
-			s.Unlock()
-			if a.Revision == revision {
-				a.Route = nil
-			}
-			revision = a.Revision
-			ws.SetWriteDeadline(time.Now().Add(4 * time.Second))
-			if ws.WriteJSON(a) != nil {
-				return
-			}
-		}
-	})
-	http.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		if r.Method == "POST" && r.Header.Get("Content-Type") != "application/json" {
-			http.Error(w, "Expected JSON", http.StatusUnsupportedMediaType)
-			return
-		}
-		limit := int64(1024)
-		if r.URL.Path == "/api/market-profiles" {
-			limit = 65536
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, limit)
-		mux.ServeHTTP(w, r)
-	})
-	http.Handle("/", mux)
+	}()
+	controlURL := fmt.Sprintf("http://%s/", controlListener.Addr())
 	fmt.Println("MotorTown Companion — LAN navigation")
 	for _, link := range links {
 		fmt.Println(link)
 	}
-	srv := http.Server{Handler: http.NewCrossOriginProtection().Handler(http.DefaultServeMux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
+	if phoneMain == nil {
+		fmt.Printf("Settings: %s?launcher#%s\n", controlURL, token)
+	}
 	if phoneMain != nil {
 		go func() {
 			if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 				log.Print(err)
 			}
 		}()
-		phoneMain(fmt.Sprintf("http://127.0.0.1:%d", host.Port), s.driving)
+		phoneMain(windowConfig{
+			dir:     filepath.Dir(file),
+			control: controlURL,
+			token:   token,
+			local:   fmt.Sprintf("http://127.0.0.1:%d/", host.Port),
+			driving: s.driving,
+		})
 		srv.Close()
+		controlSrv.Close()
 		return
 	}
 	if launch {
@@ -210,15 +161,4 @@ func main() {
 		}
 	}
 	log.Fatal(srv.Serve(listener))
-}
-
-func localSettings(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host, _, _ := net.SplitHostPort(r.RemoteAddr)
-		if !net.ParseIP(host).IsLoopback() || (settingsToken != "" && r.Header.Get("X-Launcher") != settingsToken) {
-			http.Error(w, "Open Settings in the Windows launcher.", http.StatusForbidden)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
 }

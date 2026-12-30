@@ -302,11 +302,7 @@ watch(frame, (a) => {
   draw();
 });
 const placing = ref(false);
-const gameTarget = computed(
-  () =>
-    !!frame.value?.gameGPS &&
-    ["127.0.0.1", "localhost"].includes(location.hostname),
-);
+const gameTarget = computed(() => !!frame.value?.gameGPS);
 async function destination(p?: Place) {
   if (placing.value) return;
   placing.value = true;
@@ -599,7 +595,7 @@ onUnmounted(() => {
     :p="(selected || hovered)!"
     :selected="!!selected"
     :game-target="gameTarget"
-    :read-only="hosted || (!!frame?.gameGPS && !gameTarget)"
+    :read-only="hosted"
     :placing="placing"
     @choose="destination(selected)"
     @cancel="dismiss"

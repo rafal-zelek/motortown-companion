@@ -3,9 +3,13 @@
 package main
 
 import (
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/rafal-zelek/motortown-companion/internal/localweb"
 )
 
 func TestInstallerWindows(t *testing.T) {
@@ -70,5 +74,35 @@ func TestUnverifiedBuildWarnsAndAllowsExperimentalInstall(t *testing.T) {
 	}
 	if err := m.run(store, "uninstall"); err != nil || m.Removable {
 		t.Fatal(err, m)
+	}
+}
+
+func TestStartDoesNotWaitForGameCheck(t *testing.T) {
+	dir := t.TempDir()
+	prev, running := findGame, gameRunning
+	defer func() { findGame, gameRunning = prev, running }()
+	hashed := make(chan struct{})
+	findGame = func() (string, bool) { <-hashed; return dir, true }
+	gameRunning = func() bool { return false }
+	control, err := localweb.NewControl("private")
+	if err != nil {
+		t.Fatal(err)
+	}
+	setupIntegration(control, t.TempDir())
+	get := func() int {
+		r := httptest.NewRequest("GET", "/api/integration", nil)
+		r.Header.Set(localweb.TokenHeader, "private")
+		w := httptest.NewRecorder()
+		control.ServeHTTP(w, r)
+		return w.Code
+	}
+	if code := get(); code != 503 {
+		t.Fatal("before the check:", code)
+	}
+	close(hashed)
+	for deadline := time.Now().Add(5 * time.Second); get() != 200; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("check never finished")
+		}
 	}
 }
