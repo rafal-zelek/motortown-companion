@@ -12,7 +12,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 SOURCE = Path(__file__).resolve().parents[1]
-PAYLOAD = SOURCE / "mod/ProductionExport"
+PAYLOAD = SOURCE / "mod/CompanionServer"
 
 
 def lua(script, *args):

@@ -1,13 +1,13 @@
 -- Best-effort log and telemetry output. Nothing here raises when the data
 -- directory is missing or unwritable.
 local _, root = require("Context")()
-local path = root .. "/production-probe.log"
+local path = root .. "/companion-server.log"
 local limit = 512 * 1024
 local Log = {}
 local unwritable = false
 
 local function console(text)
-    pcall(print, "[ProductionExport] " .. text .. "\n")
+    pcall(print, "[CompanionServer] " .. text .. "\n")
 end
 
 local function append(message)

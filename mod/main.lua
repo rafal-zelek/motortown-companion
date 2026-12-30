@@ -5,19 +5,10 @@ local config = {
     markerToleranceCm = 5, stableSamples = 4, commandAgeSec = 3, confirmSec = 6,
 }
 
--- UE4SS 4 sets package.cpath to include this mod's Scripts/?.dll.
--- Resolve it once, independent of the Steam library or working directory.
-local helpers = require("UEHelpers")
-local root
-for entry in package.cpath:gmatch("[^;]+") do
-    local path = entry:gsub("\\", "/")
-    if path:lower():match("/mtgps/scripts/%?%.dll$") then
-        root = path:sub(1, -#("Scripts/?.dll")-1)
-        break
-    end
-end
-assert(root, "MTGPS requires Mods/MTGPS/Scripts and UE4SS 4")
-local dll = root.."Scripts/MTNav.dll"
+-- MotorTown Mod Federation loads this file and supplies the paths. Everything
+-- written here goes to the data folder, which Companion reads.
+local root = mtmod_context.data_root.."/"
+local dll = assert(mtmod_context.native_path, "MTNav.dll is not declared")
 
 local function read(name)
     local f = io.open(root..name, "rb")
@@ -54,15 +45,23 @@ local function valid(obj)
     return obj and obj:IsValid()
 end
 
+-- The host gives each mod its own modules only, so UE4SS's shared UEHelpers
+-- cannot be required.
+local function localController()
+    for _, pc in ipairs(FindAllOf("PlayerController") or {}) do
+        if valid(pc) and pc:IsLocalController() then return pc end
+    end
+end
+
 -- Only request Slate gamepad focus while Companion owns the foreground.
 -- A stale heartbeat cannot keep the setting changed after a launcher crash.
 local focusName = "Slate.RequireFocusForGamepadInput"
 local changed, lastRequest, checkAt, reportAt, reported
 local function checkFocus(requested)
     if not requested and not changed then return "idle" end
-    local pc = helpers.GetPlayerController()
-    local sys = helpers.GetKismetSystemLibrary()
-    if not valid(pc) or not pc:IsLocalController() or not valid(sys) then return "waiting" end
+    local pc = localController()
+    local sys = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+    if not pc or not valid(sys) then return "waiting" end
     local enabled = sys:GetConsoleVariableBoolValue(focusName)
     if type(enabled) ~= "boolean" then return "unconfirmed" end
     if enabled ~= requested then
@@ -89,11 +88,12 @@ local function updateFocus(now)
 end
 
 local function session()
-    local pc = helpers.GetPlayerController()
-    if not valid(pc) or not valid(pc.Navigation) or not valid(pc.PlayerState)
-       or not pc:IsLocalController() then return end
+    local pc = localController()
+    if not pc or not valid(pc.Navigation) or not valid(pc.PlayerState) then return end
     if not pc.Navigation:GetFullName():find(config.world,1,true) then return end
-    local gs = helpers.GetGameStateBase()
+    local world = pc:GetWorld()
+    if not valid(world) then return end
+    local gs = world.GameState
     if valid(gs) then return pc, gs end
 end
 
@@ -222,7 +222,16 @@ local function tick()
 end
 
 os.remove(root.."gamepad.live")
+local complained
 LoopInGameThreadWithDelay(config.tickMs,function()
-    if not pcall(tick) then pcall(heartbeat,"offline",os.time()) end
+    local ok, problem = pcall(tick)
+    if not ok then
+        -- Once: this runs ten times a second.
+        if not complained then
+            complained = true
+            print("[gps-integration] "..tostring(problem).."\n")
+        end
+        pcall(heartbeat,"offline",os.time())
+    end
     return false
 end)

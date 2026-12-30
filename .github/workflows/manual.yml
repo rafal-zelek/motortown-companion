@@ -52,7 +52,8 @@ jobs:
           RC: ${{ inputs.rc }}
         run: |
           version=$(jq -er .version frontend/package.json)
-          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          # v0.Y.Z tags belong to the mods (mods.yml); the application starts at v1.0.0.
+          [[ "$version" =~ ^[1-9][0-9]*[.][0-9]+[.][0-9]+$ ]]
           case "$MODE" in
             Build) ;;
             Pre-release|Release)
