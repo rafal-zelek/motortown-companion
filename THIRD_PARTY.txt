@@ -2705,7 +2705,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------
 
-github.com/rafal-zelek/motortown-mod-federation@v0.0.1-rc.10.0.20261230051859-86fdfae5d77b
+github.com/rafal-zelek/motortown-mod-federation@v0.0.1-rc.11
 
 MIT License
 

@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/gorilla/websocket v1.5.3
-	github.com/rafal-zelek/motortown-mod-federation v0.0.1-rc.10.0.20261230051859-86fdfae5d77b
+	github.com/rafal-zelek/motortown-mod-federation v0.0.1-rc.11
 	github.com/wailsapp/go-webview2 v1.0.23
 	golang.org/x/sys v0.51.0
 )

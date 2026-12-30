@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/rafal-zelek/motortown-companion/internal/localweb"
+	"github.com/rafal-zelek/motortown-companion/internal/release"
 	"github.com/rafal-zelek/motortown-companion/internal/routing"
 	"github.com/rafal-zelek/motortown-mod-federation/modsui"
 	"log"
@@ -61,7 +62,7 @@ func main() {
 	// The mod manager is Federation's; its default look is that of the launcher.
 	modOptions := modsui.Options{
 		Dir: filepath.Join(filepath.Dir(file), "mods"), Token: token, App: "Companion", HomeURL: "/?launcher",
-		Repositories: []modsui.Repository{{Repo: "rafal-zelek/motortown-companion", Name: "MotorTown Companion", Reserved: []string{gpsMod}}},
+		Repositories: []modsui.Repository{{Repo: "rafal-zelek/motortown-companion", Name: "MotorTown Companion", ID: release.RepositoryID, Reserved: []string{gpsMod}}},
 	}
 	if phoneMain == nil {
 		var game string
