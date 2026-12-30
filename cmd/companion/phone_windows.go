@@ -31,7 +31,6 @@ func win(fn string, args ...uintptr) uintptr {
 }
 func init() {
 	phoneMain = runPhone
-	settingsToken = launcherToken
 }
 
 type padState struct {
@@ -75,7 +74,7 @@ type windowClass struct {
 	smallIcon                                uintptr
 }
 
-func runPhone(url string, driving func(time.Time) bool) {
+func runPhone(url, token string, driving func(time.Time) bool) {
 	runtime.LockOSThread()
 	windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED)
 	win("SetThreadDpiAwarenessContext", ^uintptr(3))
@@ -114,7 +113,7 @@ func runPhone(url string, driving func(time.Time) bool) {
 	web.Init(`window.addEventListener("error",e=>chrome.webview.postMessage("phone:error "+String(e.message).slice(0,100)));window.addEventListener("unhandledrejection",e=>chrome.webview.postMessage("phone:error "+String(e.reason).slice(0,100)))`)
 	web.Navigate(url + "/?phone")
 	log.Println("embedded", url)
-	launcher := newLauncher(url, instance)
+	launcher := newLauncher(url, token, instance)
 	keys := loadBindings(hwnd, launcher.view.Eval)
 	launcher.bindings = keys
 	xinput := windows.NewLazySystemDLL("xinput1_4.dll").NewProc("XInputGetState")

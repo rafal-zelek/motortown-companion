@@ -10,7 +10,6 @@ import (
 	"golang.org/x/sys/windows"
 	"io"
 	"log"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -20,6 +19,7 @@ import (
 
 	companion "github.com/rafal-zelek/motortown-companion"
 	"github.com/rafal-zelek/motortown-companion/internal/gameinstall"
+	"github.com/rafal-zelek/motortown-companion/internal/localweb"
 )
 
 const gameDigest = "61874400cacab743400d21cdc7f20afc8f8161a3ebff1a76e75550a14680acb6"
@@ -153,7 +153,7 @@ func (m *integration) run(store, action string) (err error) {
 var gameRunning = func() bool { return gamePID() != 0 }
 
 func init() {
-	setupIntegration = func(mux *http.ServeMux, store string) {
+	setupIntegration = func(control *localweb.Control, store string) {
 		var mu sync.Mutex
 		var state integration
 		var requested string
@@ -181,42 +181,38 @@ func init() {
 				mu.Unlock()
 			}
 		}()
-		mux.HandleFunc("/api/integration", func(w http.ResponseWriter, r *http.Request) {
-			host, _, _ := net.SplitHostPort(r.RemoteAddr)
-			if !net.ParseIP(host).IsLoopback() || r.Header.Get("X-Launcher") != launcherToken {
-				http.Error(w, "Local only", 403)
-				return
-			}
+		control.HandleFunc("GET /api/integration", func(w http.ResponseWriter, r *http.Request) {
 			mu.Lock()
 			defer mu.Unlock()
-			if r.Method == "POST" {
-				if state.Pending {
-					http.Error(w, "Pending", 409)
-					return
-				}
-				var action string
-				if json.NewDecoder(r.Body).Decode(&action) != nil || action != "install" && action != "experimental" && action != "uninstall" && action != "recheck" && action != "folder" {
-					http.Error(w, "Invalid action", 400)
-					return
-				}
-				switch action {
-				case "recheck":
-					update("")
-				case "folder":
-					if state.Issue == nil {
-						http.Error(w, "No reported path", 400)
-						return
-					}
-					if err := exec.Command("explorer.exe", filepath.Dir(state.Issue.Path)).Start(); err != nil {
-						http.Error(w, "Cannot open folder", 500)
-						return
-					}
-				default:
-					update(action)
-				}
-			} else if r.Method != "GET" {
-				w.WriteHeader(405)
+			state.Running = gameRunning()
+			json.NewEncoder(w).Encode(state)
+		})
+		control.HandleFunc("POST /api/integration", func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
+			if state.Pending {
+				http.Error(w, "Pending", 409)
 				return
+			}
+			var action string
+			if json.NewDecoder(r.Body).Decode(&action) != nil || action != "install" && action != "experimental" && action != "uninstall" && action != "recheck" && action != "folder" {
+				http.Error(w, "Invalid action", 400)
+				return
+			}
+			switch action {
+			case "recheck":
+				update("")
+			case "folder":
+				if state.Issue == nil {
+					http.Error(w, "No reported path", 400)
+					return
+				}
+				if err := exec.Command("explorer.exe", filepath.Dir(state.Issue.Path)).Start(); err != nil {
+					http.Error(w, "Cannot open folder", 500)
+					return
+				}
+			default:
+				update(action)
 			}
 			state.Running = gameRunning()
 			json.NewEncoder(w).Encode(state)

@@ -2,27 +2,40 @@ package main
 
 import (
 	"encoding/json"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rafal-zelek/motortown-companion/internal/localweb"
 )
 
 func TestMarketProfiles(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "config", "market-profiles.json")
-	mux := http.NewServeMux()
-	registerMarketProfiles(mux, file)
+	open := func() (*profileStore, *localweb.Control) {
+		control, err := localweb.NewControl("private")
+		if err != nil {
+			t.Fatal(err)
+		}
+		store := &profileStore{path: file}
+		store.register(control)
+		return store, control
+	}
+	store, control := open()
 	request := func(method, path, body string, local bool, want int) string {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
 		if local {
-			r.RemoteAddr = "127.0.0.1:1234"
-			r.Header.Set("X-Launcher", settingsToken)
+			r.Header.Set(localweb.TokenHeader, "private")
 		}
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, r)
+		if path == "/api/market-profile" {
+			store.active(w, r)
+		} else {
+			control.ServeHTTP(w, r)
+		}
 		if w.Code != want {
 			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body.String())
 		}
@@ -43,8 +56,7 @@ func TestMarketProfiles(t *testing.T) {
 	request("POST", path, profiles, false, 403)
 	request("POST", path, profiles, true, 200)
 	active("A", "https://example.test/a/")
-	mux = http.NewServeMux()
-	registerMarketProfiles(mux, file)
+	store, control = open()
 	active("A", "https://example.test/a/")
 	request("POST", path, strings.Replace(profiles, `"selected":"A"`, `"selected":"B"`, 1), true, 200)
 	active("B", "http://192.0.2.2:3000/api/market/")

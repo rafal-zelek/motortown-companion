@@ -32,7 +32,7 @@ func TestLauncherWebView(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	instance, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetModuleHandleW").Call(0)
-	l := newLauncher(srv.URL, instance)
+	l := newLauncher(srv.URL, "test", instance)
 	var msg message
 	tick := win("SetTimer", 0, 0, 50, 0)
 	defer win("KillTimer", 0, tick)

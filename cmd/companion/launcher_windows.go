@@ -1,8 +1,6 @@
 package main
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,11 +18,6 @@ import (
 )
 
 var appVersion = "v1.0.0"
-var launcherToken = func() string {
-	var entropy [24]byte
-	rand.Read(entropy[:])
-	return hex.EncodeToString(entropy[:])
-}()
 
 type launcher struct {
 	hwnd          uintptr
@@ -36,9 +29,8 @@ type launcher struct {
 	payload       chan []byte
 }
 
-func newLauncher(url string, instance uintptr) *launcher {
+func newLauncher(url, token string, instance uintptr) *launcher {
 	l := &launcher{result: make(chan release.Info, 1), payload: make(chan []byte, 1)}
-	token := launcherToken
 	name, _ := syscall.UTF16PtrFromString("MotorTownCompanionWindow")
 	title, _ := syscall.UTF16PtrFromString("MotorTown Companion")
 	def := user32.NewProc("DefWindowProcW")
