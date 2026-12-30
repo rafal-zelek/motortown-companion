@@ -24,9 +24,6 @@ func TestBothViews(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.FS(assets)))
 	mux.HandleFunc("/api/settings", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{"links":["http://192.168.1.1:33331/"]}`) })
-	mux.HandleFunc("/api/integration", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `{"status":"Integration test","supported":true}`)
-	})
 	mux.HandleFunc("/api/live", func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "test", 404) })
 	srv := httptest.NewServer(mux)
 	defer srv.Close()

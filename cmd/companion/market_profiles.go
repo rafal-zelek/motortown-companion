@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rafal-zelek/motortown-companion/internal/jsonfile"
 	"github.com/rafal-zelek/motortown-companion/internal/localweb"
 )
 
@@ -104,7 +105,7 @@ func (s *profileStore) register(control *localweb.Control) {
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if err := saveJSON(s.path, p); err != nil {
+		if err := jsonfile.Save(s.path, p); err != nil {
 			http.Error(w, "Could not save Market profiles", 500)
 			return
 		}

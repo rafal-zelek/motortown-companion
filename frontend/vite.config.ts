@@ -60,7 +60,7 @@ export default defineConfig({
     proxy: {
       "/api/market/": process.env.MARKET_PROXY_TARGET || "http://127.0.0.1:33342",
       // Companion accepts only its own Host. Launcher routes have their own listener.
-      "^/api/(settings|market-profiles|integration|mods)(/|$|\\?)": {
+      "^/api/(settings|market-profiles|mods)(/|$|\\?)": {
         target: "http://127.0.0.1:33343",
         changeOrigin: true,
       },

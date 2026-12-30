@@ -74,11 +74,12 @@ func TestSteamLibraries(t *testing.T) {
 	root, second := t.TempDir(), t.TempDir()
 	escape := func(s string) string { return strings.ReplaceAll(s, `\`, `\\`) }
 	vdf := `"libraryfolders" { "0" { "path"		"` + escape(root) + `" } "1" { "path"		"` + escape(second) + `" } "2" { "path" "relative" } "3" { "path" "\\\\server\\share" } }`
-	want := []string{gpsDir(root), gpsDir(second)}
-	if got := gpsDirs(root, []byte(vdf)); !slices.Equal(got, want) {
+	game := func(library string) string { return filepath.Join(library, "steamapps", "common", "Motor Town") }
+	want := []string{game(root), game(second)}
+	if got := steamGames(root, []byte(vdf)); !slices.Equal(got, want) {
 		t.Fatal(got)
 	}
-	if got := gpsDirs(root, nil); !slices.Equal(got, want[:1]) {
+	if got := steamGames(root, nil); !slices.Equal(got, want[:1]) {
 		t.Fatal(got)
 	}
 }

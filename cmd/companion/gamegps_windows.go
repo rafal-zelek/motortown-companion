@@ -10,7 +10,7 @@ import (
 var steamLibraries fileCache[[]byte]
 
 func init() {
-	discoverGPS = func() []string {
+	gameFolders = func() []string {
 		key, err := registry.OpenKey(registry.CURRENT_USER, `Software\Valve\Steam`, registry.QUERY_VALUE)
 		if err != nil {
 			return nil
@@ -22,6 +22,6 @@ func init() {
 		}
 		// Without the list, only the main library is searched.
 		vdf, _ := steamLibraries.get(filepath.Join(root, "steamapps", "libraryfolders.vdf"), os.ReadFile)
-		return gpsDirs(root, vdf)
+		return steamGames(root, vdf)
 	}
 }
