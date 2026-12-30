@@ -71,7 +71,8 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 
 - Requires Go 1.27.5+, Node 24, npm, uv, Python 3, a C++ compiler, Bash and sha256sum.
 - `./dev.sh` starts Vite on port 5180 with a synthetic 60 Hz driver on UDP 33340. The mock follows a fixed path and updates navigation fields in the official v1.2 sample.
-- `cd frontend && npm run storybook` opens component examples on port 6006.
+- `cd frontend && npm run storybook` opens component examples on port 6006. `npm test` checks the Market logic.
+- `cd frontend && npm run demo` serves the Market with a made-up server to other devices on port 5181. Every build also has it at `/?market&demo`.
 - `./build.sh` compiles MTNav and the frontend, verifies UE4SS, runs tests and builds `dist/MotorTownCompanion.exe` for Windows x64.
 - For the smoke test, build the frontend first, then run `go build -o dist/companion ./cmd/companion`, `go build -o dist/mock ./cmd/mock` and `uv run --with playwright python tests/smoke.py` with Chrome installed. With Companion running, `tests/dismiss.py` and `tests/map_ui.py` take its URL and also check WebKit.
 - In the Windows launcher, use **Settings → Connection → Save settings** for UDP and game GPS. Use **Settings → Shortcuts** for controller, keyboard and wheel bindings. Settings persist under `MotorTownCompanion` in the user config directory.
