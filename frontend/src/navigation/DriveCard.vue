@@ -15,6 +15,7 @@ defineProps<{
   destination: boolean;
   arrived?: boolean;
   unreachable?: boolean;
+  offline?: boolean;
 }>();
 defineEmits<{ stop: [] }>();
 function length(m: number) {
@@ -47,7 +48,10 @@ function length(m: number) {
     >
       {{ limit }}<small v-if="estimated">EST</small>
     </div>
-    <div v-if="arrived" class="instruction"><b>Arrived</b></div>
+    <div v-if="offline" class="instruction" role="status">
+      <b>Companion unreachable, reconnecting…</b>
+    </div>
+    <div v-else-if="arrived" class="instruction"><b>Arrived</b></div>
     <div v-else-if="destination" class="instruction">
       <small v-if="targetLabel" class="target-label">{{ targetLabel }}</small>
       <template
@@ -94,7 +98,7 @@ function length(m: number) {
       }}</span>
     </div>
     <button
-      v-if="destination"
+      v-if="destination && !offline"
       aria-label="End navigation"
       @click="$emit('stop')"
     >

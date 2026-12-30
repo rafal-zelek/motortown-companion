@@ -48,7 +48,9 @@ const el = ref<HTMLCanvasElement>(),
   mode = ref("free"),
   panel = ref(""),
   query = ref("");
-const { frame, connect, error } = useConnection();
+const { frame, connect, connected } = useConnection();
+const offline = computed(() => connected.value === false);
+const error = ref("");
 const cam = new Camera(),
   track = motion();
 const selected = shallowRef<Place>(),
@@ -597,12 +599,14 @@ onUnmounted(() => {
     :game-target="gameTarget"
     :read-only="hosted"
     :placing="placing"
+    :offline="offline"
     @choose="destination(selected)"
     @cancel="dismiss"
   />
   <div class="hud">
     <DriveCard
       :trip-only="phone"
+      :offline="offline"
       :target-label="targetLabel"
       :minimap="minimap"
       :minimap-meters="frame?.destination_distance_m"

@@ -33,3 +33,6 @@ export const Night: Story = {
     }),
   ],
 };
+export const Unreachable: Story = {
+  args: { destination: false, offline: true },
+};

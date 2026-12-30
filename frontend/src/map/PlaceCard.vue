@@ -7,6 +7,7 @@ defineProps<{
   gameTarget?: boolean;
   readOnly?: boolean;
   placing?: boolean;
+  offline?: boolean;
 }>();
 defineEmits<{ choose: []; cancel: [] }>();
 </script>
@@ -32,6 +33,9 @@ defineEmits<{ choose: []; cancel: [] }>();
       >
     </p>
     <p v-if="p.accepts?.length">Accepts · {{ p.accepts.join(", ") }}</p>
+    <p v-if="selected && offline && !readOnly">
+      <small>Companion unreachable, reconnecting…</small>
+    </p>
     <div v-if="selected" class="row">
       <small v-if="readOnly"
         >Open the map on the game PC to set a waypoint.</small
@@ -39,7 +43,7 @@ defineEmits<{ choose: []; cancel: [] }>();
       <button
         v-else
         class="primary"
-        :disabled="placing"
+        :disabled="placing || offline"
         @click="$emit('choose')"
       >
         {{
