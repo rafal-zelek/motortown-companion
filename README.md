@@ -76,7 +76,7 @@ Get-FileHash .\MotorTownCompanion.exe -Algorithm SHA256
 - `cd frontend && npm run storybook` opens component examples on port 6006. `npm test` checks the Market and Mods logic.
 - `cd frontend && npm run demo` serves the Market with a made-up server to other devices on port 5181. Every build also has it at `/?market&demo`.
 - `./build.sh` compiles the GPS mod and the frontend, runs tests and builds `dist/MotorTownCompanion.exe` for Windows x64.
-- To work on the Mods screen without the game, pass `-game <folder>` with a file `MotorTown/Binaries/Win64/MotorTown-Win64-Shipping.exe`, and `-github <address>` of a local server that answers `/<host>/<path>` for GitHub. The Windows launcher has neither flag.
+- To work on the Mods screen without the game, pass `-game <folder>` with a file `MotorTown/Binaries/Win64/MotorTown-Win64-Shipping.exe`. The Windows launcher has no such flag. The screen itself belongs to [Federation](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/client-api.md#embedding-the-mods-screen).
 - After changing Go modules, run `python3 scripts/go_licenses.py`.
 - For the smoke test, build the frontend first, then run `go build -o dist/companion ./cmd/companion`, `go build -o dist/mock ./cmd/mock` and `uv run --with playwright python tests/smoke.py` with Chrome installed. With Companion running, `tests/dismiss.py` and `tests/map_ui.py` take its URL and also check WebKit.
 - In the Windows launcher, use **Settings → Connection → Save settings** for UDP and game GPS. Use **Settings → Shortcuts** for controller, keyboard and wheel bindings. Settings persist under `MotorTownCompanion` in the user config directory.

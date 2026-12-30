@@ -12,6 +12,7 @@ import (
 	"github.com/gorilla/websocket"
 	companion "github.com/rafal-zelek/motortown-companion"
 	"github.com/rafal-zelek/motortown-companion/internal/localweb"
+	"github.com/rafal-zelek/motortown-mod-federation/modsui"
 )
 
 const testToken = "launcher-token"
@@ -28,7 +29,11 @@ func startServers(t *testing.T) (lan, launcher string) {
 	profiles := &profileStore{path: filepath.Join(dir, "market-profiles.json")}
 	profiles.register(control)
 	s.registerSettings(control, filepath.Join(dir, "settings.json"), nil)
-	control.HandleFunc("GET /api/mods", func(http.ResponseWriter, *http.Request) {})
+	mods, err := modsui.New(modsui.Options{Dir: filepath.Join(dir, "mods"), Token: testToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(mods.Close)
 	serve := func(srv *http.Server) string {
 		l, err := net.Listen("tcp4", "127.0.0.1:0")
 		if err != nil {
@@ -38,7 +43,7 @@ func startServers(t *testing.T) (lan, launcher string) {
 		t.Cleanup(func() { srv.Close() })
 		return l.Addr().String()
 	}
-	a, b := s.servers(profiles, control)
+	a, b := s.servers(profiles, control, mods.Handler())
 	return serve(a), serve(b)
 }
 
@@ -68,11 +73,15 @@ func (c call) do(t *testing.T) (int, http.Header, string) {
 	return res.StatusCode, res.Header, string(body)
 }
 
-var controlPaths = []string{"/api/settings", "/api/market-profiles", "/api/mods"}
+var controlPaths = []string{"/api/settings", "/api/market-profiles", "/mods/api/mods"}
+
+func withToken(token string) map[string]string {
+	return map[string]string{localweb.TokenHeader: token, modsui.TokenHeader: token}
+}
 
 func TestForeignHostRejected(t *testing.T) {
 	lan, launcher := startServers(t)
-	auth := map[string]string{localweb.TokenHeader: testToken}
+	auth := withToken(testToken)
 	for _, addr := range []string{lan, launcher} {
 		_, port, _ := net.SplitHostPort(addr)
 		for _, host := range []string{"evil.example", "evil.example:" + port, "127.0.0.1:1", "192.0.2.1:" + port} {
@@ -97,14 +106,14 @@ func TestForeignHostRejected(t *testing.T) {
 
 func TestControlOnlyOnItsListener(t *testing.T) {
 	lan, launcher := startServers(t)
-	auth := map[string]string{localweb.TokenHeader: testToken}
+	auth := withToken(testToken)
 	for _, path := range controlPaths {
 		for _, method := range []string{"GET", "POST"} {
 			if code, _, _ := (call{method: method, addr: lan, path: path, header: auth}).do(t); code != 404 {
 				t.Errorf("LAN %s %s: %d", method, path, code)
 			}
 			for _, token := range []string{"", "wrong"} {
-				if code, _, _ := (call{method: method, addr: launcher, path: path, header: map[string]string{localweb.TokenHeader: token}}).do(t); code != 403 {
+				if code, _, _ := (call{method: method, addr: launcher, path: path, header: withToken(token)}).do(t); code != 403 {
 					t.Errorf("control %s %s token %q: %d", method, path, token, code)
 				}
 			}
@@ -115,6 +124,27 @@ func TestControlOnlyOnItsListener(t *testing.T) {
 	}
 	if code, _, _ := (call{method: "POST", addr: launcher, path: "/api/settings", header: map[string]string{localweb.TokenHeader: testToken, "Origin": "http://" + lan, "Sec-Fetch-Site": "same-site"}, body: "{}"}).do(t); code != 403 {
 		t.Error("control accepted a page of the LAN listener:", code)
+	}
+}
+
+func TestModsPageOnlyOnControl(t *testing.T) {
+	lan, launcher := startServers(t)
+	for _, path := range []string{"/mods/", "/mods/app.js", "/mods/config.json"} {
+		if code, _, _ := (call{method: "GET", addr: launcher, path: path}).do(t); code != 200 {
+			t.Errorf("control %s: %d", path, code)
+		}
+		if code, _, _ := (call{method: "GET", addr: lan, path: path}).do(t); code != 404 {
+			t.Errorf("LAN %s: %d", path, code)
+		}
+		if code, _, _ := (call{method: "GET", addr: launcher, path: path, host: "evil.example"}).do(t); code != 421 {
+			t.Errorf("foreign Host %s: %d", path, code)
+		}
+	}
+	foreign := withToken(testToken)
+	foreign["Origin"] = "http://" + lan
+	foreign["Sec-Fetch-Site"] = "same-site"
+	if code, _, _ := (call{method: "POST", addr: launcher, path: "/mods/api/mods/repos", header: foreign, body: "{}"}).do(t); code != 403 {
+		t.Error("the mods API accepted a page of the LAN listener:", code)
 	}
 }
 
@@ -198,6 +228,7 @@ func TestSecurityHeaders(t *testing.T) {
 			{method: "GET", addr: addr, path: "/", host: "evil.example"},
 			{method: "GET", addr: addr, path: "/api/settings"},
 			{method: "GET", addr: addr, path: "/missing"},
+			{method: "GET", addr: addr, path: "/mods/"},
 		} {
 			_, h, _ := c.do(t)
 			csp := h.Get("Content-Security-Policy")

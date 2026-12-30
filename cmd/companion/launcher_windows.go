@@ -13,6 +13,7 @@ import (
 	"unsafe"
 
 	"github.com/rafal-zelek/motortown-companion/internal/release"
+	"github.com/rafal-zelek/motortown-mod-federation/modsui"
 	"github.com/wailsapp/go-webview2/pkg/edge"
 	"golang.org/x/sys/windows"
 )
@@ -99,9 +100,13 @@ func newLauncher(config windowConfig, instance uintptr) *launcher {
 			if !l.ready {
 				l.ready = true
 				l.check()
+			} else {
+				// The page is new after a visit to the mods.
+				l.publish()
+				l.overlay()
 			}
 		case "map":
-			if e := openURL(config.local); e != nil {
+			if e := modsui.OpenURL(config.local); e != nil {
 				log.Print(e)
 			}
 		case "overlay":

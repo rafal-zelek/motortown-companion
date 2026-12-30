@@ -63,7 +63,7 @@ func NewControl(token string) (*Control, error) {
 	return &Control{token: token, mux: http.NewServeMux()}, nil
 }
 
-// HandleFunc registers a route such as "POST /api/mods/install". The pattern
+// HandleFunc registers a route such as "POST /api/settings". The pattern
 // must name its method. Request bodies are JSON of up to DefaultBody bytes.
 func (c *Control) HandleFunc(pattern string, handler http.HandlerFunc) {
 	c.HandleBody(pattern, DefaultBody, handler)
@@ -84,10 +84,13 @@ func (c *Control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Handler is the whole control listener. Page and live need no token: a
 // browser cannot attach one to a navigation or a WebSocket, and both are
 // public on the LAN listener too.
-func (c *Control) Handler(page, live http.Handler) http.Handler {
+func (c *Control) Handler(page, live, mods http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", page)
 	mux.Handle("GET /api/live", live)
 	mux.Handle("/api/", c)
+	if mods != nil {
+		mux.Handle("/mods/", http.StripPrefix("/mods", mods))
+	}
 	return mux
 }

@@ -21,11 +21,8 @@ import ConnectionForm, {
   type Settings as ReceiverSettings,
 } from "./connection/ConnectionForm.vue";
 import { useConnection } from "./connection/live";
-import HomeMods from "./mods/HomeMods.vue";
-import ModsLayer from "./mods/ModsLayer.vue";
-import ModsScreen from "./mods/ModsScreen.vue";
-import type { ModsStore } from "./mods/store";
-const { mods } = defineProps<{ mods: ModsStore }>();
+import HomeMods from "./HomeMods.vue";
+import type { ModsOverview } from "./home-mods";
 let modsPoll: ReturnType<typeof setInterval>;
 onUnmounted(() => clearInterval(modsPoll));
 const { frame, connect } = useConnection();
@@ -36,6 +33,22 @@ const send = (command: string) =>
       chrome?: { webview?: { postMessage: (s: string) => void } };
     }
   ).chrome?.webview?.postMessage(token + " " + command);
+// Federation's manager, on the same listener as this page. It says whether the
+// game runs, too.
+const mods = ref<ModsOverview>(),
+  modsFailed = ref(false);
+async function readMods() {
+  try {
+    const r = await fetch("/mods/api/mods", {
+      headers: { "X-Mods-Token": token },
+    });
+    if (!r.ok) throw Error();
+    mods.value = await r.json();
+    modsFailed.value = false;
+  } catch {
+    modsFailed.value = true;
+  }
+}
 const tab = ref<"home" | "connection" | "market" | "shortcuts">("home");
 const connection = ref<{
   udp: ReceiverSettings;
@@ -99,12 +112,12 @@ const rows = computed(() => [
   {
     icon: Gamepad2,
     label: "Motor Town",
-    value: !mods.state.overview
+    value: !mods.value
       ? "Checking…"
-      : mods.state.overview.game.running
+      : mods.value.game.running
         ? "Running"
         : "Not running",
-    on: mods.state.overview?.game.running,
+    on: mods.value?.game.running,
   },
   {
     icon: Radio,
@@ -134,14 +147,13 @@ onMounted(async () => {
     mtOverlay: (v: boolean) => (overlay.value = v),
   });
   send("ready");
-  void mods.refresh();
-  modsPoll = setInterval(() => void mods.refresh(), 2000);
+  void readMods();
+  modsPoll = setInterval(() => void readMods(), 2000);
   await readSettings();
 });
 </script>
 <template>
-  <ModsScreen v-if="mods.state.screen !== 'home'" :store="mods" />
-  <main v-else :inert="!!mods.state.dialog">
+  <main>
     <template v-if="tab !== 'home'">
       <header>
         <button :disabled="saving" @click="tab = 'home'">
@@ -217,7 +229,7 @@ onMounted(async () => {
           <component :is="r.icon" :size="17" />{{ r.label }}
           <span class="status" :class="{ ok: r.on }">{{ r.value }}</span>
         </div>
-        <HomeMods :store="mods" />
+        <HomeMods :overview="mods" :failed="modsFailed" :token="token" />
       </section>
       <section v-if="share" class="qr">
         <QrcodeSvg :value="share" :size="92" :margin="1" level="M" />
@@ -268,7 +280,6 @@ onMounted(async () => {
       </div>
     </template>
   </main>
-  <ModsLayer :store="mods" />
 </template>
 <style>
 * {
