@@ -196,3 +196,24 @@ func TestPhonePageHasNoSecrets(t *testing.T) {
 		t.Fatal(string(frame), err)
 	}
 }
+
+func TestSecurityHeaders(t *testing.T) {
+	lan, launcher := startServers(t)
+	for _, addr := range []string{lan, launcher} {
+		for _, c := range []call{
+			{method: "GET", addr: addr, path: "/"},
+			{method: "GET", addr: addr, path: "/", host: "evil.example"},
+			{method: "GET", addr: addr, path: "/api/settings"},
+			{method: "GET", addr: addr, path: "/missing"},
+		} {
+			_, h, _ := c.do(t)
+			csp := h.Get("Content-Security-Policy")
+			if !strings.Contains(csp, "default-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") || strings.Contains(csp, "unsafe") || h.Get("X-Content-Type-Options") != "nosniff" || h.Get("X-Frame-Options") != "DENY" {
+				t.Error(c, h)
+			}
+			if strings.Contains(csp, "https:") != (addr == lan) {
+				t.Error("Market origins belong to the map only:", csp)
+			}
+		}
+	}
+}
