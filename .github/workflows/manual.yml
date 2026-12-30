@@ -216,4 +216,4 @@ jobs:
             -f object="$SOURCE_COMMIT" -f type=commit --jq .sha)
           gh api --silent "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$object"
           gh release create "$TAG" --verify-tag "${flags[@]}" --target "$SOURCE_COMMIT" --title "MotorTown Companion $TAG" \
-            --notes-file RELEASE_NOTES.md "${signatures[@]}" release-manifest.json "${parts[@]}" SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt
+            --notes-file RELEASE_NOTES.md "${signatures[@]}" release-manifest.json "${parts[@]}" SHA256SUMS MotorTownCompanion.exe MotorTownCompanion.exe.sha256 LICENSE THIRD_PARTY.txt RELEASE_NOTES.md
