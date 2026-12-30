@@ -10,5 +10,7 @@ if (!query.has("market") && query.has("launcher")) {
         ? import("./market/Market.vue")
         : import("./market/MarketSession.vue")
     : import("./App.vue");
-  void view.then(({ default: component }) => createApp(component).mount("#app"));
+  void view.then(({ default: component }) =>
+    createApp(component).mount("#app"),
+  );
 }

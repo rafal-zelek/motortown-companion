@@ -1,7 +1,12 @@
 /** The prototype's scenario panel as data: the state to start from and what to click. */
 import type { OperationAction } from "../api.ts";
 import type { ModsStore } from "../store.ts";
-import { createMockApi, type MockApi, type MockState, type ModKey } from "./mock.ts";
+import {
+  createMockApi,
+  type MockApi,
+  type MockState,
+  type ModKey,
+} from "./mock.ts";
 
 type Scenario = {
   state?: Partial<MockState>;
@@ -17,15 +22,13 @@ const mixed: Partial<MockState> = {
 };
 
 const list = (store: ModsStore) => store.openMods();
-const add =
-  (url: string) =>
-  (store: ModsStore) => {
-    store.openMods();
-    store.openAdd();
-    if (!url || store.state.dialog?.type !== "add") return;
-    store.state.dialog.url = url;
-    void store.add();
-  };
+const add = (url: string) => (store: ModsStore) => {
+  store.openMods();
+  store.openAdd();
+  if (!url || store.state.dialog?.type !== "add") return;
+  store.state.dialog.url = url;
+  void store.add();
+};
 const page = (key: ModKey) => (store: ModsStore, mock: MockApi) =>
   store.openPage(mock.idOf(key));
 const flow =
@@ -223,8 +226,7 @@ export const scenarios = {
       const repo = store.state.overview?.repositories.find(
         (r) => r.repo === night,
       );
-      if (repo)
-        store.state.dialog = { type: "removeRepo", repo, also: false };
+      if (repo) store.state.dialog = { type: "removeRepo", repo, also: false };
     },
   },
 } satisfies Record<string, Scenario>;

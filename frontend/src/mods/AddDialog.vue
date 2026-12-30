@@ -32,18 +32,32 @@ const messages = {
       </label>
       <div id="mt-am">
         <div v-if="dialog.busy" class="busy" role="status">
-          <span class="spin" aria-hidden="true" />{{ store.t("add.loading", { repo: dialog.slug }) }}
+          <span class="spin" aria-hidden="true" />{{
+            store.t("add.loading", { repo: dialog.slug })
+          }}
         </div>
         <div v-else-if="dialog.error" class="err" role="alert">
           <TriangleAlert aria-hidden="true" />
-          <span>{{ store.t(messages[dialog.error], { repo: "github.com/" + dialog.slug }) }}</span>
+          <span>{{
+            store.t(messages[dialog.error], {
+              repo: "github.com/" + dialog.slug,
+            })
+          }}</span>
         </div>
         <small v-else>{{ store.t("add.hint") }}</small>
       </div>
     </form>
     <div class="acts">
-      <button type="button" data-k="cancel" @click="store.close()">{{ store.t("act.cancel") }}</button>
-      <button type="submit" form="mt-add" class="primary" data-k="addgo" :disabled="dialog.busy">
+      <button type="button" data-k="cancel" @click="store.close()">
+        {{ store.t("act.cancel") }}
+      </button>
+      <button
+        type="submit"
+        form="mt-add"
+        class="primary"
+        data-k="addgo"
+        :disabled="dialog.busy"
+      >
         {{ store.t(dialog.error === "offline" ? "act.retry" : "add.go") }}
       </button>
     </div>

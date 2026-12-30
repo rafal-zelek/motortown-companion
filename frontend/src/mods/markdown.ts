@@ -7,8 +7,7 @@ export type Inline =
   | { type: "text" | "code"; text: string }
   | { type: "strong" | "em"; children: Inline[] };
 export type Block =
-  | { type: "p"; children: Inline[] }
-  | { type: "ul" | "ol"; items: Inline[][] };
+  { type: "p"; children: Inline[] } | { type: "ul" | "ol"; items: Inline[][] };
 
 // Control and text-direction characters can disguise what an author wrote.
 const unsafe =
@@ -49,7 +48,10 @@ export function parseMarkdown(source: string): Block[] {
     paragraph = [];
     list = undefined;
   };
-  for (const line of source.replace(/\r\n?/g, "\n").replace(unsafe, "").split("\n")) {
+  for (const line of source
+    .replace(/\r\n?/g, "\n")
+    .replace(unsafe, "")
+    .split("\n")) {
     const item = line.match(/^ {0,3}(?:(-)|\d{1,3}\.)\s+(.*)$/);
     if (item) {
       const type = item[1] ? "ul" : "ol";

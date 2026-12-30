@@ -7,11 +7,7 @@
 export type Localized<T = string> = { en: T; pl?: T };
 
 export type ModState =
-  | "notInstalled"
-  | "installed"
-  | "updateAvailable"
-  | "needsRepair"
-  | "blocked";
+  "notInstalled" | "installed" | "updateAvailable" | "needsRepair" | "blocked";
 
 export type HardBlockKind =
   | "attestationMissing"
@@ -101,12 +97,7 @@ export type ModDetails = ModSummary & {
 
 export type OperationAction = "install" | "update" | "remove" | "repair";
 export type Step =
-  | "check"
-  | "download"
-  | "verify"
-  | "install"
-  | "remove"
-  | "repair";
+  "check" | "download" | "verify" | "install" | "remove" | "repair";
 
 export type Blocker =
   | { kind: "gameRunning"; running: boolean }

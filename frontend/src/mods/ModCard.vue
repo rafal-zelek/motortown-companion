@@ -20,11 +20,21 @@ defineProps<{ store: ModsStore; mod: ModSummary; orphan?: boolean }>();
       <div class="mtop">
         <h3>
           <template v-if="orphan">{{ mod.name }}</template>
-          <button v-else type="button" class="name" :data-k="'nm:' + mod.id" @click="store.openPage(mod.id)">
+          <button
+            v-else
+            type="button"
+            class="name"
+            :data-k="'nm:' + mod.id"
+            @click="store.openPage(mod.id)"
+          >
             {{ mod.name }}
           </button>
         </h3>
-        <StatePill v-if="mod.state !== 'notInstalled'" :store="store" :state="mod.state" />
+        <StatePill
+          v-if="mod.state !== 'notInstalled'"
+          :store="store"
+          :state="mod.state"
+        />
       </div>
       <p>{{ localized(store.lang, mod.summary) }}</p>
       <span class="meta">{{ versionLine(store, mod) }}</span>

@@ -52,7 +52,10 @@ test("a homepage only under the same owner on github.com", () => {
 });
 
 test("the API address can only be on this computer", () => {
-  assert.equal(modsBaseUrl("?modsApi=http://127.0.0.1:4100"), "http://127.0.0.1:4100");
+  assert.equal(
+    modsBaseUrl("?modsApi=http://127.0.0.1:4100"),
+    "http://127.0.0.1:4100",
+  );
   assert.equal(modsBaseUrl("", "http://[::1]:4100"), "http://[::1]:4100");
   assert.equal(modsBaseUrl(""), "");
   for (const value of [
@@ -67,18 +70,28 @@ test("the API address can only be on this computer", () => {
 
 test("requests carry the token and go to the given listener", async () => {
   const seen: [string, RequestInit][] = [];
-  const api = httpApi({ baseUrl: "http://127.0.0.1:4100", token: "secret" }, async (url, init) => {
-    seen.push([String(url), init!]);
-    return new Response(JSON.stringify({ error: "notFound" }), { status: 422 });
+  const api = httpApi(
+    { baseUrl: "http://127.0.0.1:4100", token: "secret" },
+    async (url, init) => {
+      seen.push([String(url), init!]);
+      return new Response(JSON.stringify({ error: "notFound" }), {
+        status: 422,
+      });
+    },
+  );
+  await assert.rejects(api.addRepository("github.com/a/b"), {
+    code: "notFound",
+    status: 422,
   });
-  await assert.rejects(api.addRepository("github.com/a/b"), { code: "notFound", status: 422 });
   assert.equal(seen[0][0], "http://127.0.0.1:4100/api/mods/repos");
   assert.deepEqual(seen[0][1].headers, {
     "X-Launcher": "secret",
     "Content-Type": "application/json",
   });
   // An image path must not be able to take the token anywhere else.
-  await assert.rejects(api.image("//evil.test/x.png"), { code: "badImagePath" });
+  await assert.rejects(api.image("//evil.test/x.png"), {
+    code: "badImagePath",
+  });
   assert.equal(seen.length, 1);
 });
 

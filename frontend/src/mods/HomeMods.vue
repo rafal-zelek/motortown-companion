@@ -8,17 +8,29 @@ import "./mods.css";
 const props = defineProps<{ store: ModsStore }>();
 const overview = computed(() => props.store.state.overview);
 const mods = computed(() => props.store.allMods.value);
-const broken = computed(() => mods.value.find((m) => m.state === "needsRepair"));
-const installed = computed(() => mods.value.filter((m) => m.installedVersion).length);
-const updates = computed(() => mods.value.filter((m) => m.state === "updateAvailable").length);
+const broken = computed(() =>
+  mods.value.find((m) => m.state === "needsRepair"),
+);
+const installed = computed(
+  () => mods.value.filter((m) => m.installedVersion).length,
+);
+const updates = computed(
+  () => mods.value.filter((m) => m.state === "updateAvailable").length,
+);
 const gameChanged = computed(() => mods.value.some((m) => m.gameChanged));
-const gps = computed(() => mods.value.find((m) => m.id === overview.value?.gpsModId));
+const gps = computed(() =>
+  mods.value.find((m) => m.id === overview.value?.gpsModId),
+);
 const status = computed(() => {
   const t = props.store.t;
   if (!overview.value)
-    return { text: t(props.store.state.loadError ? "mods.loadError" : "mods.loading"), tone: "" };
+    return {
+      text: t(props.store.state.loadError ? "mods.loadError" : "mods.loading"),
+      tone: "",
+    };
   if (broken.value) return { text: t("st.broken"), tone: "warn" };
-  if (updates.value) return { text: t("home.updates", { n: updates.value }), tone: "new" };
+  if (updates.value)
+    return { text: t("home.updates", { n: updates.value }), tone: "new" };
   return installed.value
     ? { text: t("home.installed", { n: installed.value }), tone: "ok" }
     : { text: t("home.none"), tone: "" };
@@ -35,13 +47,21 @@ const hint = computed(() =>
   <div class="mt" :lang="store.lang">
     <div class="row">
       <Puzzle aria-hidden="true" />{{ store.t("home.mods") }}
-      <span class="stat" :class="status.tone" role="status">{{ status.text }}</span>
+      <span class="stat" :class="status.tone" role="status">{{
+        status.text
+      }}</span>
     </div>
     <div class="homemods">
       <p>{{ overview ? store.t(hint) : "" }}</p>
       <GameChanged v-if="gameChanged" :store="store" />
       <div class="acts">
-        <button v-if="broken" type="button" class="primary" data-k="h-fix" @click="store.run('repair', broken.id)">
+        <button
+          v-if="broken"
+          type="button"
+          class="primary"
+          data-k="h-fix"
+          @click="store.run('repair', broken.id)"
+        >
           <Wrench aria-hidden="true" />{{ store.t("act.repair") }}
         </button>
         <button

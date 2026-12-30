@@ -35,7 +35,9 @@ const label = (action: string) =>
       @click="store.run('update', mod.id)"
     >
       <ArrowDownToLine aria-hidden="true" />{{
-        page ? store.t("act.updateTo", { v: mod.version }) : store.t("act.update")
+        page
+          ? store.t("act.updateTo", { v: mod.version })
+          : store.t("act.update")
       }}
     </button>
     <button

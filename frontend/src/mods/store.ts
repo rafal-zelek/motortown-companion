@@ -109,7 +109,8 @@ export function createModsStore(
     }
     if (!attached) {
       attached = true;
-      if (overview.operationId && !state.dialog) void attach(overview.operationId);
+      if (overview.operationId && !state.dialog)
+        void attach(overview.operationId);
     }
   }
   async function refresh(request = () => api.overview()) {
@@ -187,7 +188,8 @@ export function createModsStore(
   async function attach(id: string) {
     try {
       const op = await api.operation(id);
-      if (state.dialog || op.state === "done" || op.state === "cancelled") return;
+      if (state.dialog || op.state === "done" || op.state === "cancelled")
+        return;
       state.dialog = { type: "operation", op, consent: false, sending: false };
       schedule();
     } catch {
@@ -351,7 +353,9 @@ export function createModsStore(
   }
   async function restore() {
     try {
-      const { repo, name } = await api.addRepository("github.com/" + companionRepo);
+      const { repo, name } = await api.addRepository(
+        "github.com/" + companionRepo,
+      );
       await refresh();
       added(repo, name);
     } catch (error) {

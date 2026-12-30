@@ -13,7 +13,11 @@ const looks = {
 </script>
 <template>
   <span class="pill" :class="looks[state][0]">
-    <component :is="looks[state][1]" v-if="looks[state][1]" aria-hidden="true" />
+    <component
+      :is="looks[state][1]"
+      v-if="looks[state][1]"
+      aria-hidden="true"
+    />
     {{ store.t(looks[state][2]) }}
   </span>
 </template>

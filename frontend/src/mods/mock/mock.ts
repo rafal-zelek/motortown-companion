@@ -468,11 +468,18 @@ export function createMockApi(
         delete op.blocker;
       } else if (reply.answer === "accept") {
         const kind = op.blocker?.kind;
+        // Consent is for the file that was shown, nothing else.
+        if (
+          !op.blocker ||
+          !("digest" in op.blocker) ||
+          op.blocker.digest !== reply.digest
+        )
+          throw new ApiError(409, "notAcceptable");
         if (kind === "unknownBuild") run.buildAccepted = true;
         else if (kind === "flagged" || kind === "unscanned") {
           const key = keyOf(op.mods[0].id);
           s.accepted[key + mods[key].version] = true;
-        } else throw new ApiError(409, "notAcceptable");
+        }
         void advance(run);
       } else void advance(run);
       return copy(op);

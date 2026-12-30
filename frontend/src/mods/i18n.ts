@@ -20,7 +20,9 @@ export function pluralForm(
 export function translate(lang: Lang, key: Key, params: Params = {}): string {
   const entry = strings[key][lang];
   const text =
-    typeof entry === "string" ? entry : pluralForm(lang, Number(params.n), entry);
+    typeof entry === "string"
+      ? entry
+      : pluralForm(lang, Number(params.n), entry);
   return text.replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? ""));
 }
 
@@ -30,7 +32,8 @@ export function localized<T>(lang: Lang, text: { en: T; pl?: T }): T {
 }
 
 /** "0.7.21-B1194" as the game writes it. */
-export const formatBuild = (build: string) => build.replace(/-(B\d+)$/, " ($1)");
+export const formatBuild = (build: string) =>
+  build.replace(/-(B\d+)$/, " ($1)");
 
 /** "just now", "5 minutes ago", "3 hours ago" … */
 export function ago(lang: Lang, iso: string, now = Date.now()): string {

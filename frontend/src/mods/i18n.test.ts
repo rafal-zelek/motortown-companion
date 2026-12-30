@@ -4,7 +4,8 @@ import { ago, detectLang, translate } from "./i18n.ts";
 import { strings } from "./strings.ts";
 
 test("plural forms in both languages", () => {
-  const installed = (lang: "en" | "pl", n: number) => translate(lang, "home.installed", { n });
+  const installed = (lang: "en" | "pl", n: number) =>
+    translate(lang, "home.installed", { n });
   assert.equal(installed("en", 1), "1 mod installed");
   assert.equal(installed("en", 2), "2 mods installed");
   assert.equal(installed("pl", 1), "1 zainstalowany mod");

@@ -19,14 +19,19 @@ watch(() => props.store.state.fresh, reveal);
   <section
     ref="el"
     class="repo"
-    :class="{ solo: repo.mods.length === 1, fresh: store.state.fresh === repo.repo }"
+    :class="{
+      solo: repo.mods.length === 1,
+      fresh: store.state.fresh === repo.repo,
+    }"
     :aria-label="repo.name"
     @animationend.self="store.state.fresh = ''"
   >
     <div class="rhead">
       <div>
         <h2>{{ repo.name }}</h2>
-        <ExtLink :store="store" :url="'https://github.com/' + repo.repo">github.com/{{ repo.repo }}</ExtLink>
+        <ExtLink :store="store" :url="'https://github.com/' + repo.repo"
+          >github.com/{{ repo.repo }}</ExtLink
+        >
       </div>
       <button
         type="button"
@@ -44,7 +49,12 @@ watch(() => props.store.state.fresh, reveal);
       <div>{{ store.t("repo.gone") }}</div>
     </div>
     <div class="mods">
-      <ModCard v-for="mod in repo.mods" :key="mod.id" :store="store" :mod="mod" />
+      <ModCard
+        v-for="mod in repo.mods"
+        :key="mod.id"
+        :store="store"
+        :mod="mod"
+      />
     </div>
   </section>
 </template>
