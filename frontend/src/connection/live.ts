@@ -16,19 +16,10 @@ export interface Frame extends Packet {
   destination_kind?: number;
   destination_distance_m?: number;
 }
-// The launcher opens maps on the game PC with a grant to set in-game waypoints.
-const grant = /^#waypoint=(\w+)$/.exec(location.hash)?.[1];
-if (grant) {
-  sessionStorage.setItem("waypoint", grant);
-  history.replaceState(null, "", location.pathname + location.search);
-}
 export async function post(url: string, body: unknown) {
   const r = await fetch("/api/" + url, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Waypoint": sessionStorage.getItem("waypoint") ?? "",
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   if (!r.ok) throw Error(await r.text());

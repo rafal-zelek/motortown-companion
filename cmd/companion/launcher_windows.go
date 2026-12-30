@@ -87,7 +87,7 @@ func newLauncher(config windowConfig, instance uintptr) *launcher {
 				l.check()
 			}
 		case "map":
-			if e := exec.Command("rundll32", "url.dll,FileProtocolHandler", config.local+config.grant).Start(); e != nil {
+			if e := exec.Command("rundll32", "url.dll,FileProtocolHandler", config.local).Start(); e != nil {
 				log.Print(e)
 			}
 		case "overlay":

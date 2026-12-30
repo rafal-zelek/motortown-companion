@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"github.com/rafal-zelek/motortown-companion/internal/routing"
 	"math"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,20 +16,19 @@ import (
 
 var canPlaceWaypoint func() bool
 
-// Only maps opened by the launcher on this computer can request a change. The existing game-thread
+// Any map on the LAN can request a change. The existing game-thread
 // extension owns all calls into Unreal. No process writes or installation.
 func (s *Server) placeGameTarget(w http.ResponseWriter, r *http.Request) {
-	host, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if !net.ParseIP(host).IsLoopback() {
-		http.Error(w, "Set in-game waypoints on the host PC.", 403)
-		return
-	}
 	var p []float64
 	if json.NewDecoder(r.Body).Decode(&p) != nil || len(p) != 2 {
 		http.Error(w, "Invalid destination", 400)
 		return
 	}
-	point := routing.Point{math.Round(p[0]), math.Round(p[1]), 0}
+	s.placeWaypoint(w, routing.Point{p[0], p[1]})
+}
+
+func (s *Server) placeWaypoint(w http.ResponseWriter, point routing.Point) {
+	point[0], point[1] = math.Round(point[0]), math.Round(point[1])
 	if point[0] < -1280000 || point[0] >= 920000 || point[1] < -320000 || point[1] >= 1880000 {
 		http.Error(w, "Outside Jeju", 400)
 		return

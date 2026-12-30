@@ -111,7 +111,7 @@ func runPhone(config windowConfig) {
 	web.Resize()
 	win("EnableWindow", hwnd, 0)
 	web.Init(`window.addEventListener("error",e=>chrome.webview.postMessage("phone:error "+String(e.message).slice(0,100)));window.addEventListener("unhandledrejection",e=>chrome.webview.postMessage("phone:error "+String(e.reason).slice(0,100)))`)
-	web.Navigate(config.local + "?phone" + config.grant)
+	web.Navigate(config.local + "?phone")
 	log.Println("embedded", config.local)
 	launcher := newLauncher(config, instance)
 	keys := loadBindings(hwnd, launcher.view.Eval)

@@ -24,7 +24,6 @@ type windowConfig struct {
 	control string // serves the launcher window only
 	token   string // authorizes the launcher window on control
 	local   string // the LAN listener on this computer
-	grant   string // URL fragment that lets the map on this computer set in-game waypoints
 	driving func(time.Time) bool
 }
 
@@ -91,7 +90,7 @@ func main() {
 	if len(links) == 0 {
 		log.Fatal("Select a local or private HTTP address")
 	}
-	s := Server{graph: routing.Load(), waypoint: localweb.NewToken()}
+	s := Server{graph: routing.Load()}
 	if err := s.listen(c); err != nil {
 		s.config = c
 		log.Print(err)
@@ -132,7 +131,6 @@ func main() {
 			control: controlURL,
 			token:   token,
 			local:   fmt.Sprintf("http://127.0.0.1:%d/", host.Port),
-			grant:   "#waypoint=" + s.waypoint,
 			driving: s.driving,
 		})
 		srv.Close()

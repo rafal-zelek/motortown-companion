@@ -30,7 +30,8 @@ func (s *Server) servers(profiles *profileStore, control *localweb.Control) (lan
 }
 
 // mapHandler is the whole LAN listener: the map, its data and the shared
-// destination. Anything else belongs to the control listener.
+// destination, which any device on the LAN may set or clear. Anything else
+// belongs to the control listener.
 func (s *Server) mapHandler(profiles *profileStore) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", webFiles)
@@ -44,8 +45,7 @@ func (s *Server) mapHandler(profiles *profileStore) http.Handler {
 	mux.HandleFunc("GET /api/live", s.live)
 	mux.HandleFunc("GET /api/market-profile", profiles.active)
 	mux.Handle("POST /api/target", localweb.JSON(localweb.DefaultBody, http.HandlerFunc(s.setTarget)))
-	mux.Handle("POST /api/game-target", localweb.RequireToken("X-Waypoint", s.waypoint, "Choose Open map in the launcher on the game PC to set in-game waypoints.",
-		localweb.JSON(localweb.DefaultBody, http.HandlerFunc(s.placeGameTarget))))
+	mux.Handle("POST /api/game-target", localweb.JSON(localweb.DefaultBody, http.HandlerFunc(s.placeGameTarget)))
 	return mux
 }
 
@@ -56,11 +56,13 @@ func (s *Server) setTarget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Lock()
-	defer s.Unlock()
 	if p != nil && s.state.GameGPS {
-		http.Error(w, "Set the waypoint from the map on the game PC.", http.StatusConflict)
+		// The game owns the route while it runs.
+		s.Unlock()
+		s.placeWaypoint(w, routing.Point{p[0], p[1]})
 		return
 	}
+	defer s.Unlock()
 	if s.state.GameRoute {
 		s.ignoreRoute(s.state.RouteSlot, *s.state.Target)
 		s.clearGame()

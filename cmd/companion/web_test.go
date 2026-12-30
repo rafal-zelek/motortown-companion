@@ -15,13 +15,12 @@ import (
 )
 
 const testToken = "launcher-token"
-const testGrant = "waypoint-token"
 
 // startServers runs both real listeners and returns their host:port.
 func startServers(t *testing.T) (lan, launcher string) {
 	t.Helper()
 	dir := t.TempDir()
-	s := &Server{waypoint: testGrant}
+	s := &Server{}
 	control, err := localweb.NewControl(testToken)
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +72,7 @@ var controlPaths = []string{"/api/settings", "/api/market-profiles", "/api/integ
 
 func TestForeignHostRejected(t *testing.T) {
 	lan, launcher := startServers(t)
-	auth := map[string]string{localweb.TokenHeader: testToken, "X-Waypoint": testGrant}
+	auth := map[string]string{localweb.TokenHeader: testToken}
 	for _, addr := range []string{lan, launcher} {
 		_, port, _ := net.SplitHostPort(addr)
 		for _, host := range []string{"evil.example", "evil.example:" + port, "127.0.0.1:1", "192.0.2.1:" + port} {
@@ -145,23 +144,17 @@ func TestLiveSocketOrigin(t *testing.T) {
 	}
 }
 
-func TestWaypointNeedsGrant(t *testing.T) {
-	lan, launcher := startServers(t)
-	for _, tc := range []struct {
-		addr, grant string
-		want        int
-	}{
-		{lan, "", 403}, {lan, "wrong", 403}, {lan, testToken, 403},
-		{lan, testGrant, 409}, // authorized, but the game is not running
-		{launcher, testGrant, 403},
-	} {
-		code, _, body := (call{method: "POST", addr: tc.addr, path: "/api/game-target", header: map[string]string{"X-Waypoint": tc.grant}, body: "[1,2]"}).do(t)
-		if code != tc.want {
-			t.Errorf("grant %q: %d %s", tc.grant, code, body)
+func TestForeignPageCannotSetTarget(t *testing.T) {
+	lan, _ := startServers(t)
+	for _, path := range []string{"/api/target", "/api/game-target"} {
+		for _, header := range []map[string]string{{"Origin": "http://evil.example"}, {"Sec-Fetch-Site": "cross-site"}} {
+			if code, _, _ := (call{method: "POST", addr: lan, path: path, header: header, body: "[1,2]"}).do(t); code != 403 {
+				t.Errorf("%s from %v: %d", path, header, code)
+			}
 		}
-	}
-	if code, _, _ := (call{method: "POST", addr: lan, path: "/api/target", header: map[string]string{"Origin": "http://evil.example"}, body: "null"}).do(t); code != 403 {
-		t.Error("foreign page changed the target:", code)
+		if code, _, _ := (call{method: "POST", addr: lan, path: path, header: map[string]string{"Content-Type": "text/plain"}, body: "[1,2]"}).do(t); code != 415 {
+			t.Errorf("%s as text: %d", path, code)
+		}
 	}
 }
 
@@ -180,7 +173,7 @@ func TestPhonePageHasNoSecrets(t *testing.T) {
 		for k, v := range header {
 			body += k + strings.Join(v, " ")
 		}
-		for _, secret := range []string{testToken, testGrant, launcher} {
+		for _, secret := range []string{testToken, launcher} {
 			if strings.Contains(body, secret) {
 				t.Errorf("%s reveals %s", path, secret)
 			}
@@ -192,7 +185,7 @@ func TestPhonePageHasNoSecrets(t *testing.T) {
 	}
 	defer ws.Close()
 	_, frame, err := ws.ReadMessage()
-	if err != nil || strings.Contains(string(frame), testToken) || strings.Contains(string(frame), testGrant) || strings.Contains(string(frame), launcher) {
+	if err != nil || strings.Contains(string(frame), testToken) || strings.Contains(string(frame), launcher) {
 		t.Fatal(string(frame), err)
 	}
 }
