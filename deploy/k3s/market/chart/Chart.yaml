@@ -1,5 +1,0 @@
-apiVersion: v2
-name: motortown-market
-description: Opt-in LAN frontend and Market reader for an existing Motor Town game
-type: application
-version: 0.1.0

@@ -65,7 +65,7 @@ It cannot be installed from the launcher yet, see [Current state](#current-state
 1. [Market API](market-api/README.md) with the game server's Web API key. That alone gives jobs and stock.
 2. For exact cargo, road distance, payments, recipes, batch progress and company trucks: the [Market Feed mod](dedicated/README.md) on the dedicated server and its [Cargo HTTP service](dedicated/README.md#cargo-http-service).
 
-The website can also be [hosted statically](docs/companion-web.md) or [deployed with Market on Kubernetes](deploy/k3s/market/README.md) (in Polish).
+The website can also be [hosted statically](docs/companion-web.md).
 
 ## Dedicated server operators
 
