@@ -1,5 +1,12 @@
 /** What the operation window shows: steps and, per blocker, its buttons. */
-import type { BlockerKind, Operation, OperationAction, Step } from "./api.ts";
+import type {
+  Blocker,
+  BlockerKind,
+  Operation,
+  OperationAction,
+  Step,
+} from "./api.ts";
+import type { Key } from "./i18n.ts";
 
 export const steps: Record<OperationAction, Step[]> = {
   install: ["check", "download", "verify", "install"],
@@ -61,6 +68,28 @@ export function blockerButtons(
     case "interrupted":
       return [{ id: "close" }, { id: "repair", primary: true }];
   }
+}
+
+/** The keys of the title and text that say what stopped the operation. */
+export function blockerTextKeys(b: Blocker): [Key, Key] {
+  const prefix = {
+    gameRunning: "bl.game",
+    foreignLoader: "bl.loader",
+    unknownBuild: "bl.build",
+    offline: "bl.offline",
+    downloadFailed: "bl.download",
+    attestationMissing: "bl.attMissing",
+    attestationInvalid: "bl.attInvalid",
+    catalogMismatch: "bl.mismatch",
+    releaseReplaced: "bl.replaced",
+    flagged: "bl.vt",
+    unscanned: "bl.noscan",
+    interrupted: "bl.interrupted",
+  } as const;
+  // Mods may name no tested versions of the game, only its programs.
+  if (b.kind === "unknownBuild" && !b.testedBuilds.length)
+    return ["bl.build.h", "bl.build.untested"];
+  return [`${prefix[b.kind]}.h`, `${prefix[b.kind]}.p`];
 }
 
 /** Blockers that need a ticked box before "Install anyway" works. */

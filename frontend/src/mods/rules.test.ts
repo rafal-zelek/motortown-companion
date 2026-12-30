@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { httpApi, modsBaseUrl } from "./api.ts";
 import { contentSecurityPolicy } from "./csp.ts";
-import { blockerButtons } from "./flow.ts";
+import { blockerButtons, blockerTextKeys } from "./flow.ts";
 import { ownHomepage } from "./homepage.ts";
 
 test("the blockers table: buttons, the highlighted one last", () => {
@@ -29,6 +29,26 @@ test("the blockers table: buttons, the highlighted one last", () => {
       kind,
     );
   assert.equal(blockerButtons("gameRunning", false).at(-1)?.id, "continue");
+});
+
+test("the texts follow what is known about the blocker", () => {
+  const unknown = { kind: "unknownBuild", build: "", digest: "x" } as const;
+  assert.deepEqual(
+    blockerTextKeys({ ...unknown, testedBuilds: ["0.7.21-B1194"] }),
+    ["bl.build.h", "bl.build.p"],
+  );
+  assert.deepEqual(blockerTextKeys({ ...unknown, testedBuilds: [] }), [
+    "bl.build.h",
+    "bl.build.untested",
+  ]);
+  assert.deepEqual(blockerTextKeys({ kind: "downloadFailed" }), [
+    "bl.download.h",
+    "bl.download.p",
+  ]);
+  assert.deepEqual(blockerTextKeys({ kind: "downloadFailed", missing: true }), [
+    "bl.missing.h",
+    "bl.missing.p",
+  ]);
 });
 
 test("a homepage only under the same owner on github.com", () => {

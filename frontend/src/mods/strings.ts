@@ -344,6 +344,10 @@ export const strings = {
     en: "We don’t know your game version",
     pl: "Nie znamy Twojej wersji gry",
   },
+  "bl.build.untested": {
+    en: "The author has not tested {name} on your version of the game. It may not work or may crash the game. You can remove it at any time.",
+    pl: "Autor nie sprawdził {name} na Twojej wersji gry. Może nie działać albo powodować awarie gry. Możesz go w każdej chwili usunąć.",
+  },
   "bl.build.p": {
     en: "The game was probably updated recently. {name} was tested on {b}. On your version it may not work or may crash the game. You can remove it at any time.",
     pl: "Gra prawdopodobnie została niedawno zaktualizowana. {name} sprawdzono na {b}. Na Twojej wersji może nie działać albo powodować awarie gry. Możesz go w każdej chwili usunąć.",
