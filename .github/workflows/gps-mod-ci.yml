@@ -1,0 +1,58 @@
+name: GPS mod tests
+# Builds and tests rafal.gps-integration and packages it as a release would.
+# Publishes nothing and needs no write access, so it also runs for forks.
+on:
+  pull_request:
+    paths:
+      - mod/**
+      - mtmod-catalog.json
+      - .github/workflows/gps-mod*.yml
+  workflow_call: # gps-mod.yml releases the files tested here
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The same Federation release that gps-mod.yml calls.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rafal-zelek/motortown-mod-federation
+          ref: v0.0.1-rc.8
+          path: federation
+          persist-credentials: false
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version-file: federation/go.mod
+          cache: false
+      - name: Build and test the mod
+        run: |
+          python3 -m venv "$RUNNER_TEMP/gps-mod"
+          source "$RUNNER_TEMP/gps-mod/bin/activate"
+          pip install --only-binary :all: uv==0.11.6 lupa==2.9
+          bash mod/build.sh
+          uv run mod/tests/offline.py
+          python federation/runtime/tests/run.py --mod-dist dist/gps-mod --mod-recipe mod/creator-release.toml
+      - name: Package the mod with Federation
+        env:
+          CGO_ENABLED: '0'
+          GOWORK: 'off'
+        run: |
+          set -euo pipefail
+          go -C federation build -trimpath -mod=readonly -o "$RUNNER_TEMP/mtmod" ./cmd/mtmod
+          "$RUNNER_TEMP/mtmod" bundle dist/gps-mod --file mod/creator-release.toml --snapshot \
+            --output "$RUNNER_TEMP/release" --vt off
+          "$RUNNER_TEMP/mtmod" release verify --directory "$RUNNER_TEMP/release"
+      - name: Upload the mod files for Federation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gps-mod-input
+          path: dist/gps-mod/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
