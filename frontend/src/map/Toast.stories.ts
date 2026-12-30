@@ -7,7 +7,7 @@ export default meta;
 export const Error: StoryObj<typeof meta> = {
   args: {
     error: true,
-    message: "Set the waypoint from the map on the game PC.",
+    message: "The game did not place the marker. Try again.",
   },
 };
 export const Confirmation: StoryObj<typeof meta> = {
