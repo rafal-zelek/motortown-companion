@@ -8,6 +8,8 @@ export interface Navigate {
   /** Draws a supply plan on the map. An empty list removes it. */
   plan(legs: PlanLeg[]): void;
   jobsNear(id: string, ai: boolean): void;
+  /** No Companion can be behind this page, so the map only shows places. */
+  hosted: boolean;
   /** Address of the GPS map with this site picked. */
   gps(id: string): string | undefined;
 }
