@@ -107,7 +107,7 @@ type ModSummary = {
   state: "notInstalled" | "installed" | "updateAvailable" | "needsRepair" | "blocked";
   version: string;                             // latest in the catalog
   installedVersion?: string;
-  gameChanged?: boolean;                       // game updated since install; a hint only
+  gameChanged?: boolean;                       // game updated since install; a hint only, false while the mod needs repair
   block?: { kind: HardBlockKind; version: string; releaseUrl: string };
 };
 

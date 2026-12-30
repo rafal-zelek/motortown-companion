@@ -1,8 +1,31 @@
 // Made-up catalogs and releases, taken from the reviewed prototype.
-export const mods = {
+type Text<T = string> = { en: T; pl: T };
+type Mod = {
+  repo: string;
+  name: string;
+  homepage?: string;
+  glyph: string;
+  colors: string[];
+  version: string;
+  mb: number;
+  native: boolean;
+  vt: [number, number, string];
+  summary: Text;
+  description: Text;
+  changes: Text<string[]>;
+  shots: { image: string; caption: Text }[];
+  versions: { version: string; date: string; notes: string[] }[];
+};
+
+export const mods: Record<
+  "gps" | "dimmer" | "cargo" | "pace" | "long" | "eight",
+  Mod
+> = {
   gps: {
     repo: "rafal-zelek/motortown-companion",
     name: "GPS Integration",
+    homepage:
+      "https://github.com/rafal-zelek/motortown-companion/tree/main/mods/gps",
     glyph: "navigation",
     colors: ["#7b5cf0", "#4527b8"],
     version: "1.2.0",
@@ -10,31 +33,31 @@ export const mods = {
     native: true,
     vt: [0, 70, "2026-12-28"],
     summary: {
-      en: "Puts the destination you pick in Companion on the in-game GPS.",
-      pl: "Cel wybrany w Companion trafia na GPS w grze.",
+      en: "Sets your in-game waypoint from Companion.",
+      pl: "Ustawia znacznik w grze z poziomu Companion.",
     },
     description: {
-      en: "Pick a place on your phone and the marker appears on the GPS in your truck. It works in singleplayer and multiplayer, as long as you’re in the driver’s seat.\n\nWhile you use the map on your phone, the mod asks the game to ignore the gamepad, so you don’t steer by accident.",
-      pl: "Wybierz miejsce na telefonie, a znacznik pojawi się na GPS w ciężarówce. Działa w grze solo i wieloosobowej, gdy siedzisz za kierownicą.\n\nGdy używasz mapy na telefonie, mod prosi grę o ignorowanie pada, żebyś nie skręcił przypadkiem.",
+      en: "Pick a place in Companion and the mod sets your waypoint there in the game.\n\nWhile the in-game phone has focus, the mod blocks gamepad input, so you don’t steer by accident.",
+      pl: "Wybierz miejsce w Companion, a mod ustawi tam Twój znacznik w grze.\n\nGdy telefon w grze jest aktywny, mod blokuje pada, żeby nie skręcić przypadkiem.",
     },
     changes: {
       en: [
         "Sets your personal waypoint on the map",
         "Reads the position of your vehicle",
-        "Turns off gamepad input while you use the phone",
+        "Blocks gamepad input while the in-game phone has focus",
       ],
       pl: [
         "Ustawia Twój znacznik na mapie",
         "Odczytuje położenie pojazdu",
-        "Wyłącza pada, gdy używasz telefonu",
+        "Blokuje pada, gdy telefon w grze jest aktywny",
       ],
     },
     shots: [
       {
         image: "gps-dash",
         caption: {
-          en: "Your route on the GPS in the dashboard",
-          pl: "Trasa na GPS w desce rozdzielczej",
+          en: "Your waypoint on the GPS in the dashboard",
+          pl: "Twój znacznik na GPS w desce rozdzielczej",
         },
       },
       {
@@ -76,6 +99,8 @@ export const mods = {
   dimmer: {
     repo: "example-garage/motortown-mods",
     name: "Dash Dimmer",
+    homepage:
+      "https://github.com/example-garage/motortown-mods/tree/main/dash-dimmer",
     glyph: "gauge",
     colors: ["#2f7fd8", "#173f86"],
     version: "1.4.0",
@@ -247,4 +272,130 @@ export const mods = {
       },
     ],
   },
-} as const;
+  long: {
+    repo: "example-longhaul-logistics-collective/motortown-quality-of-life-mods",
+    name: "Automatic Headlight, Wiper and Hazard Light Assistant Deluxe",
+    homepage: "https://example.com/headlight-assistant",
+    glyph: "sliders-horizontal",
+    colors: ["#1f9c8a", "#0d5a63"],
+    version: "10.12.103",
+    mb: 12.4,
+    native: true,
+    vt: [0, 70, "2026-12-20"],
+    summary: {
+      en: "Switches headlights, wipers and hazard lights on by itself when it gets dark, starts to rain or you stop on the hard shoulder of a motorway.",
+      pl: "Sam włącza światła, wycieraczki i światła awaryjne, gdy robi się ciemno, zaczyna padać albo zatrzymujesz się na poboczu autostrady i dróg.",
+    },
+    description: {
+      en: "The mod watches the time of day, the weather and your speed, and flips the switches for you.",
+      pl: "Mod obserwuje porę dnia, pogodę i prędkość, a potem sam przełącza włączniki.",
+    },
+    changes: {
+      en: [
+        "Operates the light and wiper switches of your vehicle",
+        "Reads the weather and the time of day",
+      ],
+      pl: [
+        "Obsługuje włączniki świateł i wycieraczek w pojeździe",
+        "Odczytuje pogodę i porę dnia",
+      ],
+    },
+    shots: [],
+    versions: [
+      {
+        version: "10.12.103",
+        date: "2026-12-20",
+        notes: ["Hazard lights switch off again when you drive away"],
+      },
+    ],
+  },
+  eight: {
+    repo: "example-longhaul-logistics-collective/motortown-quality-of-life-mods",
+    name: "Scenic Routes",
+    homepage:
+      "https://github.com/example-longhaul-logistics-collective/motortown-quality-of-life-mods",
+    glyph: "route",
+    colors: ["#3d9a4f", "#1d5a3a"],
+    version: "3.1.0",
+    mb: 5.1,
+    native: false,
+    vt: [0, 70, "2026-12-18"],
+    summary: {
+      en: "Suggests the prettier road when you’re not in a hurry.",
+      pl: "Podpowiada ładniejszą drogę, gdy się nie spieszysz.",
+    },
+    description: {
+      en: "Eight screenshots, the most a catalog may list.",
+      pl: "Osiem zrzutów ekranu, czyli tyle, ile najwyżej może podać katalog.",
+    },
+    changes: {
+      en: ["Adds a second route to the GPS"],
+      pl: ["Dodaje drugą trasę na GPS"],
+    },
+    shots: [
+      {
+        image: "gps-dash",
+        caption: {
+          en: "The scenic route on the GPS in the dashboard, next to the fastest one, with the extra time it takes shown under the map",
+          pl: "Trasa widokowa na GPS w desce rozdzielczej obok najszybszej, z dodatkowym czasem przejazdu pod mapą",
+        },
+      },
+      {
+        image: "map",
+        caption: {
+          en: "Both routes on the map",
+          pl: "Obie trasy na mapie",
+        },
+      },
+      {
+        image: "phone",
+        caption: {
+          en: "Choosing on the phone",
+          pl: "Wybór na telefonie",
+        },
+      },
+      {
+        image: "night-dim",
+        caption: {
+          en: "At night",
+          pl: "Nocą",
+        },
+      },
+      {
+        image: "cargo",
+        caption: {
+          en: "With a delivery",
+          pl: "Z dostawą",
+        },
+      },
+      {
+        image: "pace",
+        caption: {
+          en: "On a mountain road",
+          pl: "Na górskiej drodze",
+        },
+      },
+      {
+        image: "slider",
+        caption: {
+          en: "How scenic do you want it",
+          pl: "Jak bardzo widokowo",
+        },
+      },
+      {
+        image: "night-bright",
+        caption: {
+          en: "Before sunrise",
+          pl: "Przed wschodem słońca",
+        },
+      },
+    ],
+    versions: [
+      {
+        version: "3.1.0",
+        date: "2026-12-18",
+        notes: ["Avoids toll roads"],
+      },
+    ],
+  },
+};

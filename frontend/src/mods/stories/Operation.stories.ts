@@ -35,4 +35,5 @@ export const RepairChangedFiles: Story = {
 export const PolishDetections: Story = {
   args: { scenario: "flagged", lang: "pl" },
 };
+export const ManyDetections: Story = { args: { scenario: "flaggedMany" } };
 export const Narrow: Story = { args: { scenario: "flagged", width: 340 } };
