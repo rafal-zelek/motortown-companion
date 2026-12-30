@@ -93,7 +93,9 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
             expect(page.get_by_text("Set destination")).to_be_visible()
             page.get_by_text("Cancel",exact=True).click()
         desktop.get_by_label("End navigation").click()
-        expect(phone.locator(".drive")).to_contain_text("Choose a destination")
+        # "End navigation" can be undone for a few seconds before it is sent.
+        expect(desktop.get_by_role("button", name="Undo")).to_be_visible()
+        expect(phone.locator(".drive")).to_contain_text("Choose a destination", timeout=8000)
         for page in [desktop,phone]:
             expect(page.get_by_label("Connection",exact=True)).to_have_count(0)
         launcher=browser.new_page(viewport={"width":456,"height":614})

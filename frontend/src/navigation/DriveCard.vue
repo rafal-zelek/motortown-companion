@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { X } from "@lucide/vue";
+import { distanceText as length } from "../map/search";
 defineProps<{
   tripOnly?: boolean;
   targetLabel?: string;
@@ -15,13 +16,11 @@ defineProps<{
   destination: boolean;
   arrived?: boolean;
   unreachable?: boolean;
+  offline?: boolean;
+  // Navigation is being ended; it can still be undone.
+  ending?: boolean;
 }>();
-defineEmits<{ stop: [] }>();
-function length(m: number) {
-  return m >= 1000
-    ? (m / 1000).toFixed(1) + "\u00a0km"
-    : Math.round(m) + "\u00a0m";
-}
+defineEmits<{ stop: []; undo: [] }>();
 </script>
 <template>
   <article class="drive">
@@ -47,7 +46,13 @@ function length(m: number) {
     >
       {{ limit }}<small v-if="estimated">EST</small>
     </div>
-    <div v-if="arrived" class="instruction"><b>Arrived</b></div>
+    <div v-if="offline" class="instruction" role="status">
+      <b>Companion unreachable, reconnecting…</b>
+    </div>
+    <div v-else-if="ending" class="instruction" role="status">
+      <b>Navigation ended</b>
+    </div>
+    <div v-else-if="arrived" class="instruction"><b>Arrived</b></div>
     <div v-else-if="destination" class="instruction">
       <small v-if="targetLabel" class="target-label">{{ targetLabel }}</small>
       <template
@@ -93,8 +98,11 @@ function length(m: number) {
         speed === undefined ? "Waiting for telemetry" : "Choose a destination"
       }}</span>
     </div>
+    <button v-if="ending && !offline" class="undo" @click="$emit('undo')">
+      Undo
+    </button>
     <button
-      v-if="destination"
+      v-else-if="destination && !offline"
       aria-label="End navigation"
       @click="$emit('stop')"
     >
@@ -109,9 +117,9 @@ function length(m: number) {
   gap: 10px;
   border-radius: 20px;
   padding: 12px 16px 12px 10px;
-  background: #ffffffff;
-  color: #162431;
-  border: 1px solid #ffffff24;
+  background: var(--card-bg);
+  color: var(--card-text);
+  border: 1px solid var(--card-divider);
   box-shadow: 0 6px 24px #0004;
   font: 15px system-ui;
   max-width: 400px;
@@ -119,7 +127,7 @@ function length(m: number) {
 .speed {
   min-width: 50px;
   text-align: center;
-  border-right: 1px solid #ffffff26;
+  border-right: 1px solid var(--card-divider);
   padding-right: 0;
   font-variant-numeric: tabular-nums;
 }
@@ -131,24 +139,21 @@ strong {
 small,
 span {
   display: block;
-  color: #536370;
+  color: var(--card-muted);
   font-size: 12px;
 }
 b {
-  color: #1d2b37;
+  color: var(--card-text);
   font-size: 17px;
 }
 .instruction {
   flex: 1;
 }
 .target-label {
-  color: #5836b4;
+  color: var(--card-accent);
   font: 750 12px/1.35 system-ui;
   margin-bottom: 2px;
   text-wrap: balance;
-}
-:global(.night .drive .target-label) {
-  color: #bcaaff;
 }
 .limit {
   position: relative;
@@ -174,7 +179,7 @@ b {
   letter-spacing: 0.5px;
 }
 .over strong {
-  color: #d51a33;
+  color: var(--card-over);
 }
 @media (max-width: 370px) {
   .drive {
@@ -206,9 +211,15 @@ button {
   background: #5939bd;
   color: #fff;
   border-radius: 50%;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   font-size: 24px;
   cursor: pointer;
+}
+.undo {
+  width: auto;
+  padding: 0 18px;
+  border-radius: 22px;
+  font: 700 15px system-ui;
 }
 </style>

@@ -12,6 +12,7 @@ import {
   PackageOpen,
   MapPinned,
 } from "@lucide/vue";
+import { title } from "./search";
 export interface Place {
   k: string;
   x: number;
@@ -66,11 +67,7 @@ export function droppedPin(x: number, y: number, places: Place[]): Place {
         8) %
         8
     ];
-    const landmark = nearest.name
-      .split(" · ")
-      .at(-1)!
-      .replace(/_/g, " ")
-      .replace(/([a-z])([A-Z])/g, "$1 $2");
+    const landmark = title(nearest);
     const label =
       nearest.k === "bus"
         ? landmark + " bus stop"
