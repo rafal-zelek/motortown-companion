@@ -101,29 +101,6 @@ func TestWaypointNeedsReadyMod(t *testing.T) {
 	check("not installed")
 }
 
-func TestFindGame(t *testing.T) {
-	old := gameFolders
-	defer func() { gameFolders = old }()
-	one, two, empty := t.TempDir(), t.TempDir(), t.TempDir()
-	for _, dir := range []string{one, two} {
-		program := filepath.Join(dir, filepath.FromSlash(gameProgram))
-		os.MkdirAll(filepath.Dir(program), 0700)
-		if err := os.WriteFile(program, []byte("MZ"), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	gameFolders = func() []string { return []string{empty, two} }
-	if dir, err := findGame(); dir != two || err != nil {
-		t.Fatal(dir, err)
-	}
-	for _, dirs := range [][]string{{empty}, {one, two}} {
-		gameFolders = func() []string { return dirs }
-		if dir, err := findGame(); err == nil {
-			t.Fatal("picked", dir)
-		}
-	}
-}
-
 // A phone sets, replaces and clears the destination while the game runs.
 func TestPhoneSetsGameWaypoint(t *testing.T) {
 	_, dir := useGame(t)

@@ -4,12 +4,11 @@ import (
 	"flag"
 	"fmt"
 	"github.com/rafal-zelek/motortown-companion/internal/localweb"
-	"github.com/rafal-zelek/motortown-companion/internal/mods"
 	"github.com/rafal-zelek/motortown-companion/internal/routing"
+	"github.com/rafal-zelek/motortown-mod-federation/modsui"
 	"log"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -58,9 +57,14 @@ func main() {
 	web := "0.0.0.0:33331"
 	private := "127.0.0.1:0"
 	launch := false
-	modOptions := mods.Options{Dir: filepath.Join(filepath.Dir(file), "mods"), FindGame: findGame, OpenURL: openURL, OpenFolder: openFolder}
+	token := localweb.NewToken()
+	// The mod manager is Federation's; its default look is that of the launcher.
+	modOptions := modsui.Options{
+		Dir: filepath.Join(filepath.Dir(file), "mods"), Token: token, App: "Companion", HomeURL: "/?launcher",
+		Repositories: []modsui.Repository{{Repo: "rafal-zelek/motortown-companion", Name: "MotorTown Companion", Reserved: []string{gpsMod}}},
+	}
 	if phoneMain == nil {
-		var game, github string
+		var game string
 		flag.StringVar(&c.Bind, "bind", c.Bind, "UDP address")
 		flag.IntVar(&c.Port, "port", c.Port, "UDP port")
 		flag.StringVar(&c.Source, "source", c.Source, "Game IPv4 filter")
@@ -68,17 +72,10 @@ func main() {
 		flag.StringVar(&private, "control", private, "Loopback address of the settings API")
 		flag.BoolVar(&launch, "open", true, "Open the default browser")
 		flag.StringVar(&game, "game", "", "Game folder for the mods")
-		flag.StringVar(&github, "github", "", "Address of a stand-in for GitHub: it gets http://…/<host>/<path>")
 		flag.Parse()
 		if game != "" {
 			gameFolders = func() []string { return []string{game} }
-		}
-		if github != "" {
-			standIn, err := url.Parse(github)
-			if err != nil {
-				fatal("Check the -github address.", err)
-			}
-			modOptions.Transport = rewrite{standIn}
+			modOptions.FindGame = func() (string, error) { return modsui.FindGame([]string{game}) }
 		}
 	}
 	listener, err := listenRetry(web, portWait)
@@ -119,7 +116,6 @@ func main() {
 		log.Print(err)
 	}
 	go s.run()
-	token := localweb.NewToken()
 	control, err := localweb.NewControl(token)
 	if err != nil {
 		fatal("Could not protect the launcher API.", err)
@@ -127,14 +123,15 @@ func main() {
 	profiles := &profileStore{path: filepath.Join(filepath.Dir(file), "market-profiles.json")}
 	s.registerSettings(control, file, links)
 	profiles.register(control)
-	modService, err := mods.New(modOptions)
+	var mods http.Handler
+	modService, err := modsui.New(modOptions)
 	if err != nil {
 		notify("The Mods screen does not work.\n\n" + err.Error())
 	} else {
-		modService.Register(control)
+		mods = modService.Handler()
 		modService.Start()
 	}
-	srv, controlSrv := s.servers(profiles, control)
+	srv, controlSrv := s.servers(profiles, control, mods)
 	go func() {
 		if err := controlSrv.Serve(controlListener); err != http.ErrServerClosed {
 			log.Print(err)
@@ -166,7 +163,7 @@ func main() {
 		return
 	}
 	if launch {
-		if err := openURL(links[0]); err != nil {
+		if err := modsui.OpenURL(links[0]); err != nil {
 			log.Print(err)
 		}
 	}

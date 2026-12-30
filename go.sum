@@ -268,8 +268,8 @@ github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c/go.mod h1:7rwL4CYBLnjL
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
 github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
-github.com/rafal-zelek/motortown-mod-federation v0.0.1-rc.8.0.20261230030057-ac25b2f70256 h1:TdumJqoVBYhpZ1Y/D5JKa8D5goAr1tCTz44vJE9tDz4=
-github.com/rafal-zelek/motortown-mod-federation v0.0.1-rc.8.0.20261230030057-ac25b2f70256/go.mod h1:3bx4IVgVDNx6MgrKby9p94JhVvQKGTKJN12lxh7kAQI=
+github.com/rafal-zelek/motortown-mod-federation v0.0.1-rc.9.0.20261230044309-2c962fcc2c38 h1:sQNT96alDEGjEAPIzTaypHWtv1XzkGOTNNd2P9n0OGw=
+github.com/rafal-zelek/motortown-mod-federation v0.0.1-rc.9.0.20261230044309-2c962fcc2c38/go.mod h1:tbDLA2/4GX5UCI7mrSTxn5RVLPtPhUFwSqVqXgCAN7Q=
 github.com/rogpeppe/go-internal v1.14.1 h1:UQB4HGPB6osV0SQTLymcB4TgvyWu6ZyliaW0tI/otEQ=
 github.com/rogpeppe/go-internal v1.14.1/go.mod h1:MaRKkUm5W0goXpeCfT7UZI6fk/L7L7so1lCWt35ZSgc=
 github.com/ryanuber/go-glob v1.0.0 h1:iQh3xXAumdQ+4Ufa5b25cRpC5TYKlno6hsv6Cb3pkBk=

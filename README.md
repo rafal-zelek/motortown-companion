@@ -82,9 +82,9 @@ Needs Go 1.27.5+, Node 24+, npm, uv, Python 3, a C++ compiler, Bash and `sha256s
 It builds the mods and the frontend, runs tests and cross-compiles `dist/MotorTownCompanion.exe`.
 
 - `./dev.sh`: Companion with a simulated driver and Vite on port 5180. It prints the launcher URL.
-- `cd frontend && npm run storybook`: components on port 6006. `npm test` there runs the Market and Mods tests.
+- `cd frontend && npm run storybook`: components on port 6006. `npm test` there runs the unit tests.
 - `cd frontend && npm run demo`: the Market with a made-up server on port 5181, reachable from other devices on your network.
-- Mods screen without the game: build `go build -o dist/companion ./cmd/companion` and pass `-game <folder>` holding `MotorTown/Binaries/Win64/MotorTown-Win64-Shipping.exe`. `-github <address>` points it at a stand-in for GitHub.
+- Mods screen without the game: build `go build -o dist/companion ./cmd/companion` and pass `-game <folder>` holding `MotorTown/Binaries/Win64/MotorTown-Win64-Shipping.exe`. The screen is [Federation's](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/client-api.md#embedding-the-mods-screen); change it there.
 - Browser tests, with Chrome installed: `go build -o dist/mock ./cmd/mock`, then `uv run --with playwright python tests/smoke.py`. With Companion running, `tests/dismiss.py` and `tests/map_ui.py` take its URL.
 - After changing Go modules: `python3 scripts/go_licenses.py`.
 
@@ -114,7 +114,7 @@ Nothing below was run for this README:
 - Market against a real Web API; the container images;
 - the release workflows.
 
-[Release notes](RELEASE_NOTES.md) · [Third-party notices](THIRD_PARTY.txt) · [Mods API](docs/mods-api.md)
+[Release notes](RELEASE_NOTES.md) · [Third-party notices](THIRD_PARTY.txt) · [Mods API](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/mods-api.md) (Federation)
 
 ## License
 

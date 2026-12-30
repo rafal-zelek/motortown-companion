@@ -22,10 +22,10 @@ var webFiles = func() http.Handler {
 	return http.FileServerFS(files)
 }()
 
-func (s *Server) servers(profiles *profileStore, control *localweb.Control) (lan, launcher *http.Server) {
+func (s *Server) servers(profiles *profileStore, control *localweb.Control, mods http.Handler) (lan, launcher *http.Server) {
 	// The map reads the operator's Market API, whose origin can change while the
 	// page is open.
-	return localweb.NewServer(s.mapHandler(profiles), "http:", "https:"), localweb.NewServer(control.Handler(webFiles, http.HandlerFunc(s.live)))
+	return localweb.NewServer(s.mapHandler(profiles), "http:", "https:"), localweb.NewServer(control.Handler(webFiles, http.HandlerFunc(s.live), mods))
 }
 
 // mapHandler is the whole LAN listener: the map, its data and the shared

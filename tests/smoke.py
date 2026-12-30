@@ -67,7 +67,12 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
         desktop.get_by_label("Full route").click()
         drive = phone.get_by_label("Driving view")
         expect(drive).to_have_attribute("aria-pressed", "true")
-        phone.wait_for_function("Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('.ground')).transform).m23 - Math.sin(50*Math.PI/180)) < .001",timeout=3000)
+        # wait_for_function needs eval to poll, which the page's CSP forbids.
+        for _ in range(30):
+            tilt=phone.evaluate("Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('.ground')).transform).m23 - Math.sin(50*Math.PI/180))")
+            if tilt<.001: break
+            phone.wait_for_timeout(100)
+        assert tilt<.001, tilt
         phone.screenshot(path="dist/mobile.png")
         close = phone.get_by_label("End navigation")
         assert close.evaluate("""button=>{const a=button.getBoundingClientRect(),b=button.querySelector('svg').getBoundingClientRect();return Math.abs(a.x+a.width/2-b.x-b.width/2)<1 && Math.abs(a.y+a.height/2-b.y-b.height/2)<1}""")

@@ -2,10 +2,14 @@
 
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/rafal-zelek/motortown-mod-federation/modsui"
+)
 
 func TestInstalledGameFound(t *testing.T) {
-	root, err := findGame()
+	root, err := modsui.FindGame(gameFolders())
 	if err != nil {
 		t.Fatal(err)
 	}

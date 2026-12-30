@@ -46,7 +46,8 @@ one that needs it.
 - The list, your decisions and the records of installed files are in
   `%APPDATA%\MotorTownCompanion\mods`.
 
-The API is described in [mods-api.md](mods-api.md).
+The screen, its API and the installer come from the package `modsui` of
+Federation, which describes [the API](https://github.com/rafal-zelek/motortown-mod-federation/blob/main/docs/mods-api.md).
 
 ## GPS Integration
 
