@@ -65,9 +65,16 @@ Companion about it once a second:
 - `protocol` rises when the files between the mod and Companion change. Companion
   needs at least `minGPSProtocol` in `cmd/companion/gpsmod.go`, and asks for an
   update of the mod otherwise.
-- `gameBuild` is the Steam build that the mod recognized, or empty.
+- `gameBuild` is the Steam build if the mod was tested on this exe, otherwise
+  `unknown-<PE timestamp of the exe>`. The mod works on both when it finds the
+  four game functions it calls; it looks for them by their code at game start,
+  with the patterns in `native/patterns.txt` of the mod.
 - `state` is `ready` or `notReady`. `reason` is then a short code, such as
-  `wrong-build` or `no-session`.
+  `no-session`, or `pattern-miss-add` when this build of the game changed the
+  function `add` (also `clear`, `init`, `set`; `pattern-ambiguous-…` when the
+  code is there more than once; `patterns-missing`, `patterns-malformed` for a
+  broken installation). A mod up to 1.1.0 said `wrong-build` on every exe it
+  did not know.
 - A file older than three seconds means that the game is not running with the mod.
 
 ## Updates

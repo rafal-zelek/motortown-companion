@@ -93,6 +93,8 @@ func TestWaypointNeedsReadyMod(t *testing.T) {
 	check("1.0.0 is too old")
 	writeStatus(t, data, `{"protocol":1,"state":"notReady","reason":"wrong-build"}`)
 	check("does not support your version")
+	writeStatus(t, data, `{"protocol":1,"gameBuild":"unknown-0a1b2c3d","state":"notReady","reason":"pattern-miss-clear"}`)
+	check("this version of the game changed what it uses (pattern-miss-clear)")
 	writeStatus(t, data, `{"protocol":1,"state":"notReady","reason":"no-session"}`)
 	check("enter the map")
 	writeStatus(t, data, `{"protocol":1,"state":"notReady","reason":"bad-nav"}`)

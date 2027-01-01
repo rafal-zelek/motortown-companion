@@ -2,35 +2,42 @@
 # requires-python = ">=3.11"
 # dependencies = ["pefile==2024.8.26", "capstone==5.0.6"]
 # ///
-"""Finds what MTNav.dll needs in a Motor Town exe and writes the build table.
+"""Writes what MTNav.dll needs to find its four game functions, and checks a game exe.
 
-The store is tools/game_builds.json; src/game_builds.hpp is rendered from it.
-Neither file is edited by hand. The exe files stay outside the repository.
+MTNav.dll finds the functions at every game start by the patterns in
+mod/patterns.txt (installed next to the library): the whole body of each
+function with every relative call, jump and RIP-relative displacement masked
+out. An update that only moves code needs nothing. The exe files are the
+owner's own copies and stay outside the repository.
 
+  uv run tools/game_profile.py scan <exe>...
+      What the mod would do in this exe: each function must have exactly one
+      place. Prints the addresses. Nothing is written.
   uv run tools/game_profile.py add <steam build> <exe> [--ref <exe of a stored build>]
-      A stored build: checks the exe against the stored row and completes it.
-      A new build: finds the four functions and the three reflected offsets by
-      comparing with --ref, then stores the row.
+      Records a tested build in tools/game_builds.json (the name shown in
+      status.json, its addresses and body hashes for the tests) and renders
+      src/game_builds.hpp. A new build needs --ref: the functions are found by
+      comparing bodies with the reference, the functions they call are compared
+      two levels deep, and the three reflected offsets are read from the exe.
+  uv run tools/game_profile.py patterns <exe of a stored build>...
+      Writes patterns.txt from the bodies in these exes, the first exe first;
+      equal bodies give one line.
   uv run tools/game_profile.py check <exe>...   every exe must equal a stored row
-  uv run tools/game_profile.py render [--check] writes (or compares) the header
+  uv run tools/game_profile.py render [--check] writes (or compares) the header;
+      --check also compares patterns.txt with the body hashes in the store
 
-After a game update (the exe files are the owner's own copies, kept outside the
-repository; the previous build's exe is the reference):
-  cd mod && uv run tools/game_profile.py add <new build> <new exe> --ref <old exe>
-  then add the new exe's SHA-256 to client_exes in creator-release.toml,
-  ./build.sh && uv run tests/offline.py
+After a game update: scan the new exe. All four found: the mod works as it is;
+record the build with add, add its SHA-256 to client_exes in
+creator-release.toml. A function missing: add stops as well, because the body
+changed. Then its arguments or the structures it touches may have changed: read
+the mod's code against the new exe first, and only then write the new body into
+the table and patterns.txt. This script has no switch for that on purpose:
+extend it when the case is real and the change is understood.
+No DLL build in either case.
 
-How a function is found: its whole body in the reference exe (the .pdata range
-and the chained ranges after it) is taken with every relative call, jump and
-RIP-relative displacement masked out; the new exe must hold exactly one function
-start with the same masked bytes. The same comparison is then made for every
-function it calls, two levels deep. A changed body stops the run: then the
-function's arguments or the structures it touches may have changed, and the
-mod's code has to be read against the new exe before a row is added.
-
-How an offset is found: the exe's reflection tables hold name and offset of every
-UPROPERTY. The property is looked up by name inside the class whose ordered list
-of property names is the same as in the reference exe.
+An offset is looked up by the property's name inside the class whose ordered
+list of property names is the same as in the reference exe. main.lua reads the
+same offsets from the running game; the ones rendered here are its fallback.
 """
 import argparse, hashlib, json, struct, sys
 from pathlib import Path
@@ -38,6 +45,7 @@ from pathlib import Path
 here = Path(__file__).resolve().parent
 STORE = here/'game_builds.json'
 HEADER = here.parent/'src/game_builds.hpp'
+PATTERNS = here.parent/'patterns.txt'
 FUNCTIONS = ('add', 'clear', 'init', 'set')
 SIGNATURE = 12
 DEPTH = 2
@@ -234,26 +242,88 @@ def render(store):
         '#pragma once',
         '',
         'namespace mt {',
+        '// The tested builds, by PE timestamp and image size.',
         'constexpr Profile profiles[] = {',
     ]
     for b in builds:
-        lines.append(f"    // Steam {b['steam_build']}, exe SHA-256 {b['exe_sha256']}")
-        cells = []
-        for f in FUNCTIONS:
-            function = b['functions'][f]
-            signature = ''.join(f'\\x{c:02x}' for c in bytes.fromhex(function['signature']))
-            cells.append(f"{{{function['rva']:#x},\"{signature}\"}}")
-        lines.append(f"    {{{b['pe_timestamp']:#010x}, {b['image_size']:#010x}, \"{b['steam_build']}\",")
-        lines += [f'     {cell},' for cell in cells[:-1]]+[f'     {cells[-1]}}},']
+        lines.append(f"    // exe SHA-256 {b['exe_sha256']}")
+        lines.append(f"    {{{b['pe_timestamp']:#010x}, {b['image_size']:#010x}, \"{b['steam_build']}\"}},")
     lines.append('};')
     lines.append('// Offsets of UPROPERTY fields, read from the reflection tables of the exe.')
     lines.append('namespace reflected {')
     for constant, prop in OFFSETS.items():
         values = {b['offsets'][constant]['value'] for b in builds}
-        assert len(values) == 1, f'{prop} is not at one offset in all builds: the mod needs per-build offsets'
+        assert len(values) == 1, f'{prop} is not at one offset in all builds: the fallback in the mod needs per-build offsets'
         lines.append(f'constexpr size_t {constant}={values.pop():#x}; // {prop}')
     lines += ['}', '} // namespace mt', '']
     return '\n'.join(lines)
+
+
+def pattern_text(exe, rva):
+    code, mask, _ = exe.pattern(rva)
+    return ''.join(f'{c:02x}' if m else '??' for c, m in zip(code, mask))
+
+
+def read_patterns(text=None):
+    """[(function, steam build, masked bytes with 0 for any, mask)] of patterns.txt"""
+    lines = [l for l in (PATTERNS.read_text() if text is None else text).splitlines() if l and not l.startswith('#')]
+    assert lines and lines[0] == 'mtnav-patterns 1', 'patterns.txt: wrong first line'
+    out = []
+    for line in lines[1:]:
+        function, build, length, body = line.split(' ')
+        assert function in FUNCTIONS and len(body) == 2*int(length), f'patterns.txt: bad line for {function}'
+        pairs = [body[i:i+2] for i in range(0, len(body), 2)]
+        out.append((function, build, bytes(0 if p == '??' else int(p, 16) for p in pairs),
+                    bytes(0 if p == '??' else 255 for p in pairs)))
+    return out
+
+
+def check_patterns(store):
+    """Without an exe: every line is the body of a stored build, and every function has one."""
+    have = set()
+    for function, build, code, _ in read_patterns():
+        stored = next(b for b in store['builds'] if b['steam_build'] == build)['functions'][function]
+        assert hashlib.sha256(code).hexdigest() == stored['masked_sha256'], \
+            f'patterns.txt: {function} of {build} is not the stored body; run patterns'
+        have.add(function)
+    assert have == set(FUNCTIONS), 'patterns.txt: a function has no pattern'
+
+
+def write_patterns(store, paths):
+    lines, seen, used = [], set(), []
+    for path in paths:
+        exe = Exe(path)
+        build = next((b for b in store['builds'] if b['exe_sha256'] == exe.sha256), None)
+        assert build, f'{path}: not the exe of a stored build; add it first'
+        verify(exe, build)
+        used.append(f"{build['steam_build']} (SHA-256 {exe.sha256})")
+        for f in FUNCTIONS:
+            text = pattern_text(exe, build['functions'][f]['rva'])
+            if (f, text) not in seen:
+                seen.add((f, text))
+                lines.append(f"{f} {build['steam_build']} {len(text)//2} {text}")
+    head = ['# Written by mod/tools/game_profile.py patterns. Do not edit.',
+            '# Inputs: MotorTown-Win64-Shipping.exe of Steam build '+', '.join(used)+'.',
+            '# Each line: function, the build its body was taken from, bytes, the body; ?? = any byte.',
+            'mtnav-patterns 1']
+    order = {f: i for i, f in enumerate(FUNCTIONS)}
+    PATTERNS.write_text('\n'.join(head+sorted(lines, key=lambda l: order[l.split(' ')[0]]))+'\n')
+    check_patterns(store)
+
+
+def scan(exe, patterns):
+    """The mod's rule: per function the first pattern that has a place; exactly one place."""
+    found = {}
+    for function, build, code, mask in patterns:
+        if function in found:
+            continue
+        hits = exe.find((code, mask))
+        assert len(hits) < 2, f'pattern-ambiguous-{function}: {len(hits)} places for the body of {build}'
+        if hits:
+            found[function] = hits[0]
+    for function in FUNCTIONS:
+        assert function in found, f'pattern-miss-{function}: no body in patterns.txt is in {exe.path.name}'
+    return found
 
 
 def describe(exe, rvas, offsets, note):
@@ -359,6 +429,8 @@ def main():
     a.add_argument('steam_build')
     a.add_argument('exe')
     a.add_argument('--ref')
+    for name in ('scan', 'patterns'):
+        sub.add_parser(name).add_argument('exe', nargs='+')
     c = sub.add_parser('check')
     c.add_argument('exe', nargs='+')
     r = sub.add_parser('render')
@@ -375,10 +447,21 @@ def main():
             assert build, f'{path}: no stored build has SHA-256 {exe.sha256}'
             verify(exe, build)
             assert reflected(exe, ref=build['offsets']) == build['offsets']
+            found = scan(exe, read_patterns())
+            assert found == {f: build['functions'][f]['rva'] for f in FUNCTIONS}, f'{path}: patterns.txt finds {found}'
             print(f"{path}: build {build['steam_build']} OK")
+    elif args.command == 'scan':
+        for path in args.exe:
+            exe = Exe(path)
+            found = scan(exe, read_patterns())
+            build = next((b['steam_build'] for b in store['builds'] if b['exe_sha256'] == exe.sha256), 'not stored')
+            print(f"{path}: build {build}, "+', '.join(f'{f} {found[f]:#x}' for f in FUNCTIONS))
+    elif args.command == 'patterns':
+        write_patterns(store, args.exe)
     elif args.check:
+        check_patterns(store)
         assert HEADER.read_text() == render(store), f'{HEADER} is not what the store renders; run render'
-        print('game_builds.hpp matches game_builds.json')
+        print('game_builds.hpp and patterns.txt match game_builds.json')
     else:
         HEADER.write_text(render(store))
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -21,7 +22,8 @@ const minGPSProtocol = 1
 type gpsStatus struct {
 	Protocol   int    `json:"protocol"`
 	ModVersion string `json:"modVersion"`
-	// GameBuild is the Steam build, or empty if the mod does not know the game.
+	// GameBuild is the Steam build, or "unknown-<PE timestamp>" for an exe the
+	// mod was not tested on. An older mod leaves it empty there.
 	GameBuild string `json:"gameBuild"`
 	State     string `json:"state"` // "ready" or "notReady"
 	Reason    string `json:"reason"`
@@ -65,6 +67,11 @@ func (s *gpsStatus) problem() error {
 		"no-session":  "enter the map first",
 		"wrong-build": "it does not support your version of the game",
 	}[s.Reason]
+	// "pattern-miss-<function>", "pattern-ambiguous-<function>": the mod looks for
+	// the game's functions by their code, and this version of the game changed one.
+	if strings.HasPrefix(s.Reason, "pattern-") {
+		reason = "this version of the game changed what it uses (" + s.Reason + "); it needs an update"
+	}
 	if reason == "" {
 		reason = s.Reason
 	}
