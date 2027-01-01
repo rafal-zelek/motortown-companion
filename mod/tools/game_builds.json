@@ -1,0 +1,151 @@
+{
+ "builds": [
+  {
+   "steam_build": "27589408",
+   "pe_timestamp": 672549699,
+   "image_size": 184832000,
+   "functions": {
+    "add": {
+     "rva": 98336240,
+     "signature": "4889742410574881ec800000"
+    },
+    "clear": {
+     "rva": 98366000,
+     "signature": "405553565741544156415748"
+    },
+    "init": {
+     "rva": 26204192,
+     "signature": "40534883ec20488bd9e8b271"
+    },
+    "set": {
+     "rva": 98475408,
+     "signature": "48896c241848897424205748"
+    }
+   },
+   "offsets": {
+    "controllerState": {
+     "property": "PlayerState",
+     "value": 696
+    },
+    "controllerNavigation": {
+     "property": "Navigation",
+     "value": 4368
+    },
+    "playerStateMarker": {
+     "property": "CustomDestinationAbsoluteLocation",
+     "value": 1008
+    }
+   },
+   "source": "carried over from the hand-written mod/src/game_profile.hpp at 726009c; SHA-256 is the other client_exes entry of creator-release.toml; the exe is not at hand, so no body hashes",
+   "exe_sha256": "692521dc247bbfe3a18f2a4ba285a4879b65f37e141e98120769f48937eaa478"
+  },
+  {
+   "steam_build": "27623177",
+   "exe_sha256": "61874400cacab743400d21cdc7f20afc8f8161a3ebff1a76e75550a14680acb6",
+   "exe_bytes": 179802624,
+   "pe_timestamp": 2160309467,
+   "image_size": 184840192,
+   "functions": {
+    "add": {
+     "rva": 98340768,
+     "signature": "4889742410574881ec800000",
+     "bytes": 307,
+     "masked_sha256": "aca34ca331b8b2a3ca4b1990657beadf12a750926d6f46880f7b29cdfe5dc160"
+    },
+    "clear": {
+     "rva": 98370528,
+     "signature": "405553565741544156415748",
+     "bytes": 905,
+     "masked_sha256": "6b588ef8b024f5472e541e7d53b06f46225654220f86808c2cfbb2427215c957"
+    },
+    "init": {
+     "rva": 26208352,
+     "signature": "40534883ec20488bd9e8b271",
+     "bytes": 47,
+     "masked_sha256": "698b2e0ec86dac80cb5a6c5545b04e085a7276f47417acbb07e8ac444a1e8c5b"
+    },
+    "set": {
+     "rva": 98479968,
+     "signature": "48896c241848897424205748",
+     "bytes": 414,
+     "masked_sha256": "1841e324d848835e904eb62fa4610ef07ed27d5ded980ecacd35966709b3f68c"
+    }
+   },
+   "offsets": {
+    "controllerState": {
+     "property": "PlayerState",
+     "value": 696,
+     "properties": 9,
+     "class": "7532d3f6908ef997"
+    },
+    "controllerNavigation": {
+     "property": "Navigation",
+     "value": 4368,
+     "properties": 93,
+     "class": "d587c93738732628"
+    },
+    "playerStateMarker": {
+     "property": "CustomDestinationAbsoluteLocation",
+     "value": 1008,
+     "properties": 21,
+     "class": "6ab734bf1908945a"
+    }
+   },
+   "source": "carried over from the hand-written mod/src/game_profile.hpp at 726009c"
+  },
+  {
+   "steam_build": "27713750",
+   "exe_sha256": "976a7eb8f5d031a532464a4af06200bc8051a4c5d4be042277fe7e0f03cf9404",
+   "exe_bytes": 179812864,
+   "pe_timestamp": 2055196154,
+   "image_size": 184848384,
+   "functions": {
+    "add": {
+     "rva": 98344752,
+     "signature": "4889742410574881ec800000",
+     "bytes": 307,
+     "masked_sha256": "aca34ca331b8b2a3ca4b1990657beadf12a750926d6f46880f7b29cdfe5dc160"
+    },
+    "clear": {
+     "rva": 98374512,
+     "signature": "405553565741544156415748",
+     "bytes": 905,
+     "masked_sha256": "6b588ef8b024f5472e541e7d53b06f46225654220f86808c2cfbb2427215c957"
+    },
+    "init": {
+     "rva": 26209184,
+     "signature": "40534883ec20488bd9e8b271",
+     "bytes": 47,
+     "masked_sha256": "698b2e0ec86dac80cb5a6c5545b04e085a7276f47417acbb07e8ac444a1e8c5b"
+    },
+    "set": {
+     "rva": 98483952,
+     "signature": "48896c241848897424205748",
+     "bytes": 414,
+     "masked_sha256": "1841e324d848835e904eb62fa4610ef07ed27d5ded980ecacd35966709b3f68c"
+    }
+   },
+   "offsets": {
+    "controllerState": {
+     "property": "PlayerState",
+     "value": 696,
+     "properties": 9,
+     "class": "7532d3f6908ef997"
+    },
+    "controllerNavigation": {
+     "property": "Navigation",
+     "value": 4368,
+     "properties": 93,
+     "class": "d587c93738732628"
+    },
+    "playerStateMarker": {
+     "property": "CustomDestinationAbsoluteLocation",
+     "value": 1008,
+     "properties": 21,
+     "class": "6ab734bf1908945a"
+    }
+   },
+   "source": "found by game_profile.py from build 27623177"
+  }
+ ]
+}
