@@ -28,19 +28,25 @@ static void checkDataPath() {
 int main() {
     checkDataPath();
     // Independent fixture for the supported executable. Reject any changed signature.
-    static Byte image[profiles[1].size]{};
+    uint32_t largest=0;
+    for (const auto& profile:profiles) largest=profile.size>largest?profile.size:largest;
+    static Byte image[0x0c000000]{};
+    assert(largest<=sizeof image && sizeof profiles/sizeof *profiles==3);
     auto valid=[](const void*,size_t){return true;};
     for (const auto& profile:profiles) {
-        for (auto e:entries) memcpy(image+(profile.*e.rva),e.signature,sizeof(e.signature)-1);
-        assert(matchesBuild(image,profile.timestamp,profile.size,valid)==&profile);
+        memset(image,0,largest);
+        for (auto f:functions) memcpy(image+(profile.*f).rva,(profile.*f).signature,sizeof(Function::signature)-1);
+        for (const auto& other:profiles)
+            assert(matchesBuild(image,other.timestamp,other.size,valid)==(&other==&profile?&profile:nullptr));
         assert(!matchesBuild(image,profile.timestamp+1,profile.size,valid));
         assert(!matchesBuild(image,profile.timestamp,profile.size-1,valid));
-        for (auto e:entries) {
-            image[profile.*e.rva]^=1;
+        for (auto f:functions) {
+            image[(profile.*f).rva]^=1;
             assert(!matchesBuild(image,profile.timestamp,profile.size,valid));
-            image[profile.*e.rva]^=1;
+            image[(profile.*f).rva]^=1;
         }
     }
+    assert(!strcmp(profiles[2].steamBuild,"27713750"));
     Byte pc[0x1118]{},nav[120]{},state[1032]{},slots[slotCount*stride]{},points[pointStride*3]{};
     auto readable=[](const void* p,size_t bytes){return p && bytes>0;};
     View view{};

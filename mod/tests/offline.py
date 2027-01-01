@@ -5,7 +5,7 @@
 """Run with uv run tests/offline.py from mod/ after build.sh. No game required."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import json, os, re, subprocess, tomllib
+import json, os, re, struct, subprocess, sys, tomllib
 import pefile
 from lupa.lua54 import LuaRuntime
 
@@ -27,6 +27,19 @@ assert {p.relative_to(stage).as_posix() for p in stage.rglob('*') if p.is_file()
 assert (stage/recipe['entrypoints']['lua']).read_bytes() == (here/'main.lua').read_bytes()
 assert (stage/recipe['entrypoints']['native']).read_bytes() == (here.parent/'dist/MTNav.dll').read_bytes()
 print('Staged Federation payloads match the recipe')
+# The build table is generated: the header is what the store renders, and the
+# recipe names exactly the stored exes.
+builds = json.loads((here/'tools/game_builds.json').read_text())['builds']
+subprocess.run([sys.executable,str(here/'tools/game_profile.py'),'render','--check'],check=True)
+assert sorted(b['exe_sha256'] for b in builds) == sorted(recipe['compatibility']['client_exes'])
+assert [b['steam_build'] for b in builds] == ['27589408','27623177','27713750']
+dll = (here.parent/'dist/MTNav.dll').read_bytes()
+for b in builds:
+    # Each row is in the library: timestamp and image size, then the Steam build.
+    assert struct.pack('<II',b['pe_timestamp'],b['image_size']) in dll and b['steam_build'].encode()+b'\0' in dll
+    for f in b['functions'].values():
+        assert struct.pack('<Q',f['rva'])+bytes.fromhex(f['signature']) in dll
+print('Build table matches the store, the recipe and MTNav.dll')
 catalog = json.loads((here.parent/'mtmod-catalog.json').read_text(encoding='utf-8'))
 entry, = catalog['mods']
 assert entry['id'] == recipe['id'] and entry['target'] == recipe['target'] and entry['name'] == recipe['name']

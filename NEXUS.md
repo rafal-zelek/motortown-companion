@@ -33,7 +33,7 @@ MotorTown Companion reads your vehicle position from the game's official UDP tel
 - On the game PC, Companion follows the active game route automatically. Set in game replaces your personal waypoint in singleplayer or multiplayer.
 - Lane suggestions follow the route. Cargo filters show potential loads. Check actual jobs and vehicle capacity in the game.
 - All connected devices share the route. Receiver settings are available in the Windows launcher only. The local server uses unencrypted HTTP without a password. Use a trusted private network and keep port 33331 off the public internet.
-- GPS Integration supports Steam builds 27589408 and 27623177. Mods are checked and installed through Motor Town Mod Federation, which downloads UE4SS. Another copy of UE4SS in the game folder has to be moved away first.
+- GPS Integration supports Steam builds 27589408, 27623177 and 27713750. Mods are checked and installed through Motor Town Mod Federation, which downloads UE4SS. Another copy of UE4SS in the game folder has to be moved away first.
 
 ### Removal
 

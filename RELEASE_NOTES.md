@@ -5,7 +5,7 @@
 ### Windows x64
 
 - Install, update, repair and remove client mods under **Mods**. Add any GitHub repository with a Mod Federation catalog. Opening Companion leaves game files untouched.
-- Install GPS Integration to set waypoints in the game, on Steam builds 27589408 and 27623177. If a waypoint cannot be set, Companion says whether the mod is missing, too old or not ready.
+- Install GPS Integration to set waypoints in the game, on Steam builds 27589408, 27623177 and 27713750. If a waypoint cannot be set, Companion says whether the mod is missing, too old or not ready.
 - Check game, telemetry and route status. Toggle the overlay or scan the phone QR code. Closing the launcher exits Companion.
 - Configure UDP, game GPS and shortcuts in launcher Settings.
 - With GPS Integration installed, the phone asks the game to ignore background gamepad input while active and restores the previous Slate setting when released. Restart the game after updating the mod. Some controller inputs may still reach the game.

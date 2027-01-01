@@ -56,13 +56,13 @@ static const char* setTarget(const Profile& profile,Byte* b,Byte* nav,Byte* pc,V
         auto slot=view.records+firstManual*stride;
         return slot[destination::enabled] && !memcmp(slot+destination::position,a.to,sizeof p);
     };
-    ((Init)(b+profile.init))(&a.text);
+    ((Init)(b+profile.init.rva))(&a.text);
     int prior=view.manualCount;
-    if (!prior) ((Add)(b+profile.add))(nav,&a);
+    if (!prior) ((Add)(b+profile.add.rva))(nav,&a);
     else {
-        ((Set)(b+profile.set))(nav,firstManual,&a);
+        ((Set)(b+profile.set.rva))(nav,firstManual,&a);
         for (int i=firstManual+prior-1;i>firstManual && matches();--i)
-            ((Clear)(b+profile.clear))(nav,(Byte)i);
+            ((Clear)(b+profile.clear.rva))(nav,(Byte)i);
     }
     if (a.text) (*(Release**)a.text)[textReleaseIndex](a.text);
     return matches() && view.manualCount==1?"accepted":"unconfirmed";
