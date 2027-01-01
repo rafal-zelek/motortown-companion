@@ -33,21 +33,46 @@ local function write(name, data)
     assert(closed,closeErr)
 end
 
--- The Steam build, "" for one that MTNav.dll does not know.
+-- What MTNav.dll says about the game: its Steam build ("unknown-<PE timestamp>"
+-- for one the mod was not tested on), and why it cannot work there, if it
+-- cannot: "pattern-miss-<function>" when a game function is not found.
 local function readGameBuild()
     os.remove(root.."native.result")
     assert(package.loadlib(dll, "mt_build"))()
-    return assert(read("native.result"):match("^build (%d*)$"), "Missing native result")
+    local build, state = read("native.result"):match("^build ([%w%-]+) ([%w%-]+)$")
+    assert(build, "Missing native result")
+    return build, state ~= "ok" and state or nil
 end
 
-local snapshot, place
+-- Offset of a reflected field of an object, 0 if the game does not tell:
+-- MTNav.dll then uses the offset of the builds it was tested on. UE4SS hands
+-- out an empty property for an unknown name; its full name is nil.
+local function offset(object, name)
+    local ok, value = pcall(function()
+        if not object or not object:IsValid() then return 0 end
+        local property = object:Reflection():GetProperty(name)
+        if not property:GetFullName() then return 0 end
+        return property:GetOffset_Internal()
+    end)
+    return ok and math.type(value) == "integer" and value > 0 and value or 0
+end
+
+local snapshot, place, layout
 local function invoke(pc, id, x, y, z)
     if not snapshot or not place then
         snapshot = assert(package.loadlib(dll, "mt_snapshot"))
         place = assert(package.loadlib(dll, "mt_place"))
     end
-    write("native.args", string.format("%s %d %d %d %d %d", id,
-          pc.Navigation:GetAddress(), pc:GetAddress(), x, y, z))
+    local offsets = layout
+    if not offsets then
+        local state, navigation = offset(pc, "PlayerState"), offset(pc, "Navigation")
+        local marker = offset(pc.PlayerState, "CustomDestinationAbsoluteLocation")
+        offsets = string.format("%d %d %d", state, navigation, marker)
+        -- Kept once all three are known: they do not change while the game runs.
+        if state > 0 and navigation > 0 and marker > 0 then layout = offsets end
+    end
+    write("native.args", string.format("%s %d %d %d %d %d %s", id,
+          pc.Navigation:GetAddress(), pc:GetAddress(), x, y, z, offsets))
     os.remove(root.."native.result")
     if id == "snapshot" then snapshot() else place() end
     local result = read("native.result")
@@ -203,8 +228,9 @@ local function command(pc, now)
 end
 
 -- status.json tells Companion every second that the mod runs, and why it cannot
--- set a waypoint: "no-session" outside of the map, or what MTNav.dll reported.
-local gameBuild, lastReason, beat
+-- set a waypoint: "no-session" outside of the map, or what MTNav.dll reported
+-- ("pattern-miss-<function>": this build of the game changed that function).
+local gameBuild, buildProblem, lastReason, beat
 local function heartbeat(reason,now)
     reason = reason:gsub("[^%w%-]","-"):sub(1,60)
     if reason==lastReason and beat==now then return end
@@ -218,7 +244,7 @@ local snapshotAt, snapshotState
 local function tick()
     local now = os.time()
     pcall(updateFocus, now)
-    if not gameBuild then gameBuild=readGameBuild() end
+    if not gameBuild then gameBuild,buildProblem=readGameBuild() end
     local pc, gs = session()
     local address = pc and pc.Navigation:GetAddress()
     if owner~=address then
@@ -232,7 +258,7 @@ local function tick()
         snapshotAt=now
     end
     local ready = pc and snapshotState=="ready"
-    heartbeat(gameBuild=="" and "wrong-build" or ready and "" or pc and snapshotState or "no-session",now)
+    heartbeat(buildProblem or ready and "" or pc and snapshotState or "no-session",now)
     if not ready then return end
     command(pc,now)
     local ok = pcall(exportGraph,gs)

@@ -22,14 +22,14 @@ struct View {
     Position marker;
     int manualCount;
 };
-inline const char* inspect(Byte* nav, Byte* pc, Readable readable, View& view) {
-    if (!readable(nav,navigation::bytes) || !readable(pc,controller::bytes) ||
-        get<Byte*>(nav,navigation::owner)!=pc || get<Byte*>(pc,controller::navigation)!=nav ||
+inline const char* inspect(Byte* nav, Byte* pc, Readable readable, View& view, const Layout& layout={}) {
+    if (!readable(nav,navigation::bytes) || !readable(pc,layout.navigation+8) || !readable(pc,layout.state+8) ||
+        get<Byte*>(nav,navigation::owner)!=pc || get<Byte*>(pc,layout.navigation)!=nav ||
         get<int32_t>(nav,navigation::count)!=slotCount || get<int32_t>(nav,navigation::capacity)<slotCount)
         return "bad-nav";
-    Byte* state=get<Byte*>(pc,controller::state);
-    if (!readable(state,playerState::bytes)) return "bad-player-state";
-    view.marker=get<Position>(state,playerState::marker);
+    Byte* state=get<Byte*>(pc,layout.state);
+    if (!readable(state,layout.marker+sizeof(Position))) return "bad-player-state";
+    view.marker=get<Position>(state,layout.marker);
     view.records=get<Byte*>(nav,navigation::slots);
     if (!readable(view.records,slotCount*stride)) return "bad-slots";
     view.manualCount=0;

@@ -80,7 +80,9 @@ replaces = ["MTGPS"]
 mod_loader = ">=1.1.0 <2.0.0"
 # MotorTown-Win64-Shipping.exe of Steam builds 27589408, 27623177 and 27713750,
 # the builds in mod/tools/game_builds.json (mod/tests/offline.py compares the
-# two lists). MTNav.dll does nothing on any other build.
+# two lists): the exes the mod was tested on. On another exe MTNav.dll works
+# when it finds the four game functions of native/patterns.txt, and says which
+# one it misses otherwise; Federation asks before installing there.
 client_exes = [
     "61874400cacab743400d21cdc7f20afc8f8161a3ebff1a76e75550a14680acb6",
     "692521dc247bbfe3a18f2a4ba285a4879b65f37e141e98120769f48937eaa478",

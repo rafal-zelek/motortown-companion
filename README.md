@@ -19,7 +19,7 @@ A second-screen GPS for [Motor Town: Behind The Wheel](https://store.steampowere
 
 - A Windows x64 PC with Motor Town.
 - For a phone or tablet: the same trusted LAN and a browser.
-- For waypoints in the game: the GPS Integration mod, Steam build 27589408, 27623177 or 27713750.
+- For waypoints in the game: the GPS Integration mod. It finds the four game functions it calls by their code, so it works on any build of the game where these are unchanged. Tested on Steam builds 27589408, 27623177 and 27713750.
 - For Market: a [Market API](market-api/README.md) run by you or your server's operator.
 
 ## Install and first run

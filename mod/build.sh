@@ -14,4 +14,6 @@ rm -rf "$stage"
 mkdir -p "$client/Scripts" "$client/native"
 cp main.lua "$client/Scripts/main.lua"
 cp "$out" "$client/native/MTNav.dll"
+# The bodies of the game functions that MTNav.dll looks for (tools/game_profile.py).
+cp patterns.txt "$client/native/patterns.txt"
 ../dedicated/mod/stage.sh "$stage"
